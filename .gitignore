@@ -1,6 +1,33 @@
-.claude/settings.local.json
+# Secrets / local configuration
+.env.local
+backend/.env.local
+*.env.local
+
+# Java / Spring Boot
+backend/target/
+*.class
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
 
 # Archivos privados de Salud & Estética Dental (datos del consultorio; no versionar)
 /TRATAMIENTO DE CONDUCTOS.zip
 /CONTABILIDAD CONSULTORIO 2026 - copia.xlsx
 /private-inputs/
+
+# Almacenamiento privado, respaldos y configuración local de Claude Code (datos sensibles)
+/backend/var/
+/backups/
+.claude/settings.local.json
