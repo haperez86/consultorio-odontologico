@@ -1,0 +1,35 @@
+.login {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--sn-black);
+}
+
+.login__card {
+  width: 100%;
+  max-width: 24rem;
+  border-top: 4px solid var(--sn-gold);
+}
+
+.login__brand {
+  margin-bottom: 1rem;
+}
+
+.login__product {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.login__clinic {
+  margin: 0;
+  color: var(--sn-gold-dark);
+  font-weight: 600;
+}
+
+.login__submit {
+  width: 100%;
+}

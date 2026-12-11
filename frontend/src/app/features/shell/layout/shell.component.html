@@ -1,0 +1,42 @@
+<a class="skip-link" href="#contenido">Saltar al contenido</a>
+<header class="header">
+  <div class="header__brand">
+    <a routerLink="/" class="header__product" aria-label="Sonrisa, ir al panel">Sonrisa</a>
+    @if (branding(); as b) {
+      <span class="header__clinic">{{ b.clinicName }}</span>
+    }
+  </div>
+
+  @if (user(); as u) {
+    <div class="usermenu">
+      <button
+        type="button"
+        class="usermenu__toggle"
+        aria-haspopup="true"
+        aria-controls="user-menu"
+        [attr.aria-expanded]="menuOpen()"
+        (click)="toggleMenu()"
+      >
+        <span class="usermenu__name">{{ u.displayName }}</span>
+        <span aria-hidden="true">▾</span>
+        <span class="sn-visually-hidden">Menú de usuario</span>
+      </button>
+      @if (menuOpen()) {
+        <div class="usermenu__panel" id="user-menu" role="group" aria-label="Menú de usuario">
+          <p class="usermenu__info">
+            <strong>{{ u.displayName }}</strong><br />
+            <span>{{ roles() }}</span>
+          </p>
+          <a class="usermenu__item" routerLink="/cambiar-contrasena" (click)="closeMenu()">
+            Cambiar contraseña
+          </a>
+          <button type="button" class="usermenu__item" (click)="logout()">Cerrar sesión</button>
+        </div>
+      }
+    </div>
+  }
+</header>
+
+<main id="contenido" class="content" tabindex="-1">
+  <router-outlet />
+</main>
