@@ -1,0 +1,22 @@
+package com.sonrisa.audit.domain;
+
+/** Sensitive actions recorded in the audit trail. Never add secrets to event details. */
+public enum AuditEventType {
+	LOGIN_SUCCESS,
+	LOGIN_FAILURE,
+	LOGIN_BLOCKED,
+	LOGOUT,
+	PASSWORD_CHANGED,
+	PASSWORD_CHANGE_FAILED,
+	USER_CREATED,
+	USER_ROLES_CHANGED,
+	USER_DEACTIVATED,
+	USER_ACTIVATED,
+	USER_PASSWORD_RESET,
+	ADMIN_BOOTSTRAPPED,
+	CLINIC_UPDATED,
+	FILE_STORED,
+	FILE_REJECTED,
+	FILE_DOWNLOADED,
+	STORAGE_RECONCILED
+}
