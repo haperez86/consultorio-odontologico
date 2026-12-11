@@ -1,0 +1,91 @@
+package com.sonrisa.identity.security;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.DefaultCookieSerializer;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import com.sonrisa.shared.config.SonrisaProperties;
+import com.sonrisa.shared.web.Problems;
+
+/**
+ * Session authentication + CSRF for a same-origin SPA. Everything not declared here is denied.
+ * Fine-grained permissions are enforced with {@code @PreAuthorize} on controllers.
+ */
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+class SecurityConfig {
+
+	@Bean
+	SecurityContextRepository securityContextRepository() {
+		return new HttpSessionSecurityContextRepository();
+	}
+
+	@Bean
+	CookieSerializer cookieSerializer(SonrisaProperties properties) {
+		DefaultCookieSerializer serializer = new DefaultCookieSerializer();
+		serializer.setCookieName("SESSION");
+		serializer.setUseHttpOnlyCookie(true);
+		serializer.setSameSite("Lax");
+		serializer.setUseSecureCookie(properties.security().secureCookie());
+		return serializer;
+	}
+
+	@Bean
+	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository,
+			SonrisaProperties properties, JsonMapper mapper) throws Exception {
+		CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		csrfRepository.setCookieCustomizer(cookie -> cookie
+				.secure(properties.security().secureCookie())
+				.sameSite("Lax"));
+
+		http
+				.csrf(csrf -> csrf
+						.csrfTokenRepository(csrfRepository)
+						// The token only travels in the cookie and the header, so no BREACH masking is needed.
+						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+				.securityContext(context -> context.securityContextRepository(contextRepository))
+				// A stateless-style API must not save rejected requests in the session: that creates a session per anonymous 401.
+				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
+				.httpBasic(AbstractHttpConfigurer::disable)
+				.formLogin(AbstractHttpConfigurer::disable)
+				.logout(AbstractHttpConfigurer::disable)
+				.exceptionHandling(handling -> handling
+						.authenticationEntryPoint((request, response, ex) -> ProblemResponses.write(mapper, response,
+								HttpStatus.UNAUTHORIZED, Problems.unauthorized()))
+						.accessDeniedHandler((request, response, ex) -> ProblemResponses.write(mapper, response,
+								HttpStatus.FORBIDDEN, Problems.of(HttpStatus.FORBIDDEN))))
+				.authorizeHttpRequests(auth -> auth
+						.requestMatchers(HttpMethod.GET, "/api/public/branding").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+						.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/change-password")
+						.authenticated()
+						.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+						// Permissions for these areas are checked per method with @PreAuthorize.
+						.requestMatchers("/api/admin/**", "/api/clinic", "/api/clinic/**").authenticated()
+						// Private files: download only through the backend; permission checked per method.
+						.requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()
+						.anyRequest().denyAll())
+				.addFilterAfter(new CsrfTokenCookieFilter(), CsrfFilter.class)
+				.addFilterAfter(new MustChangePasswordFilter(mapper), AnonymousAuthenticationFilter.class);
+		return http.build();
+	}
+}
