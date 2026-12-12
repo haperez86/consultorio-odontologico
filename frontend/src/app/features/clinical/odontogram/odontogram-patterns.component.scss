@@ -1,0 +1,5 @@
+@use './odontogram-tones';
+
+.bg { fill: var(--odo-bg); }
+.ink { stroke: var(--odo-ink); stroke-width: 0.9; fill: none; }
+.dot { fill: var(--odo-ink); }

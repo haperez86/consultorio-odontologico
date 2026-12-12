@@ -19,6 +19,16 @@
         <div class="sn-alert" role="alert">{{ text }}</div>
       }
 
+      @if (perms().clinicalRead) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="clinical-entry-title">
+          <h2 id="clinical-entry-title">Historia clínica</h2>
+          <p class="sn-hint">Anamnesis, atenciones, odontograma, diagnósticos y plan de tratamiento.</p>
+          <div class="sn-row-actions">
+            <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', p.id, 'historia']">Historia clínica</a>
+          </div>
+        </section>
+      }
+
       <div class="ficha">
       <div class="ficha__col">
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="data-title">

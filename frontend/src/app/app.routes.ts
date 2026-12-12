@@ -42,6 +42,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
         loadChildren: () => import('./features/agenda/agenda.routes').then((m) => m.APPOINTMENT_ROUTES),
       },
+      // F2: historia clínica del paciente. Antes de 'pacientes' para que `:id/historia` no se confunda con la ficha.
+      {
+        path: 'pacientes/:id/historia',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/clinical/clinical.routes').then((m) => m.CLINICAL_ROUTES),
+      },
       {
         path: 'pacientes',
         canActivate: [authGuard],

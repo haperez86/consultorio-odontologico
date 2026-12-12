@@ -126,4 +126,20 @@ describe('PatientDetailPage', () => {
     fixture.detectChanges();
     expect(el.textContent).not.toContain('Menor de edad sin representante');
   });
+
+  it('con clinical:read muestra la entrada a la historia clínica, sin datos clínicos', () => {
+    const { el, loadPatient, sections } = setup(['patient:read', 'clinical:read']);
+    loadPatient();
+    sections(false);
+    const link = el.querySelector<HTMLAnchorElement>('a[href="/pacientes/p1/historia"]');
+    expect(link?.textContent).toContain('Historia clínica');
+  });
+
+  it('sin clinical:read no hay entrada a la historia clínica', () => {
+    const { el, loadPatient, sections } = setup(['patient:read', 'patient:write']);
+    loadPatient();
+    sections(false, true);
+    expect(el.querySelector('a[href="/pacientes/p1/historia"]')).toBeNull();
+    expect(el.textContent).not.toContain('Historia clínica');
+  });
 });

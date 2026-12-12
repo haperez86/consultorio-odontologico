@@ -89,7 +89,8 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 				"patient:read", "patient:write", "privacy:read", "privacy:write", "role:read", "service:manage",
 				"service:read", "user:manage", "user:read");
 		assertThat(permissionsOf("DENTIST")).containsExactly("appointment:attend", "appointment:read",
-				"clinic:read", "dashboard:read", "patient:read", "privacy:read", "service:read");
+				"clinic:read", "clinical:close", "clinical:read", "clinical:write", "dashboard:read", "patient:read",
+				"privacy:read", "service:read");
 		// Reception: administrative patient and agenda management; no user, role, audit, file or service-admin access.
 		assertThat(permissionsOf("ASSISTANT")).containsExactly("appointment:read", "appointment:write",
 				"clinic:read", "dashboard:read", "patient:read", "patient:write", "privacy:read", "privacy:write",
@@ -104,7 +105,7 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
-	void sessionTablesAndIdentityTablesExistButNoClinicalTables() {
+	void sessionIdentityAndClinicalTablesExistButNoDocumentOrFinancialTables() {
 		List<String> tables = jdbc.sql("""
 				SELECT table_name FROM information_schema.tables
 				WHERE table_schema = current_schema() AND table_name <> 'flyway_schema_history'
@@ -112,8 +113,8 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		assertThat(tables).contains("spring_session", "spring_session_attributes", "app_user", "app_role",
 				"app_permission", "app_role_permission", "app_user_role", "audit_event", "clinic", "clinic_professional",
 				"stored_file");
-		// Phase 1 is administrative only: clinical, document and financial tables belong to later phases.
-		assertThat(tables).doesNotContain("clinical_record", "odontogram", "treatment_plan", "patient_document",
-				"payment");
+		// Phase 2 adds the clinical record; document/signature and financial tables belong to later phases.
+		assertThat(tables).contains("clinical_record", "clinical_encounter", "tooth_finding", "treatment_plan");
+		assertThat(tables).doesNotContain("patient_document", "signature_evidence", "payment");
 	}
 }

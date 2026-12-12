@@ -1,0 +1,58 @@
+:host { display: block; min-width: 0; }
+
+.alerts {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sn-warn);
+  border-left-width: 6px;
+  border-radius: var(--sn-radius);
+  background: var(--sn-warn-bg);
+  color: var(--sn-text);
+}
+.alerts__title { grid-column: 1 / -1; }
+/* Tablet and desktop: alert groups side by side so the banner stays short. */
+@media (min-width: 768px) {
+  .alerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); column-gap: 1.5rem; }
+  .alerts__group { margin-bottom: 0; }
+}
+.alerts--empty { border-color: var(--sn-border); background: var(--sn-surface); }
+.alerts__title { margin: 0 0 0.5rem; font-size: 1rem; color: var(--sn-warn); }
+.alerts--empty .alerts__title { color: var(--sn-text-muted); }
+.alerts__group { margin-bottom: 0.5rem; }
+.alerts__group:last-child { margin-bottom: 0; }
+.alerts__label { margin: 0 0 0.25rem; font-size: 0.85rem; font-weight: 700; color: var(--sn-text-muted); }
+.alerts__none { margin: 0; font-size: 0.9rem; color: var(--sn-text-muted); }
+.alerts .sn-chip { background: var(--sn-white); color: var(--sn-warn); }
+
+.nav { margin-bottom: 1rem; }
+.nav__select { margin-bottom: 0; }
+.nav__tabs { display: none; }
+.content { min-width: 0; }
+
+@media (min-width: 768px) {
+  .nav__select { display: none; }
+  .nav__tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.25rem;
+    border-bottom: 2px solid var(--sn-border);
+  }
+  .nav__tab {
+    min-height: 44px;
+    flex: none;
+    white-space: nowrap;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-weight: 600;
+    color: var(--sn-text);
+    background: transparent;
+    border: 0;
+    border-bottom: 4px solid transparent;
+    margin-bottom: -2px;
+    cursor: pointer;
+  }
+  .nav__tab:hover { background: var(--sn-gold-soft); }
+  .nav__tab[aria-selected='true'] { border-bottom-color: var(--sn-gold); color: var(--sn-black); font-weight: 700; }
+  .nav__tab:focus-visible { outline: 3px solid var(--sn-focus); outline-offset: -3px; }
+}

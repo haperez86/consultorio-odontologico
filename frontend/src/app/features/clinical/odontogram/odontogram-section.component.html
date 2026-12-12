@@ -1,0 +1,168 @@
+<section class="osec" aria-labelledby="odo-title">
+  <header class="osec__head">
+    <h2 id="odo-title">Odontograma</h2>
+    <div class="osec__switch" role="group" aria-label="Dentición">
+      @for (d of dentitions; track d) {
+        <button
+          type="button"
+          class="sn-btn sn-btn--ghost sn-btn--sm"
+          [attr.aria-pressed]="dentition() === d"
+          [class.is-on]="dentition() === d"
+          (click)="setDentition(d)"
+        >
+          {{ dentitionLabels[d] }}
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (!canRecord()) {
+    <p class="sn-notice" role="note">
+      {{ canWrite() ? 'Abre una atención para registrar.' : 'Solo lectura: tu perfil no permite registrar hallazgos.' }}
+    </p>
+  }
+
+  @switch (status()) {
+    @case ('loading') {
+      <sn-state kind="loading" message="Cargando odontograma…" />
+    }
+    @case ('error') {
+      <sn-state kind="error" message="No se pudo cargar el odontograma." (retry)="loadOdontogram()" />
+    }
+    @default {
+      <div class="osec__layout" [class.osec__layout--wide]="wide()">
+        <sn-odontogram
+          [teeth]="data()?.teeth ?? []"
+          [dentition]="dentition()"
+          [selected]="selection()"
+          [conditions]="conditions()"
+          (toothSelect)="onSelect($event)"
+        />
+        @if (wide()) {
+          <aside class="osec__panel sn-card" aria-label="Detalle de la pieza">
+            @if (selection()) {
+              <ng-container [ngTemplateOutlet]="panel" />
+            } @else {
+              <p class="sn-hint">Selecciona una pieza o una superficie para ver su estado e historial.</p>
+            }
+          </aside>
+        } @else if (selection()) {
+          <sn-sheet [heading]="toothTitle(selection()!.code)" (closed)="closePanel()">
+            <ng-container [ngTemplateOutlet]="panel" />
+          </sn-sheet>
+        }
+      </div>
+    }
+  }
+</section>
+
+<ng-template #panel>
+  @let sel = selection()!;
+  <div class="tp">
+    @if (wide()) {
+      <h3 class="tp__title">{{ toothTitle(sel.code) }}</h3>
+    }
+    <sn-tooth-detail
+      [code]="sel.code"
+      [state]="selectedTooth()"
+      [selectedSurface]="sel.surface"
+      (surfaceSelect)="selectSurface($event)"
+    />
+    <p class="tp__sel">
+      Seleccionado: <b>{{ sel.surface ? 'Superficie ' + sel.surface : 'Pieza completa' }}</b>
+      @if (sel.surface) {
+        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="selectSurface(null)">Elegir pieza completa</button>
+      }
+    </p>
+
+    <h4>Estado actual</h4>
+    <ul class="tp__state">
+      @for (row of current(); track row.key) {
+        <li [class.is-sel]="(row.key === 'whole' ? null : row.key) === sel.surface">
+          <span class="tp__where">{{ row.label }}</span>
+          @if (row.finding; as f) {
+            <span class="tp__what"><b>{{ visualLabel(f.conditionCode) }}</b> {{ f.conditionName }}</span>
+          } @else {
+            <span class="tp__none">Sin registro</span>
+          }
+        </li>
+      }
+    </ul>
+
+    @if (canRecord()) {
+      <h4>Registrar hallazgo</h4>
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="sn-field">
+          <label for="odo-surface">Superficie</label>
+          <select id="odo-surface" [value]="sel.surface ?? ''" (change)="onSurfaceSelectValue($any($event.target).value)">
+            <option value="">Pieza completa</option>
+            @for (s of surfaces; track s) {
+              <option [value]="s">{{ s }}</option>
+            }
+          </select>
+        </div>
+        <div class="sn-field">
+          <label for="odo-cond">Condición</label>
+          <select
+            id="odo-cond"
+            formControlName="conditionCode"
+            [attr.aria-invalid]="form.controls.conditionCode.touched && form.controls.conditionCode.invalid"
+            aria-describedby="odo-cond-err"
+          >
+            <option value="">Selecciona…</option>
+            @for (c of options(); track c.code) {
+              <option [value]="c.code">{{ c.name }}</option>
+            }
+          </select>
+          @if (form.controls.conditionCode.touched && form.controls.conditionCode.invalid) {
+            <p class="sn-error" id="odo-cond-err">Selecciona una condición.</p>
+          }
+        </div>
+        <div class="sn-field">
+          <label for="odo-notes">Notas (opcional)</label>
+          <textarea id="odo-notes" formControlName="notes" maxlength="500" rows="3"></textarea>
+        </div>
+        @if (saveError()) {
+          <p class="sn-alert" role="alert">{{ saveError() }}</p>
+        }
+        @if (saved()) {
+          <p class="sn-hint" role="status">{{ saved() }}</p>
+        }
+        <sn-sticky-actions>
+          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
+            {{ saving() ? 'Guardando…' : 'Registrar hallazgo' }}
+          </button>
+        </sn-sticky-actions>
+      </form>
+    }
+
+    <h4>Historial de la pieza</h4>
+    @switch (history().status) {
+      @case ('loading') {
+        <sn-state kind="loading" message="Cargando historial…" />
+      }
+      @case ('error') {
+        <sn-state kind="error" message="No se pudo cargar el historial." (retry)="retryHistory()" />
+      }
+      @default {
+        @if (historyDesc().length === 0) {
+          <p class="sn-hint">Esta pieza aún no tiene hallazgos registrados.</p>
+        } @else {
+          <ol class="tp__hist" aria-label="Historial, del más reciente al más antiguo">
+            @for (h of historyDesc(); track h.id) {
+              <li>
+                <p>
+                  <b>{{ visualLabel(h.conditionCode) }}</b> {{ h.conditionName }} · {{ surfaceLabel(h.surface) }}
+                </p>
+                @if (h.notes) {
+                  <p class="tp__notes">{{ h.notes }}</p>
+                }
+                <p class="sn-hint">{{ h.author.displayName }} · {{ when(h.createdAt) }}</p>
+              </li>
+            }
+          </ol>
+        }
+      }
+    }
+  </div>
+</ng-template>

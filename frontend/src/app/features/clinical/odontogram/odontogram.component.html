@@ -1,0 +1,99 @@
+<div class="odo" [style.--odo-cols]="cols()">
+  <p class="odo__scrollhint sn-hint">Desliza horizontalmente para recorrer todas las piezas.</p>
+  <div class="odo__scroll" role="region" aria-label="Arcadas dentales">
+    <svg
+      class="odo__svg"
+      [attr.viewBox]="'0 0 ' + width() + ' ' + height"
+      role="group"
+      aria-label="Odontograma"
+      focusable="false"
+    >
+      <defs snOdoPatterns [uid]="uid" />
+      <line class="odo__mid" [attr.x1]="midX()" [attr.x2]="midX()" y1="0" [attr.y2]="height" />
+      <text class="odo__side" x="0" [attr.y]="midY">Derecha del paciente</text>
+      <text class="odo__side" text-anchor="end" [attr.x]="width()" [attr.y]="midY">Izquierda del paciente</text>
+      @for (row of [rows().upper, rows().lower]; track $index) {
+        @for (t of row; track t.code) {
+          <g
+            class="tooth"
+            role="group"
+            [attr.data-tooth]="t.code"
+            [attr.aria-label]="t.aria"
+            [attr.tabindex]="t.code === tabCode() ? 0 : -1"
+            [class.tooth--sel]="isToothSelected(t)"
+            [class.tooth--absent]="t.absent"
+            (focusin)="active.set(t.code)"
+            (keydown)="onToothKey($event, t)"
+          >
+            <rect
+              class="tooth__hit"
+              [attr.x]="t.tx - 4"
+              [attr.y]="t.arch === 'upper' ? t.ty - 26 : t.ty"
+              width="48"
+              height="66"
+              (click)="pick(t.code, null)"
+            />
+            <text class="tooth__num" text-anchor="middle" [attr.x]="t.tx + 20" [attr.y]="t.numberY">{{ t.code }}</text>
+            @if (t.wholeLabel) {
+              <g [class]="'chip ' + t.wholeTone">
+                <rect [attr.x]="t.tx + 6" [attr.y]="t.chipY" width="28" height="10" rx="3" />
+                <text text-anchor="middle" [attr.x]="t.tx + 20" [attr.y]="t.chipY + 8">{{ t.wholeLabel }}</text>
+              </g>
+            }
+            <g [attr.transform]="'translate(' + t.tx + ',' + t.ty + ')'">
+              @for (s of t.slots; track s.slot) {
+                <polygon
+                  class="surf"
+                  [class]="s.tone ? 'surf ' + s.tone : 'surf'"
+                  [class.surf--sel]="s.selected"
+                  [attr.points]="s.points"
+                  [style.fill]="s.fill"
+                  role="button"
+                  tabindex="-1"
+                  [attr.aria-label]="s.aria"
+                  [attr.aria-pressed]="s.selected"
+                  (click)="pickSurface($event, t.code, s.surface)"
+                  (keydown.enter)="pickSurface($event, t.code, s.surface)"
+                  (keydown.space)="pickSurface($event, t.code, s.surface)"
+                />
+                @if (s.label) {
+                  <text [class]="'surf__txt ' + s.tone" text-anchor="middle" [attr.x]="s.cx" [attr.y]="s.cy + 3">{{ s.label }}</text>
+                }
+              }
+              <rect [class]="'frame ' + (t.wholeTone ?? '')" [class.frame--whole]="!!t.wholeTone" width="40" height="40" />
+              @if (t.absent) {
+                <path class="tooth__x" d="M3,3 L37,37 M37,3 L3,37" />
+              }
+              @if (isToothSelected(t)) {
+                <rect class="tooth__sel" x="-3" y="-3" width="46" height="46" rx="3" />
+              }
+            </g>
+          </g>
+        }
+      }
+    </svg>
+  </div>
+  @if (conditions()) {
+    <ul class="odo__legend" aria-label="Leyenda de condiciones">
+      <li>
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect class="legend__none" x="1" y="1" width="18" height="18" /></svg>
+        <span>Sin registro</span>
+      </li>
+      @for (l of legend(); track l.code) {
+        <li [class]="l.tone ? 'tone-' + l.tone : ''">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <rect class="legend__sw" x="1" y="1" width="18" height="18" [style.fill]="l.fill" />
+          </svg>
+          <b>{{ l.label }}</b>
+          <span>{{ l.name }}</span>
+        </li>
+      }
+    </ul>
+    @if (unvalidated()) {
+      <p class="sn-notice">Lista de condiciones propuesta, pendiente de validación por el odontólogo.</p>
+    }
+  }
+  <p class="sn-hint odo__keys">
+    Teclado: flechas para moverte entre piezas, Enter para elegir la pieza completa y M, D, V, L u O para elegir una superficie.
+  </p>
+</div>

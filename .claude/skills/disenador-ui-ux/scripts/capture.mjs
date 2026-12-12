@@ -70,6 +70,7 @@ try {
         const body = v && v.__status ? v.__body : v;
         send('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
       } else {
+        if (mocks) console.log('PASS', request.method, path);
         send('Fetch.continueRequest', { requestId });
       }
       return;

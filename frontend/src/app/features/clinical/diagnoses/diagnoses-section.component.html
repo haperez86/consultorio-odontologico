@@ -1,0 +1,158 @@
+<section class="dsec" aria-labelledby="dx-title">
+  <header class="dsec__head">
+    <h2 id="dx-title">Diagnósticos</h2>
+    @if (canRecord()) {
+      <button type="button" class="sn-btn sn-btn--gold" (click)="openCreate()">Nuevo diagnóstico</button>
+    }
+  </header>
+  <p class="sn-hint">Los diagnósticos los escribe el profesional; el sistema no genera ninguno.</p>
+
+  @if (!canRecord()) {
+    <p class="sn-notice" role="note">
+      {{ canWrite() ? 'Abre una atención para registrar.' : 'Solo lectura: tu perfil no permite registrar diagnósticos.' }}
+    </p>
+  }
+
+  <div class="dsec__filters" role="group" aria-label="Filtrar diagnósticos">
+    @for (f of filters; track f.value) {
+      <button
+        type="button"
+        class="sn-btn sn-btn--ghost sn-btn--sm"
+        [class.is-on]="filter() === f.value"
+        [attr.aria-pressed]="filter() === f.value"
+        (click)="filter.set(f.value)"
+      >
+        {{ f.label }}
+      </button>
+    }
+  </div>
+
+  @if (notice()) {
+    <p class="sn-hint" role="status">{{ notice() }}</p>
+  }
+  @if (actionError()) {
+    <p class="sn-alert" role="alert">{{ actionError() }}</p>
+  }
+
+  @switch (status()) {
+    @case ('loading') {
+      <sn-state kind="loading" message="Cargando diagnósticos…" />
+    }
+    @case ('error') {
+      <sn-state kind="error" message="No se pudieron cargar los diagnósticos." (retry)="load()" />
+    }
+    @default {
+      @if (items().length === 0) {
+        <sn-state kind="empty" message="No hay diagnósticos en este filtro." />
+      } @else {
+        <ul class="dsec__list">
+          @for (d of items(); track d.id) {
+            <li class="sn-item-card">
+              <div class="dsec__top">
+                <sn-status-badge [tone]="tone(d.status)" [label]="statusLabel(d.status)" />
+                @if (d.toothCode) {
+                  <span class="dsec__tooth">Pieza {{ d.toothCode }}</span>
+                }
+              </div>
+              <p class="dsec__desc">{{ d.description }}</p>
+              <p class="sn-hint">{{ d.author.displayName }} · {{ when(d.createdAt) }}</p>
+              <div class="sn-item-card__actions">
+                @if (canRecord() && d.status === 'ACTIVE') {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="saving()" (click)="resolve(d)">
+                    Marcar resuelto
+                  </button>
+                }
+                @if (canRecord()) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openRevise(d)">Revisar</button>
+                }
+                <button
+                  type="button"
+                  class="sn-btn sn-btn--ghost sn-btn--sm"
+                  [attr.aria-expanded]="historyOf()?.id === d.id"
+                  (click)="toggleHistory(d)"
+                >
+                  {{ historyOf()?.id === d.id ? 'Ocultar historial' : 'Ver historial' }}
+                </button>
+              </div>
+              @if (historyOf(); as h) {
+                @if (h.id === d.id) {
+                  @switch (h.status) {
+                    @case ('loading') {
+                      <sn-state kind="loading" message="Cargando historial…" />
+                    }
+                    @case ('error') {
+                      <sn-state kind="error" message="No se pudo cargar el historial." (retry)="toggleHistory(d); toggleHistory(d)" />
+                    }
+                    @default {
+                      <ol class="dsec__hist" aria-label="Historial del diagnóstico, del más reciente al más antiguo">
+                        @for (e of h.items; track e.id) {
+                          <li>
+                            <p><sn-status-badge [tone]="tone(e.status)" [label]="statusLabel(e.status)" /></p>
+                            <p>{{ e.description }}</p>
+                            <p class="sn-hint">{{ e.author.displayName }} · {{ when(e.createdAt) }}</p>
+                          </li>
+                        }
+                      </ol>
+                    }
+                  }
+                }
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+
+  @if (mode(); as m) {
+    <sn-sheet [heading]="m.kind === 'create' ? 'Nuevo diagnóstico' : 'Revisar diagnóstico'" (closed)="closeForm()">
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (m.kind === 'revise') {
+          <p class="sn-hint">Guardar crea una entrada nueva; la anterior se conserva en el historial.</p>
+        }
+        <div class="sn-field">
+          <label for="dx-desc">Descripción del diagnóstico</label>
+          <textarea
+            id="dx-desc"
+            formControlName="description"
+            rows="4"
+            maxlength="2000"
+            [attr.aria-invalid]="form.controls.description.touched && form.controls.description.invalid"
+            aria-describedby="dx-desc-err"
+          ></textarea>
+          @if (form.controls.description.touched && form.controls.description.invalid) {
+            <p class="sn-error" id="dx-desc-err">Escribe la descripción del diagnóstico (máximo 2000 caracteres).</p>
+          }
+        </div>
+        @if (m.kind === 'create') {
+          <div class="sn-field">
+            <label for="dx-tooth">Pieza (opcional)</label>
+            <select id="dx-tooth" formControlName="toothCode">
+              <option value="">Sin pieza específica</option>
+              @for (t of teeth; track t) {
+                <option [value]="t">{{ t }}</option>
+              }
+            </select>
+          </div>
+        } @else {
+          <div class="sn-field">
+            <label for="dx-status">Estado</label>
+            <select id="dx-status" formControlName="status">
+              <option value="ACTIVE">Activo</option>
+              <option value="RESOLVED">Resuelto</option>
+            </select>
+          </div>
+        }
+        @if (formError()) {
+          <p class="sn-alert" role="alert">{{ formError() }}</p>
+        }
+        <sn-sticky-actions>
+          <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
+            {{ saving() ? 'Guardando…' : 'Guardar' }}
+          </button>
+        </sn-sticky-actions>
+      </form>
+    </sn-sheet>
+  }
+</section>

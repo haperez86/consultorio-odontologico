@@ -1,0 +1,12 @@
+:host { display: block; min-width: 0; }
+.dsec__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.5rem; h2 { margin: 0; font-size: 1.2rem; } }
+.dsec__filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+.dsec__filters .is-on { background: var(--sn-black); color: var(--sn-gold-strong); }
+.dsec__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+@media (min-width: 1024px) { .dsec__list { grid-template-columns: 1fr 1fr; align-items: start; } }
+.dsec__top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+.dsec__tooth { font-weight: 700; }
+.dsec__desc { white-space: pre-line; }
+.dsec__hist { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.dsec__hist li { padding: 0.5rem 0.75rem; border-left: 3px solid var(--sn-gold); background: var(--sn-surface); border-radius: 0 var(--sn-radius) var(--sn-radius) 0; }
+.dsec__hist p { margin: 0; }

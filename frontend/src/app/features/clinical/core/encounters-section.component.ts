@@ -1,0 +1,204 @@
+import { ChangeDetectionStrategy, Component, OnChanges, OnInit, SimpleChanges, inject, input, output, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { PagerComponent } from '../../../shared/ui/pager.component';
+import { SheetComponent } from '../../../shared/ui/sheet.component';
+import { StateMessageComponent } from '../../../shared/ui/state-message.component';
+import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
+import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { formatDateTime } from '../../../shared/util/format';
+import { ClinicalRecordApi } from '../clinical-record.api';
+import { EncounterSummary, PageResponse } from '../clinical-record.models';
+import { clinicalError } from './clinical-errors';
+import { EncounterPanelComponent } from './encounter-panel.component';
+
+const PAGE_SIZE = 10;
+
+/** Encounters list (most recent first), open-encounter flow and the detail/"Atención en curso" panel. */
+@Component({
+  selector: 'sn-encounters-section',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    ReactiveFormsModule,
+    PagerComponent,
+    SheetComponent,
+    StateMessageComponent,
+    StatusBadgeComponent,
+    StickyActionsComponent,
+    EncounterPanelComponent,
+  ],
+  template: `
+    @if (selectedId(); as sel) {
+      <sn-encounter-panel
+        [patientId]="patientId()"
+        [encounterId]="sel"
+        [canWrite]="canWrite()"
+        [canClose]="canClose()"
+        [userId]="userId()"
+        (changed)="changed.emit()"
+        (back)="backToList()"
+      />
+    } @else {
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="enc-list-title">
+        <div class="sn-page-head">
+          <h2 id="enc-list-title">Atenciones</h2>
+          @if (canWrite() && !openEncounter()) {
+            <button type="button" class="sn-btn sn-btn--gold sn-btn--sm" (click)="openForm()">Abrir atención</button>
+          }
+        </div>
+        @if (openEncounter(); as oe) {
+          <div class="sn-notice" role="status">
+            <strong>Hay una atención en curso</strong> iniciada {{ formatDateTime(oe.startedAt) }} por {{ oe.professional.displayName }}.
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="select(oe.id)">Continuar atención</button>
+          </div>
+        }
+        @switch (status()) {
+          @case ('loading') { <sn-state kind="loading" message="Cargando atenciones…" /> }
+          @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+          @default {
+            @if (page()?.items?.length) {
+              <ul class="list">
+                @for (e of page()!.items; track e.id) {
+                  <li class="sn-item-card">
+                    <h3>{{ formatDateTime(e.startedAt) }}</h3>
+                    <p class="sn-prewrap">{{ e.reason }}</p>
+                    <p class="sn-hint">{{ e.professional.displayName }}</p>
+                    <p>
+                      @if (e.status === 'OPEN') { <sn-status-badge label="En curso" tone="warn" /> }
+                      @else { <sn-status-badge label="Cerrada" tone="ok" /> }
+                    </p>
+                    <div class="sn-item-card__actions">
+                      <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="select(e.id)">
+                        {{ e.status === 'OPEN' ? 'Continuar' : 'Ver detalle' }}
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+              @if (page()!.totalPages > 1) {
+                <sn-pager [page]="page()!.page" [totalPages]="page()!.totalPages" (pageChange)="go($event)" />
+              }
+            } @else {
+              <sn-state kind="empty" message="Aún no hay atenciones registradas. Abre una atención para empezar a documentar." />
+            }
+          }
+        }
+      </section>
+    }
+
+    @if (formOpen()) {
+      <sn-sheet heading="Abrir atención" (closed)="formOpen.set(false)">
+        <p class="sn-hint">Se abrirá una atención a tu nombre; solo puede haber una abierta por paciente.</p>
+        @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+        <form (submit)="$event.preventDefault(); create()" novalidate>
+          <div class="sn-field">
+            <label for="new-enc-reason">Motivo de la atención (obligatorio)</label>
+            <textarea id="new-enc-reason" [formControl]="reason" maxlength="500"
+              [attr.aria-invalid]="reason.touched && reason.invalid ? 'true' : null"></textarea>
+            @if (reason.touched && reason.invalid) { <p class="sn-error">Indica el motivo (hasta 500 caracteres).</p> }
+          </div>
+          <sn-sticky-actions>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="formOpen.set(false)">Cancelar</button>
+            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Abrir atención</button>
+          </sn-sticky-actions>
+        </form>
+      </sn-sheet>
+    }
+  `,
+  styles: `
+    .list { display: grid; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
+    @media (min-width: 1024px) { .list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  `,
+})
+export class EncountersSectionComponent implements OnInit, OnChanges {
+  private readonly api = inject(ClinicalRecordApi);
+  private readonly fb = inject(FormBuilder);
+
+  readonly patientId = input.required<string>();
+  readonly canWrite = input(false);
+  readonly canClose = input(false);
+  readonly userId = input<number | string | null>(null);
+  /** The open encounter of the summary (null when none). */
+  readonly openEncounter = input<EncounterSummary | null>(null);
+  readonly changed = output<void>();
+
+  protected readonly formatDateTime = formatDateTime;
+  protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
+  protected readonly loadError = signal('');
+  protected readonly page = signal<PageResponse<EncounterSummary> | null>(null);
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly formOpen = signal(false);
+  protected readonly formError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly reason = this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(500)]);
+  private current = 0;
+  private loaded = false;
+
+  ngOnInit(): void {
+    this.loaded = true;
+    this.load();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    // A change in the summary's open encounter (opened/closed) refreshes the list.
+    if (this.loaded && changes['openEncounter'] && !changes['openEncounter'].firstChange) {
+      this.load(true);
+    }
+  }
+
+  protected load(silent = false): void {
+    if (!silent) {
+      this.status.set('loading');
+    }
+    this.api.encounters(this.patientId(), this.current, PAGE_SIZE).subscribe({
+      next: (p) => {
+        this.page.set(p);
+        this.status.set('ready');
+      },
+      error: (e) => {
+        this.loadError.set(clinicalError(e, 'No se pudieron cargar las atenciones.'));
+        this.status.set('error');
+      },
+    });
+  }
+
+  protected go(page: number): void {
+    this.current = page;
+    this.load();
+  }
+
+  protected select(id: string): void {
+    this.selectedId.set(id);
+  }
+
+  protected backToList(): void {
+    this.selectedId.set(null);
+    this.load(true);
+  }
+
+  protected openForm(): void {
+    this.reason.reset('');
+    this.formError.set(null);
+    this.formOpen.set(true);
+  }
+
+  protected create(): void {
+    this.reason.markAsTouched();
+    if (this.reason.invalid || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.formError.set(null);
+    this.api.openEncounter(this.patientId(), this.reason.value.trim()).subscribe({
+      next: (e) => {
+        this.busy.set(false);
+        this.formOpen.set(false);
+        this.selectedId.set(e.id);
+        this.changed.emit();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.formError.set(clinicalError(err, 'No se pudo abrir la atención.'));
+      },
+    });
+  }
+}

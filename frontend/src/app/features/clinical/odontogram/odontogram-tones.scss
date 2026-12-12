@@ -1,0 +1,8 @@
+/* Tone -> ink/background pairs shared by the odontogram components (only brand tokens + two soft tints). */
+.tone-ok { --odo-ink: var(--sn-ok); --odo-bg: var(--sn-ok-bg); }
+.tone-danger { --odo-ink: var(--sn-danger); --odo-bg: var(--sn-danger-bg); }
+.tone-warn { --odo-ink: var(--sn-warn); --odo-bg: var(--sn-warn-bg); }
+.tone-info { --odo-ink: var(--sn-focus); --odo-bg: #e6eefb; }
+.tone-gold { --odo-ink: var(--sn-gold-dark); --odo-bg: #f6ecd0; }
+.tone-neutral { --odo-ink: var(--sn-text-muted); --odo-bg: var(--sn-surface-2); }
+.tone-dark { --odo-ink: var(--sn-black); --odo-bg: #e4e0d8; }

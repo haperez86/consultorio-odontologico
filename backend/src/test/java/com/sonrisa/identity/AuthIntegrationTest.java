@@ -25,7 +25,8 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 				.andExpect(jsonPath("$.email").value(email))
 				.andExpect(jsonPath("$.roles[0]").value("DENTIST"))
 				.andExpect(jsonPath("$.permissions", containsInAnyOrder("clinic:read", "patient:read", "privacy:read",
-						"service:read", "appointment:read", "appointment:attend", "dashboard:read")))
+						"service:read", "appointment:read", "appointment:attend", "dashboard:read", "clinical:read",
+						"clinical:write", "clinical:close")))
 				.andExpect(jsonPath("$.mustChangePassword").value(false))
 				.andExpect(jsonPath("$.password").doesNotExist())
 				.andExpect(jsonPath("$.passwordHash").doesNotExist())

@@ -1,0 +1,304 @@
+<section class="psec" aria-labelledby="plan-title">
+  @if (!selectedId()) {
+    <header class="psec__head">
+      <h2 id="plan-title">Planes de tratamiento</h2>
+      @if (canRecord()) {
+        <button type="button" class="sn-btn sn-btn--gold" (click)="openCreatePlan()">Nuevo plan</button>
+      }
+    </header>
+  }
+
+  @if (!canRecord()) {
+    <p class="sn-notice" role="note">
+      {{ canWrite() ? 'Abre una atención para registrar.' : 'Solo lectura: tu perfil no permite modificar planes.' }}
+    </p>
+  }
+  @if (notice()) {
+    <p class="sn-hint" role="status">{{ notice() }}</p>
+  }
+
+  @if (!selectedId()) {
+    <div class="sn-field psec__filter">
+      <label for="plan-filter">Estado</label>
+      <select id="plan-filter" [value]="filter()" (change)="filter.set($any($event.target).value)">
+        @for (f of statusFilters; track f.value) {
+          <option [value]="f.value">{{ f.label }}</option>
+        }
+      </select>
+    </div>
+    @switch (listStatus()) {
+      @case ('loading') {
+        <sn-state kind="loading" message="Cargando planes…" />
+      }
+      @case ('error') {
+        <sn-state kind="error" message="No se pudieron cargar los planes." (retry)="loadList()" />
+      }
+      @default {
+        @if (plans().length === 0) {
+          <sn-state kind="empty" message="Aún no hay planes de tratamiento." />
+        } @else {
+          <ul class="psec__list">
+            @for (p of plans(); track p.id) {
+              <li class="sn-item-card">
+                <div class="psec__row">
+                  <h3>{{ p.title }}</h3>
+                  <sn-status-badge [tone]="tone(p.status)" [label]="planLabel(p.status)" />
+                </div>
+                <p>{{ progress(p.itemCounts) }}</p>
+                <div class="psec__bar" aria-hidden="true"><span [style.width.%]="percent(p.itemCounts)"></span></div>
+                <p class="sn-hint">{{ p.author.displayName }} · {{ when(p.createdAt) }}</p>
+                <div class="sn-item-card__actions">
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openPlan(p.id)">
+                    Ver detalle<span class="sn-visually-hidden">: {{ p.title }}</span>
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  } @else {
+    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm psec__back" (click)="backToList()">← Volver a los planes</button>
+    @switch (detailStatus()) {
+      @case ('loading') {
+        <sn-state kind="loading" message="Cargando plan…" />
+      }
+      @case ('error') {
+        <sn-state kind="error" message="No se pudo cargar el plan." (retry)="loadDetail()" />
+      }
+      @default {
+        @if (detail(); as d) {
+          <header class="psec__head">
+            <div class="psec__title">
+              <h2 id="plan-title">{{ d.title }}</h2>
+              <sn-status-badge [tone]="tone(d.status)" [label]="planLabel(d.status)" />
+            </div>
+            @if (editable()) {
+              <div class="psec__actions">
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEditPlan()">Editar plan</button>
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="openConfirm({ kind: 'plan' })">
+                  Cancelar plan
+                </button>
+              </div>
+            }
+          </header>
+          <p class="sn-hint">{{ d.author.displayName }} · {{ when(d.createdAt) }} · {{ progress(d.itemCounts) }}</p>
+
+          <dl class="sn-dl psec__dl">
+            <div><dt>Objetivo</dt><dd>{{ d.objective || 'Sin especificar' }}</dd></div>
+            <div><dt>Alternativas</dt><dd>{{ d.alternatives || 'Sin especificar' }}</dd></div>
+            <div><dt>Riesgos</dt><dd>{{ d.risks || 'Sin especificar' }}</dd></div>
+          </dl>
+
+          <div class="psec__row psec__itemshead">
+            <h3>Ítems del plan</h3>
+            @if (editable()) {
+              <button type="button" class="sn-btn sn-btn--gold sn-btn--sm" (click)="openItem({ kind: 'add' })">Agregar ítem</button>
+            }
+          </div>
+          <p class="sn-hint">
+            Los ítems pasan a «En curso» o «Realizado» solo cuando se registran procedimientos en una atención.
+          </p>
+          @if (d.items.length === 0) {
+            <sn-state kind="empty" message="Este plan aún no tiene ítems." />
+          } @else {
+            <ul class="psec__list">
+              @for (it of d.items; track it.id) {
+                <li class="sn-item-card">
+                  <div class="psec__row">
+                    <h4>{{ it.seq }}. {{ it.description }}</h4>
+                    <sn-status-badge [tone]="tone(it.status)" [label]="itemLabel(it.status)" />
+                  </div>
+                  @if (it.serviceName) {
+                    <p>Servicio: {{ it.serviceName }}</p>
+                  }
+                  <p>{{ itemTarget(it) }}</p>
+                  <p>Sesiones realizadas: {{ it.doneSessions }} de {{ it.plannedSessions }}</p>
+                  @if (editable() && (it.status === 'PENDIENTE' || it.status === 'EN_CURSO')) {
+                    <div class="sn-item-card__actions">
+                      @if (it.status === 'PENDIENTE') {
+                        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openItem({ kind: 'edit', item: it })">
+                          Editar<span class="sn-visually-hidden"> ítem {{ it.seq }}</span>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm"
+                        (click)="openConfirm({ kind: 'item', item: it })"
+                      >
+                        Cancelar ítem<span class="sn-visually-hidden"> {{ it.seq }}</span>
+                      </button>
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          }
+
+          <h3 class="psec__log">Bitácora del plan</h3>
+          @if (eventsDesc().length === 0) {
+            <p class="sn-hint">Sin eventos registrados.</p>
+          } @else {
+            <ol class="psec__events" aria-label="Eventos del plan, del más reciente al más antiguo">
+              @for (e of eventsDesc(); track $index) {
+                <li>
+                  <p>
+                    <b>{{ eventLabel(e.eventType) }}</b>
+                    @if (e.toStatus) {
+                      <span> · {{ statusText(e.fromStatus) || 'Inicio' }} → {{ statusText(e.toStatus) }}</span>
+                    }
+                  </p>
+                  <p class="sn-hint">{{ e.actor.displayName }} · {{ when(e.occurredAt) }}</p>
+                </li>
+              }
+            </ol>
+          }
+        }
+      }
+    }
+  }
+
+  @if (planSheet(); as mode) {
+    <sn-sheet [heading]="mode === 'create' ? 'Nuevo plan de tratamiento' : 'Editar plan'" (closed)="planSheet.set(null)">
+      <form [formGroup]="planForm" (ngSubmit)="submitPlan()" novalidate>
+        <div class="sn-field">
+          <label for="pl-title">Título del plan</label>
+          <input
+            id="pl-title"
+            type="text"
+            formControlName="title"
+            maxlength="150"
+            [attr.aria-invalid]="planForm.controls.title.touched && planForm.controls.title.invalid"
+            aria-describedby="pl-title-err"
+          />
+          @if (planForm.controls.title.touched && planForm.controls.title.invalid) {
+            <p class="sn-error" id="pl-title-err">Escribe el título del plan (máximo 150 caracteres).</p>
+          }
+        </div>
+        <div class="sn-field">
+          <label for="pl-obj">Objetivo (opcional)</label>
+          <textarea id="pl-obj" formControlName="objective" rows="3" maxlength="4000"></textarea>
+        </div>
+        <div class="sn-field">
+          <label for="pl-alt">Alternativas (opcional)</label>
+          <textarea id="pl-alt" formControlName="alternatives" rows="3" maxlength="4000"></textarea>
+        </div>
+        <div class="sn-field">
+          <label for="pl-risk">Riesgos (opcional)</label>
+          <textarea id="pl-risk" formControlName="risks" rows="3" maxlength="4000"></textarea>
+        </div>
+        @if (formError()) {
+          <p class="sn-alert" role="alert">{{ formError() }}</p>
+        }
+        <sn-sticky-actions>
+          <button type="button" class="sn-btn sn-btn--ghost" (click)="planSheet.set(null)">Cancelar</button>
+          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar plan' }}</button>
+        </sn-sticky-actions>
+      </form>
+    </sn-sheet>
+  }
+
+  @if (itemSheet(); as sheet) {
+    <sn-sheet [heading]="sheet.kind === 'add' ? 'Agregar ítem' : 'Editar ítem'" (closed)="itemSheet.set(null)">
+      <form [formGroup]="itemForm" (ngSubmit)="submitItem()" novalidate>
+        <div class="sn-field">
+          <label for="it-desc">Descripción del procedimiento</label>
+          <input
+            id="it-desc"
+            type="text"
+            formControlName="description"
+            maxlength="300"
+            [attr.aria-invalid]="itemForm.controls.description.touched && itemForm.controls.description.invalid"
+            aria-describedby="it-desc-err"
+          />
+          @if (itemForm.controls.description.touched && itemForm.controls.description.invalid) {
+            <p class="sn-error" id="it-desc-err">Escribe la descripción (máximo 300 caracteres).</p>
+          }
+        </div>
+        <div class="sn-field">
+          <label for="it-service">Servicio (opcional)</label>
+          <select id="it-service" formControlName="serviceId">
+            <option value="">Sin servicio</option>
+            @for (s of services() ?? []; track s.id) {
+              <option [value]="s.id">{{ s.name }}</option>
+            }
+          </select>
+          @if (servicesFailed()) {
+            <p class="sn-hint">No se pudo cargar el catálogo de servicios.</p>
+          }
+        </div>
+        <div class="sn-form-grid">
+          <div class="sn-field">
+            <label for="it-tooth">Pieza (opcional)</label>
+            <select id="it-tooth" formControlName="toothCode" (change)="onToothChange()">
+              <option value="">Sin pieza</option>
+              @for (t of teeth; track t) {
+                <option [value]="t">{{ t }}</option>
+              }
+            </select>
+          </div>
+          <div class="sn-field">
+            <label for="it-surface">Superficie (opcional)</label>
+            <select id="it-surface" formControlName="surface" [attr.disabled]="itemForm.controls.toothCode.value ? null : ''">
+              <option value="">Pieza completa</option>
+              @for (s of surfaces; track s) {
+                <option [value]="s">{{ s }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        <div class="sn-field">
+          <label for="it-sessions">Sesiones previstas</label>
+          <input
+            id="it-sessions"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="50"
+            formControlName="plannedSessions"
+            [attr.aria-invalid]="itemForm.controls.plannedSessions.invalid"
+            aria-describedby="it-sessions-err"
+          />
+          @if (itemForm.controls.plannedSessions.invalid) {
+            <p class="sn-error" id="it-sessions-err">Indica entre 1 y 50 sesiones.</p>
+          }
+        </div>
+        @if (formError()) {
+          <p class="sn-alert" role="alert">{{ formError() }}</p>
+        }
+        <sn-sticky-actions>
+          <button type="button" class="sn-btn sn-btn--ghost" (click)="itemSheet.set(null)">Cancelar</button>
+          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar ítem' }}</button>
+        </sn-sticky-actions>
+      </form>
+    </sn-sheet>
+  }
+
+  @if (confirm(); as c) {
+    <sn-sheet [heading]="c.kind === 'plan' ? 'Cancelar plan' : 'Cancelar ítem'" (closed)="confirm.set(null)">
+      <form (submit)="$event.preventDefault(); submitCancel()" novalidate>
+        <p>
+          @if (c.kind === 'plan') {
+            Se cancelará el plan y todos sus ítems pendientes. Esta acción no se puede deshacer.
+          } @else {
+            Se cancelará el ítem «{{ c.item.description }}». Esta acción no se puede deshacer.
+          }
+        </p>
+        <div class="sn-field">
+          <label for="cn-reason">Motivo (opcional)</label>
+          <textarea id="cn-reason" [formControl]="cancelReason" rows="3" maxlength="300"></textarea>
+        </div>
+        @if (formError()) {
+          <p class="sn-alert" role="alert">{{ formError() }}</p>
+        }
+        <sn-sticky-actions>
+          <button type="button" class="sn-btn sn-btn--ghost" (click)="confirm.set(null)">Volver</button>
+          <button type="submit" class="sn-btn" [disabled]="saving()">
+            {{ saving() ? 'Cancelando…' : c.kind === 'plan' ? 'Cancelar plan' : 'Cancelar ítem' }}
+          </button>
+        </sn-sticky-actions>
+      </form>
+    </sn-sheet>
+  }
+</section>

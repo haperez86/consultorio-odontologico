@@ -1,0 +1,10 @@
+@use './odontogram-tones';
+:host { display: block; }
+.detail { display: block; width: min(100%, 15rem); height: auto; margin: 0 auto; }
+.surf { fill: var(--sn-white); stroke: #8c8575; stroke-width: 1.5; cursor: pointer; outline: none; }
+.surf:hover { stroke: var(--sn-black); }
+.surf--sel { stroke: var(--sn-black); stroke-width: 5; stroke-linejoin: round; }
+.surf:focus-visible { stroke: var(--sn-focus); stroke-width: 5; }
+.letter, .code { pointer-events: none; font-weight: 800; paint-order: stroke; stroke: var(--sn-white); stroke-width: 4px; fill: var(--odo-ink, var(--sn-text)); }
+.letter { font-size: 22px; }
+.code { font-size: 14px; }

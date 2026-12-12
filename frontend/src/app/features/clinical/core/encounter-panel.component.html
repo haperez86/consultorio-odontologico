@@ -1,0 +1,269 @@
+<p><button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="back.emit()">← Volver a atenciones</button></p>
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando atención…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load(false)" /> }
+  @default {
+    @if (detail(); as d) {
+      <section class="panel" [class.panel--open]="isOpen()" aria-labelledby="enc-title">
+        <header class="panel__head">
+          <div>
+            <h2 id="enc-title">{{ isOpen() ? 'Atención en curso' : 'Atención cerrada' }}</h2>
+            <p class="sn-hint">
+              Iniciada {{ formatDateTime(d.startedAt) }} · {{ d.professional.displayName }}
+              @if (d.closedAt) { · Cerrada {{ formatDateTime(d.closedAt) }}@if (d.closedBy) { por {{ d.closedBy.displayName }} } }
+            </p>
+          </div>
+          @if (isOpen()) { <sn-status-badge label="Abierta" tone="warn" /> } @else { <sn-status-badge label="Cerrada" tone="ok" /> }
+        </header>
+
+        @if (isOpen() && !editable()) {
+          <p class="sn-notice">
+            @if (!canWrite()) { Tu rol no puede modificar atenciones. }
+            @else if (!isAuthor()) { Solo el profesional que abrió la atención puede modificarla. }
+            @else { Esta atención es de solo lectura. }
+          </p>
+        }
+        @if (!isOpen()) {
+          <p class="sn-notice">
+            Atención cerrada: no se puede modificar. Los cambios posteriores se documentan como adendas.
+          </p>
+        }
+        @if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+        @if (savedMessage(); as text) { <p class="sn-ok" role="status">{{ text }}</p> }
+
+        <!-- Motivo y notas -->
+        <details class="sn-block" open>
+          <summary>Motivo y notas de la atención</summary>
+          <div class="sn-block__body">
+            @if (editable()) {
+              <form [formGroup]="notesForm" (ngSubmit)="saveNotes()" novalidate>
+                <div class="sn-field">
+                  <label for="enc-reason">Motivo (obligatorio)</label>
+                  <textarea id="enc-reason" formControlName="reason" maxlength="500"
+                    [attr.aria-invalid]="invalid(notesForm.controls.reason) ? 'true' : null"></textarea>
+                  @if (invalid(notesForm.controls.reason)) { <p class="sn-error">Indica el motivo (hasta 500 caracteres).</p> }
+                </div>
+                <div class="sn-field"><label for="enc-proc">Procedimientos realizados (resumen)</label>
+                  <textarea id="enc-proc" formControlName="proceduresSummary" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-find">Hallazgos</label>
+                  <textarea id="enc-find" formControlName="findings" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-ind">Indicaciones</label>
+                  <textarea id="enc-ind" formControlName="indications" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-fup">Seguimiento</label>
+                  <textarea id="enc-fup" formControlName="followUpPlan" maxlength="4000"></textarea></div>
+                <sn-sticky-actions>
+                  <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || notesForm.pristine">Guardar notas</button>
+                </sn-sticky-actions>
+              </form>
+            } @else {
+              <dl class="sn-dl">
+                <div><dt>Motivo</dt><dd class="sn-prewrap">{{ d.reason }}</dd></div>
+                <div><dt>Procedimientos (resumen)</dt><dd class="sn-prewrap">{{ d.proceduresSummary ?? '—' }}</dd></div>
+                <div><dt>Hallazgos</dt><dd class="sn-prewrap">{{ d.findings ?? '—' }}</dd></div>
+                <div><dt>Indicaciones</dt><dd class="sn-prewrap">{{ d.indications ?? '—' }}</dd></div>
+                <div><dt>Seguimiento</dt><dd class="sn-prewrap">{{ d.followUpPlan ?? '—' }}</dd></div>
+              </dl>
+            }
+          </div>
+        </details>
+
+        <!-- Examen -->
+        <details class="sn-block">
+          <summary>Examen odontológico</summary>
+          <div class="sn-block__body">
+            @if (editable()) {
+              <form [formGroup]="examForm" (ngSubmit)="saveExam()" novalidate>
+                @for (f of examFields; track f.key) {
+                  <div class="sn-field">
+                    <label [for]="'exam-' + f.key">{{ f.label }}</label>
+                    <textarea [id]="'exam-' + f.key" [formControlName]="f.key" maxlength="4000"></textarea>
+                  </div>
+                }
+                <sn-sticky-actions>
+                  <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || examForm.pristine">Guardar examen</button>
+                </sn-sticky-actions>
+              </form>
+            } @else if (d.exam) {
+              <dl class="sn-dl">
+                @for (f of examFields; track f.key) {
+                  <div><dt>{{ f.label }}</dt><dd class="sn-prewrap">{{ d.exam[f.key] ?? '—' }}</dd></div>
+                }
+              </dl>
+            } @else {
+              <p class="sn-na">Sin examen registrado en esta atención.</p>
+            }
+          </div>
+        </details>
+
+        <!-- Procedimientos -->
+        <details class="sn-block" [attr.open]="editable() ? '' : null">
+          <summary>Procedimientos realizados ({{ d.procedures.length }})</summary>
+          <div class="sn-block__body">
+            @if (editable()) {
+              <p><button type="button" class="sn-btn sn-btn--ghost" (click)="openProcedure()">Registrar procedimiento</button></p>
+            }
+            @if (d.procedures.length === 0) {
+              <p class="sn-na">Sin procedimientos registrados.</p>
+            } @else {
+              <ul class="sn-plain-list">
+                @for (p of d.procedures; track p.id) {
+                  <li class="sn-item-card">
+                    <h3>{{ p.description }}</h3>
+                    @if (p.toothCode) { <p>Pieza {{ p.toothCode }}@if (p.surface) { · superficie {{ p.surface }} }</p> }
+                    @if (p.notes) { <p class="sn-prewrap">{{ p.notes }}</p> }
+                    @if (p.treatmentItemId) { <p><sn-status-badge label="Vinculado al plan de tratamiento" tone="ok" /></p> }
+                    <p class="sn-hint">{{ formatDateTime(p.createdAt) }} · {{ p.author.displayName }}</p>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </details>
+
+        <!-- Hallazgos y diagnósticos de esta atención (solo lectura) -->
+        <details class="sn-block">
+          <summary>Odontograma y diagnósticos de esta atención ({{ d.toothFindings.length + d.diagnoses.length }})</summary>
+          <div class="sn-block__body">
+            @if (editable()) {
+              <p class="sn-hint">Los hallazgos del odontograma, los diagnósticos y el plan se registran en sus secciones, con esta atención abierta.</p>
+            }
+            @if (d.toothFindings.length === 0 && d.diagnoses.length === 0) {
+              <p class="sn-na">Nada registrado todavía en esta atención.</p>
+            }
+            <ul class="sn-plain-list">
+              @for (f of d.toothFindings; track f.id) {
+                <li>Pieza {{ f.toothCode }}@if (f.surface) { ({{ f.surface }}) }: {{ f.conditionName }}</li>
+              }
+              @for (g of d.diagnoses; track g.id) {
+                <li class="sn-prewrap">Diagnóstico{{ g.toothCode ? ' · pieza ' + g.toothCode : '' }}: {{ g.description }}</li>
+              }
+            </ul>
+          </div>
+        </details>
+
+        <!-- Adendas -->
+        <details class="sn-block" [attr.open]="!isOpen() ? '' : null">
+          <summary>Adendas ({{ d.addenda.length }})</summary>
+          <div class="sn-block__body">
+            @if (!isOpen() && canClose()) {
+              <p><button type="button" class="sn-btn sn-btn--ghost" (click)="openAddendum()">Agregar adenda</button></p>
+            }
+            @if (d.addenda.length === 0) {
+              <p class="sn-na">Sin adendas.</p>
+            } @else {
+              <ul class="sn-plain-list">
+                @for (a of d.addenda; track a.id) {
+                  <li class="sn-item-card">
+                    <h3>{{ a.reason }}</h3>
+                    <p class="sn-prewrap">{{ a.content }}</p>
+                    <p class="sn-hint">{{ formatDateTime(a.createdAt) }} · {{ a.author.displayName }}</p>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </details>
+
+        @if (isOpen() && canClose() && isAuthor()) {
+          <sn-sticky-actions>
+            @if (notesForm.dirty) { <p class="sn-hint">Guarda las notas antes de cerrar la atención.</p> }
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || notesForm.dirty" (click)="openClose()">Cerrar atención</button>
+          </sn-sticky-actions>
+        }
+      </section>
+    }
+  }
+}
+
+@if (procedureOpen()) {
+  <sn-sheet heading="Registrar procedimiento" (closed)="procedureOpen.set(false)">
+    @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="procedureForm" (ngSubmit)="addProcedure()" novalidate>
+      <div class="sn-field">
+        <label for="proc-desc">Procedimiento realizado (obligatorio)</label>
+        <textarea id="proc-desc" formControlName="description" maxlength="300"
+          [attr.aria-invalid]="invalid(procedureForm.controls.description) ? 'true' : null"></textarea>
+        @if (invalid(procedureForm.controls.description)) { <p class="sn-error">Describe el procedimiento (hasta 300 caracteres).</p> }
+      </div>
+      <div class="sn-form-grid">
+        <div class="sn-field">
+          <label for="proc-tooth">Pieza (FDI, opcional)</label>
+          <input id="proc-tooth" formControlName="toothCode" inputmode="numeric" maxlength="3" />
+        </div>
+        <div class="sn-field">
+          <label for="proc-surface">Superficie (opcional)</label>
+          <select id="proc-surface" formControlName="surface">
+            <option value="">Sin superficie</option>
+            @for (s of surfaces; track s.code) { <option [value]="s.code">{{ s.label }}</option> }
+          </select>
+        </div>
+      </div>
+      <div class="sn-field">
+        <label for="proc-item">Ítem del plan de tratamiento (opcional)</label>
+        <select id="proc-item" formControlName="treatmentItemId">
+          <option value="">Sin vincular</option>
+          @for (i of linkable(); track i.id) { <option [value]="i.id">{{ i.label }}</option> }
+        </select>
+        @switch (linkableState()) {
+          @case ('loading') { <p class="sn-hint">Cargando ítems del plan…</p> }
+          @case ('error') { <p class="sn-hint">No se pudo cargar el plan; puedes registrar el procedimiento sin vincular.</p> }
+          @case ('ready') { @if (linkable().length === 0) { <p class="sn-hint">No hay ítems pendientes en los planes del paciente.</p> } }
+        }
+      </div>
+      @if (procedureForm.controls.treatmentItemId.value) {
+        <label class="sn-check">
+          <input type="checkbox" formControlName="completesItem" />
+          Este procedimiento completa el ítem del plan
+        </label>
+      }
+      <div class="sn-field">
+        <label for="proc-notes">Notas</label>
+        <textarea id="proc-notes" formControlName="notes" maxlength="1000"></textarea>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="procedureOpen.set(false)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Registrar</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (closeOpen()) {
+  <sn-sheet heading="Cerrar atención" (closed)="closeOpen.set(false)">
+    <p>
+      Al cerrar la atención se registran la fecha, la hora y el autor, y <strong>ya no podrá modificarse</strong>.
+      Los cambios posteriores se documentan como adendas.
+    </p>
+    @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="closeOpen.set(false)">Cancelar</button>
+      <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="confirmClose()">Confirmar cierre</button>
+    </sn-sticky-actions>
+  </sn-sheet>
+}
+
+@if (addendumOpen()) {
+  <sn-sheet heading="Agregar adenda" (closed)="addendumOpen.set(false)">
+    <p class="sn-hint">La atención cerrada no se modifica: la adenda queda enlazada a ella con tu nombre y la fecha.</p>
+    @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="addendumForm" (ngSubmit)="saveAddendum()" novalidate>
+      <div class="sn-field">
+        <label for="add-reason">Motivo de la adenda (5 a 300 caracteres)</label>
+        <input id="add-reason" formControlName="reason" maxlength="300"
+          [attr.aria-invalid]="invalid(addendumForm.controls.reason) ? 'true' : null" />
+        @if (invalid(addendumForm.controls.reason)) { <p class="sn-error">Indica un motivo de al menos 5 caracteres.</p> }
+      </div>
+      <div class="sn-field">
+        <label for="add-content">Contenido (obligatorio)</label>
+        <textarea id="add-content" formControlName="content" maxlength="4000"
+          [attr.aria-invalid]="invalid(addendumForm.controls.content) ? 'true' : null"></textarea>
+        @if (invalid(addendumForm.controls.content)) { <p class="sn-error">Escribe el contenido de la adenda.</p> }
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="addendumOpen.set(false)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Guardar adenda</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

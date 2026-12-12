@@ -1,0 +1,116 @@
+<p><a [routerLink]="['/pacientes', id()]">← Volver a la ficha del paciente</a></p>
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando historia clínica…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (patient(); as p) {
+      <div class="sn-page-head">
+        <div class="sn-page-head__title">
+          <h1>Historia clínica</h1>
+          <p class="sn-page-head__sub">
+            <strong>{{ p.firstName }} {{ p.lastName }}</strong> · {{ p.documentType }} {{ p.documentNumber }} · {{ p.age }} años
+          </p>
+        </div>
+        @if (!active()) { <sn-status-badge label="Paciente inactivo: solo lectura" tone="muted" /> }
+      </div>
+
+      @if (summary(); as s) {
+        <!-- Banda de alertas: siempre visible -->
+        <section class="alerts" [class.alerts--empty]="!hasAlerts()" aria-label="Alertas clínicas">
+          <h2 class="alerts__title"><span aria-hidden="true">⚠</span> Alertas clínicas</h2>
+          <div class="alerts__group">
+            <p class="alerts__label">Alergias</p>
+            @if (s.alerts.allergies.length > 0) {
+              <ul class="sn-chips">
+                @for (a of s.alerts.allergies; track a.id) { <li class="sn-chip">{{ a.substance }}</li> }
+              </ul>
+            } @else { <p class="alerts__none">Sin alergias registradas</p> }
+          </div>
+          <div class="alerts__group">
+            <p class="alerts__label">Medicamentos</p>
+            @if (s.alerts.medications.length > 0) {
+              <ul class="sn-chips">
+                @for (m of s.alerts.medications; track m.id) { <li class="sn-chip">{{ m.name }}</li> }
+              </ul>
+            } @else { <p class="alerts__none">Sin medicamentos registrados</p> }
+          </div>
+          <div class="alerts__group">
+            <p class="alerts__label">Condiciones</p>
+            @if (s.alerts.conditions.length > 0) {
+              <ul class="sn-chips">
+                @for (c of s.alerts.conditions; track c) { <li class="sn-chip">{{ c }}</li> }
+              </ul>
+            } @else { <p class="alerts__none">Sin condiciones registradas</p> }
+          </div>
+        </section>
+
+        <!-- Navegación por secciones -->
+        <div class="nav">
+          <div class="sn-field nav__select">
+            <label for="section-select">Sección</label>
+            <select id="section-select" [value]="section()" (change)="select($any($event.target).value)">
+              @for (t of sections; track t.id) { <option [value]="t.id" [selected]="t.id === section()">{{ t.label }}</option> }
+            </select>
+          </div>
+          <div class="nav__tabs" role="tablist" aria-label="Secciones de la historia clínica">
+            @for (t of sections; track t.id; let i = $index) {
+              <button type="button" role="tab" class="nav__tab" [id]="'tab-' + t.id"
+                [attr.aria-selected]="section() === t.id" [attr.aria-controls]="'panel-' + t.id"
+                [attr.tabindex]="section() === t.id ? 0 : -1"
+                (click)="section.set(t.id)" (keydown)="onTabKey($event, i)">{{ t.label }}</button>
+            }
+          </div>
+        </div>
+
+        <div role="tabpanel" [id]="'panel-' + section()" [attr.aria-labelledby]="'tab-' + section()" class="content">
+          @switch (section()) {
+            @case ('resumen') {
+              <sn-summary-section [summary]="s" (goEncounters)="section.set('atenciones')" />
+            }
+            @case ('anamnesis') {
+              <sn-anamnesis-section [patientId]="id()" [canWrite]="canWrite()" (changed)="refresh()" />
+              <sn-clinical-entries-section [patientId]="id()" kind="allergies" [canWrite]="canWrite()" (changed)="refresh()" />
+              <sn-clinical-entries-section [patientId]="id()" kind="medications" [canWrite]="canWrite()" (changed)="refresh()" />
+            }
+            @case ('atenciones') {
+              <sn-encounters-section
+                [patientId]="id()"
+                [canWrite]="canWrite()"
+                [canClose]="perms().close && active()"
+                [userId]="userId()"
+                [openEncounter]="s.openEncounter"
+                (changed)="refresh()"
+              />
+            }
+            @case ('odontograma') {
+              <sn-odontogram-section [patientId]="id()" [openEncounterId]="openEncounterId()" [canWrite]="canWrite()" (changed)="refresh()" />
+            }
+            @case ('diagnosticos') {
+              <sn-diagnoses-section [patientId]="id()" [openEncounterId]="openEncounterId()" [canWrite]="canWrite()" (changed)="refresh()" />
+            }
+            @case ('plan') {
+              <sn-plans-section [patientId]="id()" [openEncounterId]="openEncounterId()" [canWrite]="canWrite()" (changed)="refresh()" />
+            }
+            @case ('linea') {
+              <sn-timeline-section [patientId]="id()" />
+            }
+          }
+        </div>
+      } @else {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="not-opened-title">
+          <h2 id="not-opened-title">La historia clínica aún no está abierta</h2>
+          <p>Al abrirla podrás registrar la anamnesis, las atenciones, el odontograma, los diagnósticos y el plan de tratamiento.</p>
+          @if (openError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+          @if (canWrite()) {
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="opening()" (click)="openRecord()">Abrir historia clínica</button>
+          } @else if (!active()) {
+            <p class="sn-notice">El paciente está inactivo: no se puede abrir una historia clínica nueva.</p>
+          } @else {
+            <p class="sn-hint">Tu rol puede consultar historias clínicas, pero no abrirlas.</p>
+          }
+        </section>
+      }
+    }
+  }
+}

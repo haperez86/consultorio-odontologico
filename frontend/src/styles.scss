@@ -604,3 +604,51 @@ table.sn-table--compact {
 .ficha__col > * {
   display: block;
 }
+
+/* Historia clínica (F2): bloques plegables, chips y texto preformateado. */
+.sn-block {
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  background: var(--sn-white);
+  margin-bottom: 0.75rem;
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  > .sn-block__body {
+    padding: 0 1rem 1rem;
+  }
+  &[open] > summary {
+    border-bottom: 1px solid var(--sn-border);
+    margin-bottom: 1rem;
+  }
+}
+.sn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0.15rem 0.7rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.sn-prewrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
