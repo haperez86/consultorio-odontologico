@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
@@ -53,6 +54,11 @@ public class ApiClient {
 		return perform(withBody(MockMvcRequestBuilders.post(url), json), false);
 	}
 
+	/** Sends a request built by the caller (for example multipart) with the session and the CSRF header. */
+	public ResultActions send(AbstractMockHttpServletRequestBuilder<?> builder) throws Exception {
+		return perform(builder, true);
+	}
+
 	public String sessionCookieValue() {
 		return session;
 	}
@@ -65,7 +71,7 @@ public class ApiClient {
 		return json == null ? builder : builder.contentType(MediaType.APPLICATION_JSON).content(json);
 	}
 
-	private ResultActions perform(MockHttpServletRequestBuilder builder, boolean sendCsrfHeader) throws Exception {
+	private ResultActions perform(AbstractMockHttpServletRequestBuilder<?> builder, boolean sendCsrfHeader) throws Exception {
 		if (session != null) {
 			builder.cookie(new Cookie("SESSION", session));
 		}

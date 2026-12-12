@@ -1,0 +1,169 @@
+<main class="sign">
+  <div class="sign__stack">
+    <sn-brand class="sign__logo" />
+
+    <section class="sign__card sn-card" aria-labelledby="sign-title">
+      <h1 id="sign-title">Firma de documento</h1>
+
+      @if (errorText(); as text) {
+        <div class="sn-alert" role="alert">{{ text }}</div>
+      }
+
+      @switch (step()) {
+        @case ('loading') {
+          <p role="status" aria-busy="true">Verificando el enlace…</p>
+        }
+
+        @case ('paste') {
+          <p>No encontramos el enlace de firma. Pega aquí el enlace o el código de acceso que recibiste.</p>
+          <form (submit)="$event.preventDefault(); usePasted()" novalidate>
+            <div class="sn-field">
+              <label for="token">Enlace o código de acceso</label>
+              <input
+                id="token"
+                type="text"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                [value]="pastedToken()"
+                (input)="pastedToken.set($any($event.target).value)"
+              />
+            </div>
+            <button type="submit" class="sn-btn sn-btn--gold sign__wide">Continuar</button>
+          </form>
+        }
+
+        @case ('verify') {
+          <p class="sign__doc">Documento para firmar: <strong>{{ info()?.templateName }}</strong></p>
+          <dl class="sign__meta">
+            <div><dt>Firmas como</dt><dd>{{ roleLabel() }}</dd></div>
+            <div><dt>Disponible hasta</dt><dd>{{ expiryText() }}</dd></div>
+          </dl>
+          <form (submit)="$event.preventDefault(); viewDocument()" novalidate>
+            <div class="sn-field">
+              <label for="otp">Código de 6 dígitos</label>
+              <input
+                id="otp"
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                pattern="[0-9]*"
+                aria-describedby="otp-help"
+                [value]="otpValue()"
+                (input)="onOtp($event)"
+              />
+              <p class="sign__help" id="otp-help">Es el código que te enviaron junto con el enlace.</p>
+            </div>
+            <button type="submit" class="sn-btn sn-btn--gold sign__wide" [disabled]="!otpValid() || busy()">
+              {{ busy() ? 'Verificando…' : 'Ver documento' }}
+            </button>
+          </form>
+        }
+
+        @case ('sign') {
+          <p class="sign__doc">Documento para firmar: <strong>{{ info()?.templateName }}</strong></p>
+
+          <h2>Lee el documento</h2>
+          @if (pdfUrl(); as url) {
+            <iframe class="sign__pdf" [src]="url" title="Documento para firmar"></iframe>
+          }
+          @if (pdfOpenUrl(); as href) {
+            <p>
+              <a class="sn-btn sn-btn--ghost sign__wide" [href]="href" target="_blank" rel="noopener noreferrer">
+                Abrir el PDF en otra pestaña
+              </a>
+            </p>
+          }
+
+          <h2>Confirma y firma</h2>
+          <div class="sign__checks">
+            <label class="sign__check">
+              <input type="checkbox" [checked]="declRead()" (change)="toggle('decl', $event)" />
+              <span>{{ statements.readComplete.text }}</span>
+            </label>
+            <label class="sign__check">
+              <input type="checkbox" [checked]="declAccept()" (change)="toggle('accept', $event)" />
+              <span>{{ statements.expressAcceptance.text }}</span>
+            </label>
+          </div>
+
+          @if (decisionList().length > 0) {
+            <h2>Autorizaciones</h2>
+            @for (d of decisionList(); track d.key; let i = $index) {
+              <fieldset class="sign__decision">
+                <legend>{{ d.label }}</legend>
+                <label class="sign__check">
+                  <input type="radio" [name]="'dec-' + i" [checked]="answers()[d.key] === 'AUTHORIZE'" (change)="answer(d.key, 'AUTHORIZE')" />
+                  <span>Autorizo</span>
+                </label>
+                <label class="sign__check">
+                  <input type="radio" [name]="'dec-' + i" [checked]="answers()[d.key] === 'DENY'" (change)="answer(d.key, 'DENY')" />
+                  <span>No autorizo</span>
+                </label>
+              </fieldset>
+            }
+          }
+
+          <sn-signature-pad label="Tu firma" [disabled]="busy()" (strokeChange)="onStroke($event)" />
+
+          @if (confirm() === 'sign') {
+            <div class="sign__confirm" role="alertdialog" aria-labelledby="c-sign-t" aria-describedby="c-sign-d">
+              <h2 id="c-sign-t">¿Firmar el documento?</h2>
+              <p id="c-sign-d">Se registrará tu firma y no podrá modificarse.</p>
+              <div class="sign__confirm-actions">
+                <button type="button" class="sn-btn sn-btn--ghost" (click)="cancelConfirm()">Volver</button>
+                <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="doSign()">Sí, firmar</button>
+              </div>
+            </div>
+          } @else if (confirm() === 'reject') {
+            <div class="sign__confirm" role="alertdialog" aria-labelledby="c-rej-t">
+              <h2 id="c-rej-t">¿No deseas firmar?</h2>
+              <div class="sn-field">
+                <label for="reason">Motivo (opcional)</label>
+                <textarea id="reason" rows="3" [attr.maxlength]="reasonMax" [value]="reason()" (input)="onReason($event)"></textarea>
+                <p class="sign__help">{{ reason().length }} / {{ reasonMax }}</p>
+              </div>
+              <div class="sign__confirm-actions">
+                <button type="button" class="sn-btn sn-btn--ghost" (click)="cancelConfirm()">Volver</button>
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" [disabled]="busy()" (click)="doReject()">
+                  Confirmar rechazo
+                </button>
+              </div>
+            </div>
+          } @else {
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReject()">No deseo firmar</button>
+              <button type="button" class="sn-btn sn-btn--gold" [disabled]="!canSign()" (click)="askSign()">Firmar</button>
+            </sn-sticky-actions>
+          }
+        }
+
+        @case ('signed') {
+          <div class="sign__final sign__final--ok" role="status">
+            <p><strong>Tu firma quedó registrada.</strong> Puedes cerrar esta página.</p>
+          </div>
+        }
+
+        @case ('rejected') {
+          <div class="sign__final" role="status">
+            <p><strong>Registramos que no deseas firmar.</strong> Puedes cerrar esta página.</p>
+          </div>
+        }
+
+        @case ('unavailable') {
+          <div class="sign__final" role="alert">
+            <p>{{ unavailableText }}</p>
+          </div>
+        }
+
+        @case ('network') {
+          <div class="sign__final" role="alert">
+            <p>No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.</p>
+            <button type="button" class="sn-btn sn-btn--gold" (click)="retry()">Reintentar</button>
+          </div>
+        }
+      }
+    </section>
+  </div>
+</main>

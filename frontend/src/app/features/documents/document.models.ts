@@ -1,0 +1,390 @@
+/** Tipos del módulo documental. Reflejan las respuestas de /api/document-templates, /api/document-rules y /api/patient-documents. */
+
+export type DocClass =
+  | 'HISTORY_FORM'
+  | 'PROCEDURE_CONSENT'
+  | 'COMPLEMENTARY_AUTH'
+  | 'SPECIAL_PROFILE'
+  | 'OTHER';
+
+export type SignerRole = 'PATIENT' | 'LEGAL_REPRESENTATIVE' | 'DENTIST' | 'ORTHODONTIST' | 'WITNESS';
+
+export type FieldType = 'TEXT' | 'DATE' | 'SINGLE_CHOICE' | 'MULTI_CHOICE' | 'YES_NO' | 'DECISION';
+
+export interface TemplateCatalogEntry {
+  id: string;
+  code: string;
+  name: string;
+  docClass: DocClass;
+  active: boolean;
+  currentVersionId: string | null;
+  currentVersionNo: number | null;
+  approvedAt: string | null;
+  latestVersionId: string | null;
+  latestVersionNo: number | null;
+  latestStatus: string | null;
+}
+
+export interface VersionSummary {
+  id: string;
+  versionNo: number;
+  status: string;
+  originalSha256: string;
+  contentSha256: string;
+  uploadedAt: string;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+}
+
+export interface TemplateDetail {
+  id: string;
+  code: string;
+  name: string;
+  docClass: DocClass;
+  active: boolean;
+  versions: VersionSummary[];
+}
+
+export interface TemplateFieldView {
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  source: string;
+  options: string[] | null;
+  anchor: string | null;
+  position: number;
+}
+
+export interface TemplateSignerView {
+  role: SignerRole;
+  required: boolean;
+  position: number;
+}
+
+export interface SuggestedSigner {
+  role: SignerRole;
+  caption: string;
+  places: number;
+}
+
+export interface VersionDetail {
+  templateId: string;
+  templateCode: string;
+  templateName: string;
+  version: VersionSummary;
+  contentIntact: boolean;
+  hasSessionControls: boolean;
+  fields: TemplateFieldView[];
+  signers: TemplateSignerView[];
+  suggestedSigners: SuggestedSigner[];
+}
+
+export interface FieldInput {
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  source: string;
+  options?: string[] | null;
+  anchor?: string | null;
+}
+
+export interface SignerInput {
+  role: SignerRole;
+  required: boolean;
+}
+
+// ---- reglas por servicio (RF-057/058) ----------------------------------------------------------------------------
+
+export type RuleLevel = 'REQUIRED' | 'RECOMMENDED' | 'OPTIONAL';
+export type RuleCondition = 'ANY' | 'MINOR' | 'SYSTEMIC_CONDITION';
+
+export interface RuleView {
+  id: string;
+  serviceId: string | null;
+  serviceName: string | null;
+  templateId: string;
+  templateCode: string;
+  templateName: string;
+  level: RuleLevel;
+  condition: RuleCondition;
+  active: boolean;
+  templateActive: boolean;
+  templateHasCurrentVersion: boolean;
+}
+
+export interface RuleInput {
+  /** null = rule applies to any service (supported by the backend: service_id NULL). */
+  serviceId: string | null;
+  templateId: string;
+  level: RuleLevel;
+  condition?: RuleCondition | null;
+}
+
+export interface SetReason {
+  ruleId: string;
+  serviceId: string;
+  level: RuleLevel;
+  condition: string | null;
+}
+
+export interface SetItem {
+  templateId: string;
+  code: string;
+  name: string;
+  docClass: DocClass;
+  level: RuleLevel;
+  currentVersionId: string | null;
+  currentVersionNo: number | null;
+  issuable: boolean;
+  blockedReason: string | null;
+  needsConfirmation: boolean;
+  reasons: SetReason[];
+}
+
+export interface DocumentSet {
+  patientId: string;
+  serviceIds: string[];
+  minor: boolean;
+  systemicCondition: string | null;
+  items: SetItem[];
+}
+
+// ---- documentos del paciente -------------------------------------------------------------------------------------
+
+export type DocumentStatus =
+  | 'BORRADOR'
+  | 'PENDIENTE_FIRMA'
+  | 'ENVIADO'
+  | 'VISTO'
+  | 'PARCIALMENTE_FIRMADO'
+  | 'FIRMADO'
+  | 'RECHAZADO'
+  | 'EXPIRADO'
+  | 'ANULADO'
+  | 'SUPERADO';
+
+export type ParticipantStatus = 'PENDING' | 'SIGNED' | 'REJECTED';
+
+export interface DocumentSummary {
+  id: string;
+  status: DocumentStatus;
+  templateCode: string;
+  templateName: string;
+  versionNo: number;
+  createdAt: string;
+  issuedAt: string | null;
+  completedAt: string | null;
+  documentSetId: string | null;
+}
+
+export interface ParticipantView {
+  id: string;
+  role: SignerRole;
+  fullName: string;
+  documentType: string | null;
+  documentNumber: string | null;
+  relationship: string | null;
+  required: boolean;
+  position: number;
+  status: ParticipantStatus;
+  decidedAt: string | null;
+  userId: string | null;
+}
+
+export interface DocumentEvent {
+  type: string;
+  participantId: string | null;
+  occurredAt: string;
+}
+
+export interface DecisionView {
+  id: string;
+  participantId: string;
+  key: string;
+  decision: 'AUTHORIZE' | 'DENY';
+  decidedAt: string;
+  replacesId: string | null;
+  inForce: boolean;
+}
+
+export interface SessionEntryView {
+  id: string;
+  sessionDate: string;
+  procedure: string;
+  toothCode: number | null;
+  wireText: string | null;
+  correctsId: string | null;
+  hasSignature: boolean;
+}
+
+export interface DocumentFieldView {
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  source: string;
+  options: string[] | null;
+}
+
+export interface PatientDocument {
+  id: string;
+  patientId: string;
+  status: DocumentStatus;
+  templateId: string;
+  templateCode: string;
+  templateName: string;
+  versionNo: number;
+  documentSetId: string | null;
+  encounterId: string | null;
+  treatmentItemId: string | null;
+  createdAt: string;
+  issuedAt: string | null;
+  unsignedPdfSha256: string | null;
+  finalPdfSha256: string | null;
+  completedAt: string | null;
+  annulledAt: string | null;
+  annulReason: string | null;
+  fieldValues: Record<string, unknown>;
+  participants: ParticipantView[];
+  events: DocumentEvent[];
+  decisions: DecisionView[];
+  sessionEntries: SessionEntryView[];
+  fields: DocumentFieldView[];
+}
+
+export interface ParticipantInput {
+  role: SignerRole;
+  fullName?: string | null;
+  documentType?: string | null;
+  documentNumber?: string | null;
+  representativeId?: string | null;
+  userId?: string | null;
+}
+
+export interface CreateDocumentRequest {
+  patientId: string;
+  templateId: string;
+  encounterId?: string | null;
+  treatmentItemId?: string | null;
+  documentSetId?: string | null;
+  serviceIds?: string[] | null;
+  participants: ParticipantInput[];
+  fieldValues?: Record<string, unknown> | null;
+}
+
+export interface DecisionInput {
+  key: string;
+  decision: 'AUTHORIZE' | 'DENY';
+}
+
+/** Cuerpo de la firma. El texto exacto de las declaraciones es una decisión pendiente del consultorio: aquí solo viajan sus códigos. */
+export interface SignRequest {
+  identityChecked?: boolean;
+  readComplete: boolean;
+  acceptedStatements: string[];
+  strokePng?: string | null;
+  decisions: DecisionInput[];
+}
+
+export interface SignResult {
+  documentStatus: DocumentStatus;
+  participantStatus: ParticipantStatus;
+}
+
+export interface LinkIssued {
+  linkId: string;
+  participantId: string;
+  expiresAt: string;
+  delivery: 'SIMULATED' | string;
+  /** Solo se devuelve mientras el envío es simulado (F4 enviará el enlace por el canal real). */
+  token: string | null;
+  otp: string | null;
+}
+
+export interface SessionInput {
+  sessionDate: string;
+  procedureText: string;
+  toothCode?: number | null;
+  wireText?: string | null;
+  encounterId?: string | null;
+  strokePng?: string | null;
+  correctsId?: string | null;
+  correctionReason?: string | null;
+}
+
+export interface FileCheck {
+  kind: string;
+  documentSha256: string | null;
+  registrySha256: string | null;
+  actualStatus: string;
+  valid: boolean;
+}
+
+export interface EvidenceCheck {
+  participantId: string;
+  role: string;
+  method: string;
+  signedAt: string;
+  documentSha256: string;
+  pointsAtIssuedPdf: boolean;
+}
+
+export interface Verification {
+  documentId: string;
+  status: DocumentStatus;
+  templateVersionId: string;
+  versionNo: number;
+  templateOriginalSha256: string;
+  templateContentSha256: string;
+  issuedPdf: FileCheck | null;
+  finalPdf: FileCheck | null;
+  evidence: EvidenceCheck[];
+  valid: boolean;
+  problems: string[];
+  checkedAt: string;
+}
+
+// ---- firma remota pública ----------------------------------------------------------------------------------------
+
+export interface PublicLinkInfo {
+  role: SignerRole;
+  templateName: string;
+  expiresAt: string;
+  attemptsLeft: number;
+  /** Preguntas de autorización que este firmante debe responder de forma explícita. */
+  decisions: { key: string; label: string }[];
+}
+
+/** Textos en español de estados y roles: una sola fuente para toda la interfaz documental. */
+export const STATUS_LABEL: Record<string, string> = {
+  BORRADOR: 'Borrador',
+  PENDIENTE_FIRMA: 'Pendiente de firma',
+  ENVIADO: 'Enviado',
+  VISTO: 'Visto',
+  PARCIALMENTE_FIRMADO: 'Parcialmente firmado',
+  FIRMADO: 'Firmado',
+  RECHAZADO: 'Rechazado',
+  EXPIRADO: 'Expirado',
+  ANULADO: 'Anulado',
+  SUPERADO: 'Superado',
+};
+
+export const ROLE_LABEL: Record<string, string> = {
+  PATIENT: 'Paciente',
+  LEGAL_REPRESENTATIVE: 'Representante legal',
+  DENTIST: 'Odontólogo',
+  ORTHODONTIST: 'Ortodoncista',
+  WITNESS: 'Testigo',
+};
+
+export const CLASS_LABEL: Record<string, string> = {
+  HISTORY_FORM: 'Formulario de historia',
+  PROCEDURE_CONSENT: 'Consentimiento de procedimiento',
+  COMPLEMENTARY_AUTH: 'Autorización complementaria',
+  SPECIAL_PROFILE: 'Perfil especial',
+  OTHER: 'Otro',
+};

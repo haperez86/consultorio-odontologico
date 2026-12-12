@@ -1,0 +1,573 @@
+package com.sonrisa.documents.issuance;
+
+import java.io.ByteArrayInputStream;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.sonrisa.audit.application.AuditService;
+import com.sonrisa.audit.domain.AuditEventType;
+import com.sonrisa.audit.domain.AuditOutcome;
+import com.sonrisa.documents.issuance.DocumentRepository.DocRow;
+import com.sonrisa.documents.issuance.DocumentRepository.FieldDef;
+import com.sonrisa.documents.issuance.DocumentRepository.PatientInfo;
+import com.sonrisa.documents.issuance.DocumentRepository.RepresentativeInfo;
+import com.sonrisa.documents.issuance.DocumentRepository.RoleDef;
+import com.sonrisa.documents.issuance.DocumentRepository.UserInfo;
+import com.sonrisa.documents.issuance.DocumentRepository.VersionInfo;
+import com.sonrisa.documents.rules.DocumentRuleService;
+import com.sonrisa.identity.domain.SonrisaUserDetails;
+import com.sonrisa.shared.web.ApiException;
+import com.sonrisa.storage.application.FileService;
+import com.sonrisa.storage.domain.FileCategory;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Issuance of documents from approved template versions (FL-12): a draft is created from the version in force with its
+ * participants, its fields are filled, and issuing freezes the snapshot and renders the PDF whose SHA-256 every
+ * signature will refer to. Nothing here decides who must sign: roles and obligations come from the template.
+ */
+@Service
+public class DocumentService {
+
+	public static final String ISSUE = "document:issue";
+	public static final String READ = "document:read";
+	public static final String ANNUL = "document:annul";
+
+	static final Set<String> OPEN = Set.of("PENDIENTE_FIRMA", "ENVIADO", "VISTO", "PARCIALMENTE_FIRMADO");
+
+	public record ParticipantInput(String role, String fullName, String documentType, String documentNumber, UUID representativeId,
+			UUID userId) {
+	}
+
+	public record CreateRequest(UUID patientId, UUID templateId, UUID encounterId, UUID treatmentItemId, UUID documentSetId,
+			List<UUID> serviceIds, List<ParticipantInput> participants, Map<String, Object> fieldValues) {
+	}
+
+	public record ParticipantView(UUID id, String role, String fullName, String documentType, String documentNumber,
+			String relationship, boolean required, int position, String status, java.time.Instant decidedAt, UUID userId) {
+	}
+
+	public record EventView(String type, UUID participantId, java.time.Instant occurredAt) {
+	}
+
+	public record DecisionView(UUID id, UUID participantId, String key, String decision, java.time.Instant decidedAt,
+			UUID replacesId, boolean inForce) {
+	}
+
+	public record SessionEntryView(UUID id, LocalDate sessionDate, String procedure, Short toothCode, String wireText,
+			UUID correctsId, boolean hasSignature) {
+	}
+
+	public record DocumentView(UUID id, UUID patientId, String status, UUID templateId, String templateCode, String templateName,
+			int versionNo, UUID documentSetId, UUID encounterId, UUID treatmentItemId, java.time.Instant createdAt,
+			java.time.Instant issuedAt, String unsignedPdfSha256, String finalPdfSha256, java.time.Instant completedAt,
+			java.time.Instant annulledAt, String annulReason, JsonNode fieldValues, List<ParticipantView> participants,
+			List<EventView> events, List<DecisionView> decisions, List<SessionEntryView> sessionEntries,
+			List<FieldView> fields) {
+	}
+
+	/** A field of the template version the document was issued from, so a form can be drawn without reading the template. */
+	public record FieldView(String key, String label, String type, boolean required, String source, JsonNode options) {
+	}
+
+	public record SummaryView(UUID id, String status, String templateCode, String templateName, int versionNo,
+			java.time.Instant createdAt, java.time.Instant issuedAt, java.time.Instant completedAt, UUID documentSetId) {
+	}
+
+	private final DocumentRepository repository;
+	private final DocumentPdfService pdf;
+	private final FileService files;
+	private final DocumentRuleService rules;
+	private final AuditService audit;
+	private final JsonMapper json;
+	private final TransactionTemplate tx;
+	private final int minorAgeYears;
+
+	DocumentService(DocumentRepository repository, DocumentPdfService pdf, FileService files, DocumentRuleService rules,
+			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
+			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
+		this.repository = repository;
+		this.pdf = pdf;
+		this.files = files;
+		this.rules = rules;
+		this.audit = audit;
+		this.json = json;
+		this.tx = new TransactionTemplate(transactionManager);
+		this.minorAgeYears = minorAgeYears;
+	}
+
+	// ---- creating a draft ------------------------------------------------------------------------------------------
+
+	public DocumentView create(SonrisaUserDetails actor, CreateRequest req) {
+		requirePermission(actor, ISSUE);
+		if (req == null || req.patientId() == null || req.templateId() == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el paciente y la plantilla.");
+		}
+		PatientInfo patient = repository.patient(req.patientId())
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "El paciente no existe."));
+		UUID versionId = repository.currentVersionId(req.templateId()).orElseThrow(() -> new ApiException(
+				HttpStatus.UNPROCESSABLE_ENTITY, "La plantilla no tiene una versión vigente aprobada."));
+		VersionInfo version = repository.version(versionId).orElseThrow();
+		requireIssuable(version);
+
+		UUID recordId = repository.recordOf(patient.id()).orElse(null);
+		if ((req.encounterId() != null || req.treatmentItemId() != null) && recordId == null) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "El paciente no tiene historia clínica.");
+		}
+		if (req.encounterId() != null && !repository.encounterBelongsTo(req.encounterId(), recordId)) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La atención no pertenece al paciente.");
+		}
+		Set<UUID> serviceIds = new LinkedHashSet<>(req.serviceIds() == null ? List.of() : req.serviceIds());
+		if (req.treatmentItemId() != null) {
+			Optional<UUID> service = repository.treatmentItemService(req.treatmentItemId(), recordId)
+					.orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "El procedimiento no pertenece al paciente."));
+			service.ifPresent(serviceIds::add);
+		}
+		// RF-057/058: when the services are known, the template must be part of the document set they require.
+		if (!serviceIds.isEmpty()) {
+			boolean inSet = rules.resolve(actor, patient.id(), serviceIds).items().stream()
+					.anyMatch(i -> i.templateId().equals(req.templateId()));
+			if (!inSet) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+						"La plantilla no forma parte del conjunto documental de los servicios indicados.");
+			}
+		}
+
+		List<RoleDef> templateRoles = repository.roles(versionId);
+		List<ResolvedParticipant> participants = resolveParticipants(patient, templateRoles, req.participants());
+		List<FieldDef> fields = repository.fields(versionId);
+		Map<String, Object> values = prefill(patient, actor, fields, participants);
+		mergeFieldValues(values, fields, req.fieldValues());
+
+		UUID id = UUID.randomUUID();
+		tx.executeWithoutResult(status -> {
+			repository.insertDraft(id, patient.id(), recordId, req.encounterId(), req.treatmentItemId(), versionId,
+					req.documentSetId(), json.writeValueAsString(values), actor.id());
+			for (ResolvedParticipant p : participants) {
+				repository.insertParticipant(UUID.randomUUID(), id, p.role(), p.fullName(), p.documentType(), p.documentNumber(),
+						p.relationship(), p.representativeId(), p.userId(), p.required(), p.position());
+			}
+			repository.insertEvent(id, null, "CREATED", actor.id(), "{}");
+			audit.record(AuditEventType.DOCUMENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("documentId", id, "templateVersionId", versionId, "participants", participants.size()));
+		});
+		return view(actor, id);
+	}
+
+	private record ResolvedParticipant(String role, String fullName, String documentType, String documentNumber,
+			String relationship, UUID representativeId, UUID userId, boolean required, int position) {
+	}
+
+	/**
+	 * Builds the participants from what the template defines. A patient who is a minor signs through a legal
+	 * representative (CA-27); apart from that, nothing is required that the template does not name.
+	 */
+	private List<ResolvedParticipant> resolveParticipants(PatientInfo patient, List<RoleDef> templateRoles,
+			List<ParticipantInput> input) {
+		if (input == null || input.isEmpty()) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique los participantes del documento.");
+		}
+		boolean minor = Period.between(patient.birthDate(), LocalDate.now()).getYears() < minorAgeYears;
+		Map<String, RoleDef> defined = new LinkedHashMap<>();
+		templateRoles.forEach(r -> defined.put(r.role(), r));
+		Map<String, Integer> counters = new LinkedHashMap<>();
+		List<ResolvedParticipant> out = new ArrayList<>();
+		for (ParticipantInput in : input) {
+			String role = in.role();
+			if (role == null || !Set.of("PATIENT", "LEGAL_REPRESENTATIVE", "DENTIST", "ORTHODONTIST", "WITNESS").contains(role)) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "El rol de un participante no es válido.");
+			}
+			boolean extraRepresentative = "LEGAL_REPRESENTATIVE".equals(role) && minor;
+			if (!defined.containsKey(role) && !extraRepresentative) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La plantilla no define el rol " + role + ".");
+			}
+			boolean required = defined.containsKey(role) ? defined.get(role).required() : true;
+			if (extraRepresentative) {
+				required = true;
+			}
+			if ("PATIENT".equals(role) && minor) {
+				required = false;   // the representative signs for a minor; provisional rule pending the clinic's decision
+			}
+			int position = counters.merge(role, 1, Integer::sum) - 1;
+			out.add(switch (role) {
+				case "PATIENT" -> new ResolvedParticipant(role, patient.firstName() + " " + patient.lastName(), patient.documentType(),
+						patient.documentNumber(), null, null, null, required, position);
+				case "LEGAL_REPRESENTATIVE" -> {
+					RepresentativeInfo rep = in.representativeId() == null ? null : repository.representative(in.representativeId()).orElse(null);
+					if (rep == null || !rep.patientId().equals(patient.id()) || !rep.active()) {
+						throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+								"El representante legal debe ser uno registrado y activo del paciente.");
+					}
+					yield new ResolvedParticipant(role, rep.fullName(), rep.documentType(), rep.documentNumber(), rep.relationship(),
+							rep.id(), null, required, position);
+				}
+				case "DENTIST", "ORTHODONTIST" -> {
+					UserInfo user = in.userId() == null ? null : repository.user(in.userId()).orElse(null);
+					if (user == null || !user.enabled() || !user.canSign()) {
+						throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+								"El profesional debe ser un usuario activo con permiso para firmar documentos.");
+					}
+					yield new ResolvedParticipant(role, user.displayName(), null, null, null, null, user.id(), required, position);
+				}
+				default -> {
+					if (in.fullName() == null || in.fullName().isBlank() || in.fullName().length() > 150) {
+						throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el nombre del testigo.");
+					}
+					yield new ResolvedParticipant(role, in.fullName().strip(), blankToNull(in.documentType()),
+							blankToNull(in.documentNumber()), null, null, null, required, position);
+				}
+			});
+		}
+		Set<String> present = new LinkedHashSet<>();
+		out.forEach(p -> present.add(p.role()));
+		for (RoleDef def : templateRoles) {
+			if (def.required() && !present.contains(def.role())) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Falta el participante obligatorio con rol " + def.role() + ".");
+			}
+		}
+		if (minor && !present.contains("LEGAL_REPRESENTATIVE")) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+					"El paciente es menor de edad: indique su representante legal y el parentesco.");
+		}
+		if (out.stream().noneMatch(ResolvedParticipant::required)) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "El documento no tiene ningún firmante obligatorio definido.");
+		}
+		return out;
+	}
+
+	// ---- fields ----------------------------------------------------------------------------------------------------
+
+	/** Values taken from records that already exist; clinical-record fields are never filled automatically. */
+	private Map<String, Object> prefill(PatientInfo patient, SonrisaUserDetails actor, List<FieldDef> fields,
+			List<ResolvedParticipant> participants) {
+		Map<String, Object> out = new LinkedHashMap<>();
+		Set<String> keys = new LinkedHashSet<>();
+		fields.stream().filter(f -> !"CLINICAL_RECORD".equals(f.source()) && !"DECISION".equals(f.type())).forEach(f -> keys.add(f.key()));
+		Map<String, String> known = new LinkedHashMap<>();
+		known.put("patient_name", patient.firstName() + " " + patient.lastName());
+		known.put("patient_document", (patient.documentType() == null ? "" : patient.documentType() + " ") + patient.documentNumber());
+		known.put("patient_birth_date", patient.birthDate().toString());
+		known.put("patient_age", String.valueOf(Period.between(patient.birthDate(), LocalDate.now()).getYears()));
+		if (patient.phone() != null) {
+			known.put("patient_phone", patient.phone());
+		}
+		known.put("document_date", LocalDate.now().toString());
+		known.put("dentist_name", actor.displayName());
+		participants.stream().filter(p -> "LEGAL_REPRESENTATIVE".equals(p.role())).findFirst().ifPresent(rep -> {
+			known.put("representative_name", rep.fullName());
+			known.put("representative_document", rep.documentNumber());
+			known.put("representative_relationship", rep.relationship());
+		});
+		known.forEach((k, v) -> {
+			if (keys.contains(k) && v != null && !v.isBlank()) {
+				out.put(k, v);
+			}
+		});
+		return out;
+	}
+
+	private void mergeFieldValues(Map<String, Object> target, List<FieldDef> fields, Map<String, Object> input) {
+		if (input == null) {
+			return;
+		}
+		Map<String, FieldDef> byKey = new LinkedHashMap<>();
+		fields.forEach(f -> byKey.put(f.key(), f));
+		for (Map.Entry<String, Object> e : input.entrySet()) {
+			FieldDef def = byKey.get(e.getKey());
+			if (def == null || "DECISION".equals(def.type())) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "El campo «" + e.getKey() + "» no existe en la plantilla o no se diligencia aquí.");
+			}
+			Object value = e.getValue();
+			if (value == null || (value instanceof String s && s.isBlank())) {
+				target.remove(e.getKey());
+				continue;
+			}
+			target.put(e.getKey(), validValue(def, value));
+		}
+	}
+
+	private Object validValue(FieldDef def, Object value) {
+		List<String> options = def.optionsJson() == null ? List.of() : stringList(json.readTree(def.optionsJson()));
+		switch (def.type()) {
+			case "MULTI_CHOICE" -> {
+				if (!(value instanceof Collection<?> c) || c.isEmpty()) {
+					throw invalid(def);
+				}
+				List<String> picked = new ArrayList<>();
+				for (Object o : c) {
+					if (!(o instanceof String s) || !options.contains(s)) {
+						throw invalid(def);
+					}
+					picked.add(s);
+				}
+				return picked;
+			}
+			case "SINGLE_CHOICE" -> {
+				if (!(value instanceof String s) || !options.contains(s)) {
+					throw invalid(def);
+				}
+				return s;
+			}
+			case "YES_NO" -> {
+				if (!(value instanceof String s) || !(s.equals("YES") || s.equals("NO"))) {
+					throw invalid(def);
+				}
+				return s;
+			}
+			case "DATE" -> {
+				try {
+					return LocalDate.parse(String.valueOf(value)).toString();
+				}
+				catch (java.time.format.DateTimeParseException ex) {
+					throw invalid(def);
+				}
+			}
+			default -> {
+				if (!(value instanceof String s) || s.length() > 2000) {
+					throw invalid(def);
+				}
+				return s.strip();
+			}
+		}
+	}
+
+	private static ApiException invalid(FieldDef def) {
+		return new ApiException(HttpStatus.BAD_REQUEST, "El valor del campo «" + def.label() + "» no es válido.");
+	}
+
+	private static List<String> stringList(JsonNode node) {
+		List<String> out = new ArrayList<>();
+		node.forEach(n -> out.add(n.asString()));
+		return out;
+	}
+
+	/** Replaces the given values of a draft; a null or blank value clears the field. */
+	public DocumentView updateFields(SonrisaUserDetails actor, UUID id, Map<String, Object> input) {
+		requirePermission(actor, ISSUE);
+		tx.executeWithoutResult(status -> {
+			DocRow doc = lockDocument(id);
+			if (!"BORRADOR".equals(doc.status())) {
+				throw new ApiException(HttpStatus.CONFLICT, "Un documento emitido no se puede modificar.");
+			}
+			Map<String, Object> values = new LinkedHashMap<>();
+			json.readTree(doc.fieldValuesJson()).properties().forEach(e -> values.put(e.getKey(), plain(e.getValue())));
+			mergeFieldValues(values, repository.fields(doc.templateVersionId()), input);
+			repository.updateFieldValues(id, json.writeValueAsString(values));
+			audit.record(AuditEventType.DOCUMENT_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("documentId", id, "fieldsChanged", input == null ? 0 : input.size()));
+		});
+		return view(actor, id);
+	}
+
+	private Object plain(JsonNode node) {
+		if (node.isArray()) {
+			return stringList(node);
+		}
+		return node.asString();
+	}
+
+	// ---- issuing ---------------------------------------------------------------------------------------------------
+
+	/** The draft as the signers will see it, without storing anything. */
+	public byte[] preview(SonrisaUserDetails actor, UUID id) {
+		requirePermission(actor, ISSUE);
+		DocRow doc = repository.find(id).orElseThrow(DocumentService::notFound);
+		VersionInfo version = repository.version(doc.templateVersionId()).orElseThrow();
+		var system = DocumentPdfService.internalActor(actor.id(), actor.email());
+		if (!"BORRADOR".equals(doc.status())) {
+			if (doc.unsignedFileId() == null) {
+				throw new ApiException(HttpStatus.CONFLICT, "El documento no tiene PDF emitido.");
+			}
+			return pdf.read(doc.finalFileId() != null ? doc.finalFileId() : doc.unsignedFileId(), system);
+		}
+		return pdf.render(doc, version, "VISTA PREVIA - no es el documento emitido", repository.participants(id), List.of(), List.of(), system);
+	}
+
+	public DocumentView issue(SonrisaUserDetails actor, UUID id) {
+		requirePermission(actor, ISSUE);
+		tx.executeWithoutResult(status -> {
+			DocRow doc = lockDocument(id);
+			if (!"BORRADOR".equals(doc.status())) {
+				throw new ApiException(HttpStatus.CONFLICT, "El documento ya fue emitido.");
+			}
+			VersionInfo version = repository.version(doc.templateVersionId()).orElseThrow();
+			if (!"CURRENT".equals(version.status())) {
+				throw new ApiException(HttpStatus.CONFLICT,
+						"La versión de la plantilla ya no está vigente; anule este borrador y cree uno nuevo.");
+			}
+			requireIssuable(version);
+			List<FieldDef> fields = repository.fields(doc.templateVersionId());
+			JsonNode values = json.readTree(doc.fieldValuesJson());
+			List<String> missing = new ArrayList<>();
+			for (FieldDef f : fields) {
+				if (f.required() && !"DECISION".equals(f.type()) && !hasValue(values.get(f.key()))) {
+					missing.add(f.label());
+				}
+			}
+			if (!missing.isEmpty()) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Faltan campos obligatorios: " + String.join(", ", missing) + ".");
+			}
+			var system = DocumentPdfService.internalActor(actor.id(), actor.email());
+			byte[] bytes = pdf.render(doc, version, trace(doc, version), repository.participants(id), List.of(), List.of(), system);
+			var stored = files.store(system, "documento-" + id + ".pdf", "application/pdf", FileCategory.DOCUMENT,
+					new ByteArrayInputStream(bytes), DocumentPdfService.INTERNAL);
+			repository.issue(id, actor.id(), stored.id(), stored.sha256());
+			repository.insertEvent(id, null, "ISSUED", actor.id(), "{}");
+			audit.record(AuditEventType.DOCUMENT_ISSUED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("documentId", id, "pdfSha256", stored.sha256()));
+		});
+		return view(actor, id);
+	}
+
+	static String trace(DocRow doc, VersionInfo version) {
+		return "Documento " + doc.id() + " - " + version.templateCode() + " v" + version.versionNo();
+	}
+
+	private static boolean hasValue(JsonNode node) {
+		return node != null && !node.isNull() && (node.isArray() ? !node.isEmpty() : !node.asString().isBlank());
+	}
+
+	// ---- ending a document -----------------------------------------------------------------------------------------
+
+	public DocumentView annul(SonrisaUserDetails actor, UUID id, String reason) {
+		requirePermission(actor, ANNUL);
+		if (reason == null || reason.strip().length() < 5 || reason.length() > 500) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el motivo de la anulación (entre 5 y 500 caracteres).");
+		}
+		tx.executeWithoutResult(status -> {
+			DocRow doc = lockDocument(id);
+			if (Set.of("ANULADO", "RECHAZADO", "EXPIRADO", "SUPERADO").contains(doc.status())) {
+				throw new ApiException(HttpStatus.CONFLICT, "El documento está en un estado final y no puede anularse.");
+			}
+			repository.revokeActiveLinksOfDocument(id);
+			repository.annul(id, actor.id(), reason.strip());
+			repository.insertEvent(id, null, "ANNULLED", actor.id(), "{}");
+			audit.record(AuditEventType.DOCUMENT_ANNULLED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("documentId", id, "previousStatus", doc.status()));
+		});
+		return view(actor, id);
+	}
+
+	/** Closes a document whose signature window ended without every required signature. */
+	public DocumentView expire(SonrisaUserDetails actor, UUID id) {
+		requirePermission(actor, ISSUE);
+		tx.executeWithoutResult(status -> {
+			DocRow doc = lockDocument(id);
+			if (!OPEN.contains(doc.status())) {
+				throw new ApiException(HttpStatus.CONFLICT, "Solo un documento pendiente de firma puede expirar.");
+			}
+			repository.revokeActiveLinksOfDocument(id);
+			repository.setStatus(id, "EXPIRADO");
+			repository.insertEvent(id, null, "EXPIRED", actor.id(), "{}");
+			audit.record(AuditEventType.DOCUMENT_EXPIRED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("documentId", id, "previousStatus", doc.status()));
+		});
+		return view(actor, id);
+	}
+
+	// ---- reading ---------------------------------------------------------------------------------------------------
+
+	public DocumentView view(SonrisaUserDetails actor, UUID id) {
+		requireAny(actor, READ, ISSUE);
+		DocRow doc = repository.find(id).orElseThrow(DocumentService::notFound);
+		VersionInfo version = repository.version(doc.templateVersionId()).orElseThrow();
+		var decisions = repository.decisions(id);
+		java.util.Set<UUID> replaced = new java.util.HashSet<>();
+		decisions.forEach(d -> {
+			if (d.replacesId() != null) {
+				replaced.add(d.replacesId());
+			}
+		});
+		return new DocumentView(doc.id(), doc.patientId(), doc.status(), version.templateId(), version.templateCode(),
+				version.templateName(), version.versionNo(), doc.documentSetId(), doc.encounterId(), doc.treatmentItemId(),
+				doc.createdAt().toInstant(), instant(doc.issuedAt()), doc.unsignedSha(), doc.finalSha(), instant(doc.completedAt()),
+				instant(doc.annulledAt()), doc.annulReason(), json.readTree(doc.fieldValuesJson()),
+				repository.participants(id).stream().map(p -> new ParticipantView(p.id(), p.role(), p.fullName(), p.documentType(),
+						p.documentNumber(), p.relationship(), p.required(), p.position(), p.status(), instant(p.decidedAt()),
+						p.userId())).toList(),
+				repository.events(id).stream().map(e -> new EventView(e.type(), e.participantId(), e.occurredAt().toInstant())).toList(),
+				decisions.stream().map(d -> new DecisionView(d.id(), d.participantId(), d.key(), d.decision(), d.decidedAt().toInstant(),
+						d.replacesId(), !replaced.contains(d.id()))).toList(),
+				repository.sessionEntries(id).stream().map(s -> new SessionEntryView(s.id(), s.sessionDate(), s.procedure(),
+						s.toothCode(), s.wireText(), s.correctsId(), s.signatureFileId() != null)).toList(),
+				repository.fields(doc.templateVersionId()).stream().map(f -> new FieldView(f.key(), f.label(), f.type(), f.required(),
+						f.source(), f.optionsJson() == null ? null : json.readTree(f.optionsJson()))).toList());
+	}
+
+	public List<SummaryView> listForPatient(SonrisaUserDetails actor, UUID patientId) {
+		requireAny(actor, READ, ISSUE);
+		return repository.listByPatient(patientId).stream().map(d -> {
+			VersionInfo v = repository.version(d.templateVersionId()).orElseThrow();
+			return new SummaryView(d.id(), d.status(), v.templateCode(), v.templateName(), v.versionNo(), d.createdAt().toInstant(),
+					instant(d.issuedAt()), instant(d.completedAt()), d.documentSetId());
+		}).toList();
+	}
+
+	// ---- helpers ---------------------------------------------------------------------------------------------------
+
+	DocRow lockDocument(UUID id) {
+		return repository.lock(id).orElseThrow(DocumentService::notFound);
+	}
+
+	private static void requireIssuable(VersionInfo version) {
+		LocalDate today = LocalDate.now();
+		if (!version.templateActive()) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La plantilla está desactivada.");
+		}
+		if ((version.validFrom() != null && today.isBefore(version.validFrom()))
+				|| (version.validUntil() != null && today.isAfter(version.validUntil()))) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La versión de la plantilla está fuera de su vigencia.");
+		}
+	}
+
+	static ApiException notFound() {
+		return new ApiException(HttpStatus.NOT_FOUND, "El documento no existe.");
+	}
+
+	static java.time.Instant instant(java.time.OffsetDateTime at) {
+		return at == null ? null : at.toInstant();
+	}
+
+	private static String blankToNull(String s) {
+		return s == null || s.isBlank() ? null : s.strip();
+	}
+
+	static boolean has(SonrisaUserDetails actor, String permission) {
+		return actor != null && actor.permissions().contains(permission);
+	}
+
+	static void requirePermission(SonrisaUserDetails actor, String permission) {
+		if (!has(actor, permission)) {
+			throw new AccessDeniedException("Missing permission " + permission);
+		}
+	}
+
+	static void requireAny(SonrisaUserDetails actor, String... permissions) {
+		for (String p : permissions) {
+			if (has(actor, p)) {
+				return;
+			}
+		}
+		throw new AccessDeniedException("Missing permission");
+	}
+}

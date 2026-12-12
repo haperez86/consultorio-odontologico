@@ -87,10 +87,11 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		assertThat(adminPermissions).containsExactly("appointment:read", "appointment:write", "audit:read",
 				"clinic:read", "clinic:update", "dashboard:read", "file:read", "file:write", "patient:deactivate",
 				"patient:read", "patient:write", "privacy:read", "privacy:write", "role:read", "service:manage",
-				"service:read", "user:manage", "user:read");
+				"service:read", "template:manage", "user:manage", "user:read");
 		assertThat(permissionsOf("DENTIST")).containsExactly("appointment:attend", "appointment:read",
-				"clinic:read", "clinical:close", "clinical:read", "clinical:write", "dashboard:read", "patient:read",
-				"privacy:read", "service:read");
+				"clinic:read", "clinical:close", "clinical:read", "clinical:write", "dashboard:read", "document:annul",
+				"document:issue", "document:read", "document:sign", "patient:read", "privacy:read", "service:read",
+				"template:approve", "template:manage");
 		// Reception: administrative patient and agenda management; no user, role, audit, file or service-admin access.
 		assertThat(permissionsOf("ASSISTANT")).containsExactly("appointment:read", "appointment:write",
 				"clinic:read", "dashboard:read", "patient:read", "patient:write", "privacy:read", "privacy:write",
@@ -105,7 +106,7 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
-	void sessionIdentityAndClinicalTablesExistButNoDocumentOrFinancialTables() {
+	void sessionIdentityClinicalAndDocumentTablesExistButNoFinancialTables() {
 		List<String> tables = jdbc.sql("""
 				SELECT table_name FROM information_schema.tables
 				WHERE table_schema = current_schema() AND table_name <> 'flyway_schema_history'
@@ -113,8 +114,9 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		assertThat(tables).contains("spring_session", "spring_session_attributes", "app_user", "app_role",
 				"app_permission", "app_role_permission", "app_user_role", "audit_event", "clinic", "clinic_professional",
 				"stored_file");
-		// Phase 2 adds the clinical record; document/signature and financial tables belong to later phases.
+		// Phase 2 adds the clinical record and phase 3 the documents; financial tables belong to later phases.
 		assertThat(tables).contains("clinical_record", "clinical_encounter", "tooth_finding", "treatment_plan");
-		assertThat(tables).doesNotContain("patient_document", "signature_evidence", "payment");
+		assertThat(tables).contains("document_template_version", "patient_document", "signature_evidence");
+		assertThat(tables).doesNotContain("payment");
 	}
 }

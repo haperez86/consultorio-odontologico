@@ -1,0 +1,131 @@
+<p><a class="sn-link" routerLink="..">← Volver al catálogo</a></p>
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando plantilla…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (detail(); as d) {
+      <div class="sn-page-head">
+        <div class="sn-page-head__title">
+          <h1>{{ d.name }}</h1>
+          <p class="sn-page-head__sub">{{ d.code }} · {{ classLabel[d.docClass] }}</p>
+        </div>
+        <div class="sn-page-head__actions">
+          <button type="button" class="sn-btn sn-btn--gold" (click)="openUpload()">Subir nueva versión</button>
+        </div>
+      </div>
+
+      <p class="state-line">
+        <sn-status-badge [label]="d.active ? 'Activa' : 'Inactiva'" [tone]="d.active ? 'ok' : 'muted'" />
+        @if (canApprove()) {
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="confirmToggle.set(true)">
+            {{ d.active ? 'Desactivar plantilla' : 'Activar plantilla' }}
+          </button>
+        }
+      </p>
+
+      <div aria-live="polite">
+        @if (message(); as text) {
+          <div class="sn-notice" role="status">{{ text }}</div>
+        }
+      </div>
+      @if (actionError(); as text) {
+        <div class="sn-alert" role="alert">{{ text }}</div>
+      }
+
+      <h2>Versiones</h2>
+      @if (d.versions.length === 0) {
+        <sn-state kind="empty" message="Esta plantilla aún no tiene versiones. Sube la primera." />
+      } @else {
+        <ul class="sn-cards" aria-label="Versiones de la plantilla">
+          @for (v of d.versions; track v.id) {
+            <li class="sn-item-card">
+              <h3>Versión {{ v.versionNo }}</h3>
+              <p><sn-status-badge [label]="statusLabel(v.status)" [tone]="statusTone(v.status)" /></p>
+              <p>Vigencia: {{ formatDate(v.validFrom) }} a {{ formatDate(v.validUntil) }}</p>
+              <p>Aprobada por: {{ v.approvedByName ?? '—' }} ({{ formatDateTime(v.approvedAt) }})</p>
+              <p class="sn-hint">Original <code [title]="v.originalSha256">{{ shortHash(v.originalSha256) }}</code> · Contenido <code [title]="v.contentSha256">{{ shortHash(v.contentSha256) }}</code></p>
+              <div class="sn-item-card__actions">
+                <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="['versiones', v.id]" [attr.aria-label]="'Abrir versión ' + v.versionNo">Abrir</a>
+              </div>
+            </li>
+          }
+        </ul>
+
+        <div class="sn-table-wrap">
+          <table class="sn-table sn-table--compact">
+            <caption class="sn-visually-hidden">Versiones de la plantilla</caption>
+            <thead>
+              <tr>
+                <th scope="col">Versión</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Desde</th>
+                <th scope="col">Hasta</th>
+                <th scope="col">Aprobó</th>
+                <th scope="col">Aprobada</th>
+                <th scope="col">Huella original</th>
+                <th scope="col">Huella contenido</th>
+                <th scope="col" class="col-actions">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (v of d.versions; track v.id) {
+                <tr>
+                  <th scope="row">{{ v.versionNo }}</th>
+                  <td><sn-status-badge [label]="statusLabel(v.status)" [tone]="statusTone(v.status)" /></td>
+                  <td>{{ formatDate(v.validFrom) }}</td>
+                  <td>{{ formatDate(v.validUntil) }}</td>
+                  <td>{{ v.approvedByName ?? '—' }}</td>
+                  <td>{{ formatDateTime(v.approvedAt) }}</td>
+                  <td><code [title]="v.originalSha256">{{ shortHash(v.originalSha256) }}</code></td>
+                  <td><code [title]="v.contentSha256">{{ shortHash(v.contentSha256) }}</code></td>
+                  <td class="col-actions">
+                    <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="['versiones', v.id]" [attr.aria-label]="'Abrir versión ' + v.versionNo">Abrir</a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (confirmToggle()) {
+        <sn-sheet [heading]="d.active ? 'Desactivar plantilla' : 'Activar plantilla'" (closed)="confirmToggle.set(false)">
+          @if (d.active) {
+            <p>¿Desactivar <strong>{{ d.name }}</strong>? No podrá usarse para emitir documentos nuevos. Los documentos ya firmados no cambian.</p>
+          } @else {
+            <p>¿Activar <strong>{{ d.name }}</strong>? Podrá usarse de nuevo para emitir documentos si tiene una versión vigente.</p>
+          }
+          <sn-sticky-actions>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmToggle.set(false)">Cancelar</button>
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="toggleActive()">{{ d.active ? 'Desactivar' : 'Activar' }}</button>
+          </sn-sticky-actions>
+        </sn-sheet>
+      }
+
+      @if (uploadOpen()) {
+        <sn-sheet heading="Subir nueva versión" (closed)="uploadOpen.set(false)">
+          @if (uploadError(); as text) {
+            <div class="sn-alert" role="alert">{{ text }}</div>
+          }
+          <p class="sn-hint">La nueva versión queda como borrador. La versión vigente no cambia hasta que se apruebe la nueva.</p>
+          <div class="sn-field">
+            <label for="ver-file">Archivo de la versión (.docx)</label>
+            <input id="ver-file" type="file" accept=".docx" (change)="onFile($event)"
+              [attr.aria-invalid]="fileError() ? 'true' : null"
+              [attr.aria-describedby]="fileError() ? 'ver-file-error' : null" />
+            @if (fileError(); as msg) { <p class="sn-error" id="ver-file-error">{{ msg }}</p> }
+          </div>
+          <sn-sticky-actions>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="uploadOpen.set(false)">Cancelar</button>
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="uploadVersion()">{{ busy() ? 'Subiendo…' : 'Subir versión' }}</button>
+          </sn-sticky-actions>
+        </sn-sheet>
+      }
+    }
+  }
+}

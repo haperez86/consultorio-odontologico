@@ -25,6 +25,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Panel', link: '/', icon: 'home' },
   { label: 'Agenda', link: '/agenda', icon: 'calendar', permission: 'appointment:read' },
   { label: 'Pacientes', link: '/pacientes', icon: 'users', permission: 'patient:read' },
+  { label: 'Documentos', link: '/documentos', icon: 'file', permission: 'template:manage', secondary: true },
   { label: 'Servicios', link: '/servicios', icon: 'tag', permission: 'service:read', secondary: true },
 ];
 

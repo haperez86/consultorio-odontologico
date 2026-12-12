@@ -1,0 +1,70 @@
+/* Firma remota pública: fuera del shell, logo una vez sobre fondo negro, tarjeta blanca. Mobile first. */
+.sign {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem;
+  background: var(--sn-logo-bg);
+}
+.sign__stack {
+  width: 100%;
+  max-width: 40rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.sign__logo { --sn-brand-logo: clamp(7rem, 34vw, 10rem); }
+.sign__card { width: 100%; border-top: 4px solid var(--sn-gold); padding: 1.25rem 1rem; }
+.sign__card h1 { font-size: 1.35rem; margin: 0 0 0.75rem; }
+.sign__card h2 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
+.sign__wide { width: 100%; text-align: center; }
+.sign__doc { margin: 0 0 0.75rem; font-size: 1rem; }
+.sign__meta { margin: 0 0 1rem; display: grid; gap: 0.5rem; }
+.sign__meta div { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+.sign__meta dt { color: var(--sn-text-muted); }
+.sign__meta dd { margin: 0; font-weight: 600; }
+.sign__help { margin: 0.25rem 0 0; color: var(--sn-text-muted); font-size: 0.9rem; }
+#otp { font-size: 1.25rem; letter-spacing: 0.3em; text-align: center; }
+#token, #reason { font-size: 1rem; }
+.sign__pdf {
+  width: 100%;
+  height: 55vh;
+  min-height: 20rem;
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  background: var(--sn-surface-2);
+}
+.sign__checks { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.sign__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  font-size: 1rem;
+}
+.sign__check input { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--sn-gold-dark); }
+.sign__confirm {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 2px solid var(--sn-gold);
+  border-radius: var(--sn-radius);
+  background: var(--sn-surface);
+}
+.sign__confirm h2 { margin-top: 0; }
+.sign__confirm-actions { display: flex; flex-direction: column-reverse; gap: 0.5rem; }
+.sign__final { padding: 1rem; border-radius: var(--sn-radius); border: 1px solid var(--sn-border); }
+.sign__final--ok { border-color: var(--sn-ok); background: var(--sn-ok-bg); color: var(--sn-ok); }
+.sign__final p { margin: 0 0 0.5rem; }
+@media (min-width: 768px) {
+  .sign { padding: 1.5rem; align-items: flex-start; }
+  .sign__card { padding: 1.75rem; }
+  .sign__wide { width: auto; }
+  .sign__confirm-actions { flex-direction: row; justify-content: flex-end; }
+}
+
+.sign__decision { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--sn-border); border-radius: var(--sn-radius); }
+.sign__decision legend { font-weight: 600; padding: 0 0.25rem; }
+.sign__check input[type=radio] { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--sn-gold-dark); }

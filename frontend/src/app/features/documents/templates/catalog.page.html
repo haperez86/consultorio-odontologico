@@ -1,0 +1,153 @@
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1 id="catalog-title">Plantillas documentales</h1>
+    <p class="sn-page-head__sub">Formatos aprobados por el odontólogo responsable para consentimientos y autorizaciones.</p>
+  </div>
+  <div class="sn-page-head__actions">
+    @if (canManage()) {
+      <a class="sn-btn sn-btn--ghost" routerLink="reglas">Reglas por servicio</a>
+      <button type="button" class="sn-btn sn-btn--gold" (click)="openUpload()">Subir plantilla</button>
+    }
+  </div>
+</div>
+
+<div class="sn-toolbar" role="search">
+  <div class="sn-field sn-field--grow">
+    <label for="tpl-search">Buscar por código o nombre</label>
+    <input id="tpl-search" type="search" autocomplete="off" [value]="search()" (input)="search.set($any($event.target).value)" />
+  </div>
+  <div class="sn-field">
+    <label for="tpl-active">Mostrar</label>
+    <select id="tpl-active" [value]="activeFilter()" (change)="activeFilter.set($any($event.target).value)">
+      <option value="all">Todas</option>
+      <option value="active">Activas</option>
+      <option value="inactive">Inactivas</option>
+    </select>
+  </div>
+</div>
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando plantillas…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (entries().length === 0) {
+      <sn-state kind="empty" message="Aún no hay plantillas cargadas. Sube la primera para empezar a emitir documentos." />
+    } @else if (filtered().length === 0) {
+      <sn-state kind="empty" message="Ninguna plantilla coincide con la búsqueda." />
+    } @else {
+      <p class="sn-hint" aria-live="polite">{{ filtered().length }} {{ filtered().length === 1 ? 'plantilla' : 'plantillas' }}</p>
+      <ul class="sn-cards" aria-labelledby="catalog-title">
+        @for (t of filtered(); track t.id) {
+          <li class="sn-item-card">
+            <h2>{{ t.name }}</h2>
+            <p class="sn-hint">{{ t.code }} · {{ classLabel[t.docClass] }}</p>
+            <p><sn-status-badge [label]="t.active ? 'Activa' : 'Inactiva'" [tone]="t.active ? 'ok' : 'muted'" /></p>
+            <p>Versión vigente:
+              @if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { <strong>{{ t.currentVersionNo }}</strong> (aprobada el {{ formatDate(t.approvedAt) }}) }
+            </p>
+            <p>Última versión:
+              @if (t.latestVersionNo === null) { <span class="sn-na">Sin versiones</span> } @else {
+                {{ t.latestVersionNo }} <sn-status-badge [label]="statusLabel(t.latestStatus)" [tone]="statusTone(t.latestStatus)" />
+              }
+            </p>
+            @if (link(t); as target) {
+              <div class="sn-item-card__actions">
+                <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="target" [attr.aria-label]="'Abrir ' + t.name">Abrir</a>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+
+      <div class="sn-table-wrap">
+        <table class="sn-table sn-table--compact">
+          <caption class="sn-visually-hidden">Catálogo de plantillas documentales</caption>
+          <thead>
+            <tr>
+              <th scope="col">Código</th>
+              <th scope="col">Nombre</th>
+              <th scope="col">Clase</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Versión vigente</th>
+              <th scope="col">Última versión</th>
+              <th scope="col">Aprobada</th>
+              <th scope="col" class="col-actions">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of filtered(); track t.id) {
+              <tr>
+                <th scope="row">{{ t.code }}</th>
+                <td>{{ t.name }}</td>
+                <td>{{ classLabel[t.docClass] }}</td>
+                <td><sn-status-badge [label]="t.active ? 'Activa' : 'Inactiva'" [tone]="t.active ? 'ok' : 'muted'" /></td>
+                <td>@if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { {{ t.currentVersionNo }} }</td>
+                <td>
+                  @if (t.latestVersionNo === null) { <span class="sn-na">Sin versiones</span> } @else {
+                    {{ t.latestVersionNo }} <sn-status-badge [label]="statusLabel(t.latestStatus)" [tone]="statusTone(t.latestStatus)" />
+                  }
+                </td>
+                <td>{{ formatDate(t.approvedAt) }}</td>
+                <td class="col-actions">
+                  @if (link(t); as target) {
+                    <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="target" [attr.aria-label]="'Abrir ' + t.name">Abrir</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}
+
+@if (uploadOpen()) {
+  <sn-sheet heading="Subir plantilla" (closed)="closeUpload()">
+    @if (uploadError(); as text) {
+      <div class="sn-alert" role="alert">{{ text }}</div>
+    }
+    <form [formGroup]="form" (ngSubmit)="upload()" novalidate>
+      <p class="sn-hint">La plantilla queda como borrador: debe revisarse y aprobarse antes de usarse con pacientes.</p>
+      <div class="sn-form-grid">
+        <div class="sn-field">
+          <label for="up-code">Código</label>
+          <input id="up-code" type="text" formControlName="code" maxlength="60" autocomplete="off"
+            [attr.aria-invalid]="fieldError('code') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('code') ? 'up-code-error' : null" />
+          @if (fieldError('code'); as msg) { <p class="sn-error" id="up-code-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field">
+          <label for="up-class">Clase de documento</label>
+          <select id="up-class" formControlName="docClass">
+            @for (c of classes; track c) {
+              <option [value]="c">{{ classLabel[c] }}</option>
+            }
+          </select>
+        </div>
+        <div class="sn-field sn-field--wide">
+          <label for="up-name">Nombre</label>
+          <input id="up-name" type="text" formControlName="name" maxlength="200" autocomplete="off"
+            [attr.aria-invalid]="fieldError('name') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('name') ? 'up-name-error' : null" />
+          @if (fieldError('name'); as msg) { <p class="sn-error" id="up-name-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field sn-field--wide">
+          <label for="up-file">Archivo de la plantilla (.docx)</label>
+          <input id="up-file" type="file" accept=".docx" (change)="onFile($event)"
+            [attr.aria-invalid]="fileError() ? 'true' : null"
+            [attr.aria-describedby]="fileError() ? 'up-file-error' : null" />
+          @if (fileError(); as msg) { <p class="sn-error" id="up-file-error">{{ msg }}</p> }
+        </div>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeUpload()">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="uploading()">{{ uploading() ? 'Subiendo…' : 'Subir plantilla' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

@@ -29,6 +29,16 @@
         </section>
       }
 
+      @if (perms().documents) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="docs-entry-title">
+          <h2 id="docs-entry-title">Documentos y consentimientos</h2>
+          <p class="sn-hint">Emisión, firma y descarga de consentimientos y autorizaciones del paciente.</p>
+          <div class="sn-row-actions">
+            <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', p.id, 'documentos']">Documentos</a>
+          </div>
+        </section>
+      }
+
       <div class="ficha">
       <div class="ficha__col">
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="data-title">

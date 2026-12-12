@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -82,7 +83,16 @@ public class FileService {
 	 */
 	public StoredFile store(SonrisaUserDetails actor, String originalName, String declaredContentType,
 			FileCategory category, InputStream content) {
-		requirePermission(actor, WRITE_PERMISSION);
+		return store(actor, originalName, declaredContentType, category, content, WRITE_PERMISSION);
+	}
+
+	/**
+	 * Same as above for another module that owns its files (for example template originals): the caller names the
+	 * permission its own endpoint requires instead of the general {@code file:write}.
+	 */
+	public StoredFile store(SonrisaUserDetails actor, String originalName, String declaredContentType,
+			FileCategory category, InputStream content, String requiredPermission) {
+		requirePermission(actor, requiredPermission);
 		if (category == null || content == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "La solicitud no es vÃ¡lida.");
 		}
@@ -95,7 +105,9 @@ public class FileService {
 			if (header.length == 0) {
 				throw new FileRejectedException(Reason.EMPTY_FILE);
 			}
+			// A ZIP-based package is only meaningful as a template original; no other category may hold one.
 			AllowedType type = AllowedType.detect(header)
+					.or(() -> category == FileCategory.CONSENT_TEMPLATE ? AllowedType.detectPackage(header) : Optional.empty())
 					.orElseThrow(() -> new FileRejectedException(Reason.TYPE_NOT_ALLOWED));
 			checkDeclaredType(type, declaredContentType, name);
 
@@ -136,7 +148,12 @@ public class FileService {
 	 * The successful {@code FILE_DOWNLOADED} audit is recorded when streaming finishes and the hash is confirmed.
 	 */
 	public VerifiedDownload open(SonrisaUserDetails actor, UUID id) {
-		requirePermission(actor, READ_PERMISSION);
+		return open(actor, id, READ_PERMISSION);
+	}
+
+	/** Same as {@link #open(SonrisaUserDetails, UUID)} for a module that guards its own files with its own permission. */
+	public VerifiedDownload open(SonrisaUserDetails actor, UUID id, String requiredPermission) {
+		requirePermission(actor, requiredPermission);
 		StoredFile file = find(id);
 		SeekableByteChannel channel = null;
 		String problem;

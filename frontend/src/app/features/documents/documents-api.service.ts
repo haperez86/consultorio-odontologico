@@ -1,0 +1,201 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  CreateDocumentRequest,
+  DocumentSet,
+  DocumentSummary,
+  FieldInput,
+  LinkIssued,
+  PatientDocument,
+  PublicLinkInfo,
+  RuleInput,
+  RuleView,
+  SessionInput,
+  SignRequest,
+  SignResult,
+  SignerInput,
+  TemplateCatalogEntry,
+  TemplateDetail,
+  VersionDetail,
+  Verification,
+} from './document.models';
+
+/** Cliente HTTP tipado del módulo documental (el backend decide la autorización). */
+@Injectable({ providedIn: 'root' })
+export class DocumentsApi {
+  private readonly http = inject(HttpClient);
+  private readonly templates = '/api/document-templates';
+  private readonly rules = '/api/document-rules';
+  private readonly docs = '/api/patient-documents';
+  private readonly publicSigning = '/api/public/signing';
+
+  // ---- plantillas ---------------------------------------------------------------------------------------------------
+
+  catalog(): Observable<TemplateCatalogEntry[]> {
+    return this.http.get<TemplateCatalogEntry[]>(this.templates);
+  }
+
+  template(id: string): Observable<TemplateDetail> {
+    return this.http.get<TemplateDetail>(`${this.templates}/${id}`);
+  }
+
+  version(templateId: string, versionId: string): Observable<VersionDetail> {
+    return this.http.get<VersionDetail>(`${this.templates}/${templateId}/versions/${versionId}`);
+  }
+
+  uploadTemplate(code: string, name: string, docClass: string, file: File): Observable<VersionDetail> {
+    const form = new FormData();
+    form.set('code', code);
+    form.set('name', name);
+    form.set('docClass', docClass);
+    form.set('file', file);
+    return this.http.post<VersionDetail>(this.templates, form);
+  }
+
+  uploadVersion(templateId: string, file: File): Observable<VersionDetail> {
+    const form = new FormData();
+    form.set('file', file);
+    return this.http.post<VersionDetail>(`${this.templates}/${templateId}/versions`, form);
+  }
+
+  saveFields(templateId: string, versionId: string, fields: FieldInput[]): Observable<VersionDetail> {
+    return this.http.put<VersionDetail>(`${this.templates}/${templateId}/versions/${versionId}/fields`, { fields });
+  }
+
+  saveSigners(templateId: string, versionId: string, signers: SignerInput[]): Observable<VersionDetail> {
+    return this.http.put<VersionDetail>(`${this.templates}/${templateId}/versions/${versionId}/signers`, { signers });
+  }
+
+  versionAction(
+    templateId: string,
+    versionId: string,
+    action: 'submit' | 'return' | 'approve' | 'deactivate' | 'reactivate',
+    body: Record<string, unknown> = {},
+  ): Observable<VersionDetail> {
+    return this.http.post<VersionDetail>(`${this.templates}/${templateId}/versions/${versionId}/${action}`, body);
+  }
+
+  setTemplateActive(templateId: string, active: boolean): Observable<TemplateDetail> {
+    return this.http.post<TemplateDetail>(`${this.templates}/${templateId}/${active ? 'activate' : 'deactivate'}`, {});
+  }
+
+  /** URL del DOCX original (descarga autenticada por cookie de sesión). */
+  originalUrl(templateId: string, versionId: string): string {
+    return `${this.templates}/${templateId}/versions/${versionId}/original`;
+  }
+
+  // ---- reglas por servicio -------------------------------------------------------------------------------------------
+
+  listRules(): Observable<RuleView[]> {
+    return this.http.get<RuleView[]>(this.rules);
+  }
+
+  createRule(rule: RuleInput): Observable<RuleView> {
+    return this.http.post<RuleView>(this.rules, rule);
+  }
+
+  updateRule(id: string, level: string): Observable<RuleView> {
+    return this.http.put<RuleView>(`${this.rules}/${id}`, { level });
+  }
+
+  setRuleActive(id: string, active: boolean): Observable<RuleView> {
+    return this.http.post<RuleView>(`${this.rules}/${id}/${active ? 'activate' : 'deactivate'}`, {});
+  }
+
+  resolveSet(patientId: string, serviceIds: string[]): Observable<DocumentSet> {
+    let params = new HttpParams().set('patientId', patientId);
+    for (const id of serviceIds) {
+      params = params.append('serviceIds', id);
+    }
+    return this.http.get<DocumentSet>(`${this.rules}/resolve`, { params });
+  }
+
+  // ---- documentos del paciente ---------------------------------------------------------------------------------------
+
+  listForPatient(patientId: string): Observable<DocumentSummary[]> {
+    return this.http.get<DocumentSummary[]>(this.docs, { params: { patientId } });
+  }
+
+  get(id: string): Observable<PatientDocument> {
+    return this.http.get<PatientDocument>(`${this.docs}/${id}`);
+  }
+
+  create(request: CreateDocumentRequest): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(this.docs, request);
+  }
+
+  saveFieldValues(id: string, values: Record<string, unknown>): Observable<PatientDocument> {
+    return this.http.put<PatientDocument>(`${this.docs}/${id}/fields`, { values });
+  }
+
+  preview(id: string): Observable<Blob> {
+    return this.http.get(`${this.docs}/${id}/preview`, { responseType: 'blob' });
+  }
+
+  pdf(id: string, file: 'final' | 'issued'): Observable<Blob> {
+    return this.http.get(`${this.docs}/${id}/pdf`, { params: { file }, responseType: 'blob' });
+  }
+
+  issue(id: string): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(`${this.docs}/${id}/issue`, {});
+  }
+
+  expire(id: string): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(`${this.docs}/${id}/expire`, {});
+  }
+
+  annul(id: string, reason: string): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(`${this.docs}/${id}/annul`, { reason });
+  }
+
+  complete(id: string): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(`${this.docs}/${id}/complete`, {});
+  }
+
+  verify(id: string): Observable<Verification> {
+    return this.http.post<Verification>(`${this.docs}/${id}/verify`, {});
+  }
+
+  signInPerson(id: string, participantId: string, request: SignRequest): Observable<SignResult> {
+    return this.http.post<SignResult>(`${this.docs}/${id}/participants/${participantId}/sign`, request);
+  }
+
+  rejectInPerson(id: string, participantId: string, reason: string | null): Observable<SignResult> {
+    return this.http.post<SignResult>(`${this.docs}/${id}/participants/${participantId}/reject`, { reason });
+  }
+
+  createLink(id: string, participantId: string): Observable<LinkIssued> {
+    return this.http.post<LinkIssued>(`${this.docs}/${id}/participants/${participantId}/signing-link`, {});
+  }
+
+  revokeLink(id: string, participantId: string): Observable<void> {
+    return this.http.delete<void>(`${this.docs}/${id}/participants/${participantId}/signing-link`);
+  }
+
+  revokeDecision(id: string, key: string, reason: string): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(`${this.docs}/${id}/decisions/${encodeURIComponent(key)}/revoke`, { reason });
+  }
+
+  addSessionControl(id: string, input: SessionInput): Observable<PatientDocument> {
+    return this.http.post<PatientDocument>(`${this.docs}/${id}/session-controls`, input);
+  }
+
+  // ---- firma remota (sin sesión: token y código en el cuerpo, nunca en la URL) -----------------------------------------
+
+  publicOpen(token: string): Observable<PublicLinkInfo> {
+    return this.http.post<PublicLinkInfo>(`${this.publicSigning}/open`, { token });
+  }
+
+  publicDocument(token: string, otp: string): Observable<Blob> {
+    return this.http.post(`${this.publicSigning}/document`, { token, otp }, { responseType: 'blob' });
+  }
+
+  publicSign(token: string, otp: string, signature: SignRequest): Observable<SignResult> {
+    return this.http.post<SignResult>(`${this.publicSigning}/sign`, { token, otp, signature });
+  }
+
+  publicReject(token: string, otp: string, reason: string | null): Observable<SignResult> {
+    return this.http.post<SignResult>(`${this.publicSigning}/reject`, { token, otp, reason });
+  }
+}

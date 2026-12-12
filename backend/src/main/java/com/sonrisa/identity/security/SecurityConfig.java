@@ -59,6 +59,8 @@ class SecurityConfig {
 		http
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(csrfRepository)
+						// Remote signing carries no cookie: the one-time token and OTP in the body are the only credential.
+						.ignoringRequestMatchers("/api/public/signing/**")
 						// The token only travels in the cookie and the header, so no BREACH masking is needed.
 						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
 				.securityContext(context -> context.securityContextRepository(contextRepository))
@@ -74,6 +76,8 @@ class SecurityConfig {
 								HttpStatus.FORBIDDEN, Problems.of(HttpStatus.FORBIDDEN))))
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.GET, "/api/public/branding").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/public/signing/open", "/api/public/signing/document",
+								"/api/public/signing/sign", "/api/public/signing/reject").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
 						.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/change-password")
@@ -83,6 +87,9 @@ class SecurityConfig {
 						.requestMatchers("/api/admin/**", "/api/clinic", "/api/clinic/**").authenticated()
 						.requestMatchers("/api/patients", "/api/patients/**", "/api/services", "/api/services/**",
 								"/api/appointments", "/api/appointments/**", "/api/dashboard", "/api/clinical/**").authenticated()
+						// Phase 3 documents and templates: every method carries its own @PreAuthorize permission.
+						.requestMatchers("/api/document-templates", "/api/document-templates/**", "/api/document-rules",
+								"/api/document-rules/**", "/api/patient-documents", "/api/patient-documents/**").authenticated()
 						// Private files: download only through the backend; permission checked per method.
 						.requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()
 						.anyRequest().denyAll())

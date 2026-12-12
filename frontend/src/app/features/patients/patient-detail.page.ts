@@ -65,6 +65,7 @@ export class PatientDetailPage implements OnInit {
       privacyWrite: has('privacy:write'),
       appointments: has('appointment:read'),
       clinicalRead: has('clinical:read'),
+      documents: has('document:read') || has('document:issue'),
     };
   });
 

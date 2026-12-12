@@ -1,0 +1,359 @@
+<p><a [routerLink]="['/pacientes', id(), 'documentos']">← Volver a los documentos</a></p>
+
+@switch (loadStatus()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando documento…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (doc(); as d) {
+      <div class="sn-page-head">
+        <h1>{{ d.templateName }}</h1>
+        <sn-status-badge [label]="statusLabel(d.status)" [tone]="tone(d.status)" />
+      </div>
+
+      @if (actionError(); as text) {
+        <div class="sn-alert" role="alert">{{ text }}</div>
+      }
+      @if (notice(); as text) {
+        <div class="sn-notice" role="status">{{ text }}</div>
+      }
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="sum-title">
+        <h2 id="sum-title">Resumen</h2>
+        <dl class="sn-dl">
+          <div><dt>Versión del formato</dt><dd>{{ d.versionNo }}</dd></div>
+          <div><dt>Creado</dt><dd>{{ formatDateTime(d.createdAt) }}</dd></div>
+          @if (d.issuedAt) { <div><dt>Emitido</dt><dd>{{ formatDateTime(d.issuedAt) }}</dd></div> }
+          @if (d.completedAt) { <div><dt>Firmado</dt><dd>{{ formatDateTime(d.completedAt) }}</dd></div> }
+          @if (d.annulledAt) {
+            <div><dt>Anulado</dt><dd>{{ formatDateTime(d.annulledAt) }}</dd></div>
+            <div><dt>Motivo</dt><dd class="sn-prewrap">{{ d.annulReason }}</dd></div>
+          }
+        </dl>
+        @if (d.status === 'FIRMADO' || d.status === 'ANULADO') {
+          <p class="sn-hint">Este documento conserva la versión del formato con la que se firmó, aunque el formato cambie después.</p>
+        }
+      </section>
+
+      @if (isDraft()) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="fields-title">
+          <h2 id="fields-title">Datos del documento</h2>
+          <p class="sn-hint">Mientras es borrador puedes completarlo. Al emitirlo queda fijo.</p>
+          <form class="sn-form-page" (submit)="$event.preventDefault(); saveFields()" novalidate>
+            @for (f of editableFields(); track f.key) {
+              <div class="sn-field">
+                @switch (f.type) {
+                  @case ('SINGLE_CHOICE') {
+                    <label [for]="'f-' + f.key">{{ f.label }}@if (f.required) { <span aria-hidden="true"> *</span> }</label>
+                    <select [id]="'f-' + f.key" [value]="str(values()[f.key])" (change)="setValue(f.key, $any($event.target).value)">
+                      <option value="">Selecciona…</option>
+                      @for (o of f.options ?? []; track o) { <option [value]="o">{{ o }}</option> }
+                    </select>
+                  }
+                  @case ('MULTI_CHOICE') {
+                    <fieldset class="opts">
+                      <legend>{{ f.label }}@if (f.required) { <span aria-hidden="true"> *</span> }</legend>
+                      @for (o of f.options ?? []; track o) {
+                        <label class="opt"><input type="checkbox" [checked]="multiHas(f, o)" (change)="toggleMulti(f, o)" /> {{ o }}</label>
+                      }
+                    </fieldset>
+                  }
+                  @case ('YES_NO') {
+                    <fieldset class="opts">
+                      <legend>{{ f.label }}@if (f.required) { <span aria-hidden="true"> *</span> }</legend>
+                      <label class="opt"><input type="radio" [name]="'f-' + f.key" [checked]="values()[f.key] === 'YES'" (change)="setValue(f.key, 'YES')" /> Sí</label>
+                      <label class="opt"><input type="radio" [name]="'f-' + f.key" [checked]="values()[f.key] === 'NO'" (change)="setValue(f.key, 'NO')" /> No</label>
+                    </fieldset>
+                  }
+                  @case ('DATE') {
+                    <label [for]="'f-' + f.key">{{ f.label }}@if (f.required) { <span aria-hidden="true"> *</span> }</label>
+                    <input [id]="'f-' + f.key" type="date" [value]="str(values()[f.key])" (input)="setValue(f.key, $any($event.target).value)" />
+                  }
+                  @default {
+                    <label [for]="'f-' + f.key">{{ f.label }}@if (f.required) { <span aria-hidden="true"> *</span> }</label>
+                    <input [id]="'f-' + f.key" type="text" autocomplete="off" [value]="str(values()[f.key])" (input)="setValue(f.key, $any($event.target).value)" />
+                  }
+                }
+              </div>
+            }
+            @if (decisionFields().length > 0) {
+              <p class="sn-hint">Las autorizaciones ({{ decisionFields().length }}) las responde quien firma, al momento de firmar.</p>
+            }
+            @if (requiredMissing()) {
+              <p class="sn-hint">Faltan campos obligatorios (*) para poder emitir.</p>
+            }
+            <div class="sn-row-actions">
+              <button type="submit" class="sn-btn sn-btn--ghost" [disabled]="busy() || !dirty()">Guardar borrador</button>
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="openPreview()">Ver vista previa (PDF)</button>
+            </div>
+          </form>
+        </section>
+      }
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="part-title">
+        <h2 id="part-title">Participantes y firmas</h2>
+        <ul class="parts">
+          @for (p of d.participants; track p.id) {
+            <li class="sn-item-card">
+              <h3>{{ roleLabel(p.role) }}: {{ p.fullName }}</h3>
+              <p class="sn-hint">
+                @if (p.documentNumber) { {{ p.documentType }} {{ p.documentNumber }} · }
+                {{ p.required ? 'Obligatorio' : 'Opcional' }}
+                @if (p.decidedAt) { · {{ formatDateTime(p.decidedAt) }} }
+              </p>
+              <p><sn-status-badge [label]="participantLabel(p)" [tone]="participantTone(p)" /></p>
+              @if (isOpen() && p.status === 'PENDING' && perms().sign) {
+                <div class="sn-row-actions">
+                  @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST' || p.userId === session.user()?.id) {
+                    <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="startSigning(p)">Firmar en persona</button>
+                  }
+                  @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST') {
+                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="createLink(p)">Enviar enlace de firma</button>
+                  }
+                  <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReject(p)">No firma</button>
+                </div>
+              }
+            </li>
+          } @empty {
+            <li><sn-state kind="empty" message="Sin participantes." /></li>
+          }
+        </ul>
+      </section>
+
+      @if (d.decisions.length > 0) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="dec-title">
+          <h2 id="dec-title">Autorizaciones</h2>
+          <ul class="parts">
+            @for (x of d.decisions; track x.id) {
+              <li class="sn-item-card">
+                <p>
+                  <strong>{{ labelOf(x.key) }}</strong>:
+                  <sn-status-badge [label]="x.decision === 'AUTHORIZE' ? 'Autoriza' : 'No autoriza'" [tone]="x.decision === 'AUTHORIZE' ? 'ok' : 'danger'" />
+                  @if (!x.inForce) { <span class="sn-hint"> (reemplazada por un registro posterior)</span> }
+                </p>
+                <p class="sn-hint">{{ formatDateTime(x.decidedAt) }}</p>
+                @if (x.inForce && x.decision === 'AUTHORIZE' && isSigned() && perms().sign) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busy()" (click)="askReason('revoke-decision', x.key)">Revocar autorización</button>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (isSigned() || d.finalPdfSha256) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="pdf-title">
+          <h2 id="pdf-title">PDF e integridad</h2>
+          <div class="sn-row-actions">
+            @if (perms().read) {
+              <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || !d.finalPdfSha256" (click)="download('final')">Descargar PDF firmado</button>
+            }
+            @if (perms().read || perms().sign) {
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('issued')">Descargar PDF emitido</button>
+            }
+            @if (perms().read) {
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="verify()">Verificar integridad</button>
+            }
+          </div>
+          @if (verification(); as v) {
+            <div [class]="v.valid ? 'sn-notice sn-notice--ok' : 'sn-alert'" [attr.role]="v.valid ? 'status' : 'alert'">
+              <strong>{{ v.valid ? 'Integridad verificada' : 'Se encontraron problemas de integridad' }}</strong>
+              <span> · {{ formatDateTime(v.checkedAt) }}</span>
+              @if (v.problems.length > 0) {
+                <ul>@for (p of v.problems; track p) { <li>{{ problemText(p) }}</li> }</ul>
+              } @else {
+                <p class="sn-hint">El PDF emitido, las evidencias de firma y el PDF final coinciden con lo registrado.</p>
+              }
+            </div>
+          }
+        </section>
+      }
+
+      @if (isSigned() && perms().sign) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="ses-title">
+          <h2 id="ses-title">Control por sesión</h2>
+          @if (d.sessionEntries.length === 0) {
+            <sn-state kind="empty" message="Aún no hay sesiones registradas." />
+          } @else {
+            <ul class="parts">
+              @for (s of d.sessionEntries; track s.id) {
+                <li class="sn-item-card">
+                  <p><strong>{{ formatDate(s.sessionDate) }}</strong> · {{ s.procedure }}</p>
+                  <p class="sn-hint">
+                    @if (s.toothCode !== null) { Diente {{ s.toothCode }} } @else { Alambre: {{ s.wireText }} }
+                    @if (s.correctsId) { · corrige un registro anterior }
+                  </p>
+                </li>
+              }
+            </ul>
+          }
+          <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="dialog.set('session')">Registrar sesión</button>
+        </section>
+      }
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="ev-title">
+        <h2 id="ev-title">Historial</h2>
+        <ol class="events">
+          @for (e of d.events; track $index) {
+            <li><span class="events__when">{{ formatDateTime(e.occurredAt) }}</span> {{ eventLabel(e.type) }}</li>
+          }
+        </ol>
+      </section>
+
+      <div class="sn-row-actions bar">
+        @if (isDraft() && perms().issue) {
+          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing()" (click)="dialog.set('issue')">Emitir documento</button>
+        }
+        @if (canComplete()) {
+          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="complete()">Cerrar como firmado</button>
+        }
+        @if (isOpen() && perms().issue) {
+          <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="dialog.set('expire')">Marcar como expirado</button>
+        }
+        @if ((isDraft() || isOpen() || isSigned()) && perms().annul) {
+          <button type="button" class="sn-btn sn-btn--danger" [disabled]="busy()" (click)="askReason('annul')">Anular documento</button>
+        }
+      </div>
+
+      <!-- Diálogos -->
+      @if (signing(); as p) {
+        <app-sign-sheet
+          [participant]="p"
+          [questions]="questionsFor(p)"
+          [busy]="busy()"
+          [error]="signError()"
+          (submitted)="sign($event)"
+          (closed)="signing.set(null)"
+        />
+      }
+
+      @if (link(); as l) {
+        <sn-sheet heading="Enlace de firma" (closed)="link.set(null)">
+          <p><strong>{{ l.participant.fullName }}</strong> ({{ roleLabel(l.participant.role) }})</p>
+          <div class="sn-notice" role="status">
+            El envío es <strong>simulado</strong>: todavía no se entrega por WhatsApp. Entrega este enlace y este código
+            a la persona por un canal que uses con ella; el enlace vence el {{ formatDateTime(l.issued.expiresAt) }} y solo sirve una vez.
+          </div>
+          @if (l.issued.token) {
+            <div class="sn-field">
+              <label for="lk">Enlace</label>
+              <input id="lk" type="text" readonly [value]="linkUrl(l.issued)" />
+              <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="copy(linkUrl(l.issued))">Copiar enlace</button>
+            </div>
+            <div class="sn-field">
+              <label for="lc">Código de 6 dígitos</label>
+              <input id="lc" type="text" readonly [value]="l.issued.otp" />
+              <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="copy(l.issued.otp ?? '')">Copiar código</button>
+            </div>
+            <p class="sn-hint">Este código no se vuelve a mostrar. Si se pierde, crea un enlace nuevo: el anterior deja de servir.</p>
+          } @else {
+            <p class="sn-hint">El enlace y el código se enviaron por el canal configurado.</p>
+          }
+          <sn-sticky-actions>
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="revokeLink(l.participant)">Revocar enlace</button>
+            <button type="button" class="sn-btn sn-btn--gold" (click)="link.set(null)">Listo</button>
+          </sn-sticky-actions>
+        </sn-sheet>
+      }
+
+      @switch (dialog()) {
+        @case ('issue') {
+          <sn-sheet heading="Emitir documento" (closed)="dialog.set(null)">
+            <p>Se generará el PDF con los datos actuales y el documento <strong>no podrá modificarse</strong>. Quedará pendiente de firma.</p>
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
+              <button type="button" class="sn-btn sn-btn--gold" (click)="issue()">Emitir</button>
+            </sn-sticky-actions>
+          </sn-sheet>
+        }
+        @case ('expire') {
+          <sn-sheet heading="Marcar como expirado" (closed)="dialog.set(null)">
+            <p>El documento deja de aceptar firmas y los enlaces pendientes dejan de servir. No se puede deshacer.</p>
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
+              <button type="button" class="sn-btn sn-btn--danger" (click)="expire()">Marcar como expirado</button>
+            </sn-sticky-actions>
+          </sn-sheet>
+        }
+        @case ('annul') {
+          <sn-sheet heading="Anular documento" (closed)="dialog.set(null)">
+            <p>El documento queda anulado, sin borrar el PDF ni las evidencias. No se puede deshacer.</p>
+            <div class="sn-field">
+              <label for="reason">Motivo (obligatorio, entre 5 y 500 caracteres)</label>
+              <textarea id="reason" rows="3" maxlength="500" [value]="reasonText()" (input)="reasonText.set($any($event.target).value)"></textarea>
+            </div>
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
+              <button type="button" class="sn-btn sn-btn--danger" [disabled]="reasonText().trim().length < 5" (click)="annul()">Anular</button>
+            </sn-sticky-actions>
+          </sn-sheet>
+        }
+        @case ('revoke-decision') {
+          <sn-sheet heading="Revocar autorización" (closed)="dialog.set(null)">
+            <p>Se registrará una decisión nueva («No autoriza») que reemplaza a la vigente. La anterior se conserva en el historial.</p>
+            <div class="sn-field">
+              <label for="reason2">Motivo (entre 5 y 500 caracteres)</label>
+              <textarea id="reason2" rows="3" maxlength="500" [value]="reasonText()" (input)="reasonText.set($any($event.target).value)"></textarea>
+            </div>
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
+              <button type="button" class="sn-btn sn-btn--danger" [disabled]="reasonText().trim().length < 5" (click)="revokeDecision()">Revocar</button>
+            </sn-sticky-actions>
+          </sn-sheet>
+        }
+        @case ('reject') {
+          <sn-sheet heading="Registrar que no firma" (closed)="dialog.set(null)">
+            @if (rejecting(); as p) {
+              <p><strong>{{ p.fullName }}</strong> ({{ roleLabel(p.role) }}).
+                @if (p.required) { Es un firmante obligatorio: el documento quedará <strong>rechazado</strong>. }
+              </p>
+            }
+            <div class="sn-field">
+              <label for="reason3">Motivo (opcional)</label>
+              <textarea id="reason3" rows="2" maxlength="300" [value]="reasonText()" (input)="reasonText.set($any($event.target).value)"></textarea>
+            </div>
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
+              <button type="button" class="sn-btn sn-btn--danger" (click)="reject()">Registrar</button>
+            </sn-sticky-actions>
+          </sn-sheet>
+        }
+        @case ('session') {
+          <sn-sheet heading="Registrar sesión" (closed)="dialog.set(null)">
+            <form class="sn-form-page" (submit)="$event.preventDefault(); sessionValid() && saveSession()" novalidate>
+              <div class="sn-field">
+                <label for="s-date">Fecha</label>
+                <input id="s-date" type="date" [value]="sessionDraft().date" (input)="setSessionDraft({ date: $any($event.target).value })" />
+              </div>
+              <div class="sn-field">
+                <label for="s-proc">Procedimiento</label>
+                <input id="s-proc" type="text" maxlength="300" autocomplete="off" [value]="sessionDraft().procedure" (input)="setSessionDraft({ procedure: $any($event.target).value })" />
+              </div>
+              <div class="sn-field">
+                <label for="s-kind">El control se lleva por</label>
+                <select id="s-kind" [value]="sessionKind()" (change)="sessionKind.set($any($event.target).value)">
+                  <option value="TOOTH">Diente</option>
+                  <option value="WIRE">Alambre</option>
+                </select>
+              </div>
+              @if (sessionKind() === 'TOOTH') {
+                <div class="sn-field">
+                  <label for="s-tooth">Diente (notación FDI, 2 dígitos)</label>
+                  <input id="s-tooth" type="text" inputmode="numeric" maxlength="2" [value]="sessionDraft().tooth" (input)="setSessionDraft({ tooth: $any($event.target).value })" />
+                </div>
+              } @else {
+                <div class="sn-field">
+                  <label for="s-wire">Alambre</label>
+                  <input id="s-wire" type="text" maxlength="60" autocomplete="off" [value]="sessionDraft().wire" (input)="setSessionDraft({ wire: $any($event.target).value })" />
+                </div>
+              }
+              <sn-sticky-actions>
+                <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
+                <button type="submit" class="sn-btn sn-btn--gold" [disabled]="!sessionValid() || busy()">Registrar</button>
+              </sn-sticky-actions>
+            </form>
+          </sn-sheet>
+        }
+      }
+    }
+  }
+}

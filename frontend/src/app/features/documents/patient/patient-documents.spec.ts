@@ -1,0 +1,297 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { signInWith } from '../../../core/auth/testing';
+import { ParticipantView, PatientDocument, SignRequest } from '../document.models';
+import { DocumentDetailPage } from './document-detail.page';
+import { NewDocumentPage } from './new-document.page';
+import { PatientDocumentsPage } from './patient-documents.page';
+import { SignSheetComponent } from './sign-sheet.component';
+
+const PATIENT = {
+  id: 'p1', documentType: 'CC', documentNumber: '0000001', firstName: 'Paciente', lastName: 'Sintetico',
+  birthDate: '2018-05-10', age: 8, minor: true, needsRepresentative: false, status: 'ACTIVE',
+};
+
+function participant(over: Partial<ParticipantView>): ParticipantView {
+  return {
+    id: 'pt1', role: 'PATIENT', fullName: 'Paciente Sintetico', documentType: 'CC', documentNumber: '0000001',
+    relationship: null, required: true, position: 1, status: 'PENDING', decidedAt: null, userId: null, ...over,
+  };
+}
+
+function document(over: Partial<PatientDocument> = {}): PatientDocument {
+  return {
+    id: 'd1', patientId: 'p1', status: 'BORRADOR', templateId: 't1', templateCode: 'X', templateName: 'Formato sintetico',
+    versionNo: 1, documentSetId: null, encounterId: null, treatmentItemId: null, createdAt: '2026-12-12T10:00:00Z',
+    issuedAt: null, unsignedPdfSha256: null, finalPdfSha256: null, completedAt: null, annulledAt: null, annulReason: null,
+    fieldValues: {}, participants: [participant({})], events: [{ type: 'CREATED', participantId: null, occurredAt: '2026-12-12T10:00:00Z' }],
+    decisions: [], sessionEntries: [],
+    fields: [
+      { key: 'obs', label: 'Observaciones', type: 'TEXT', required: true, source: 'MANUAL', options: null },
+      { key: 'photos', label: 'Fotografías', type: 'DECISION', required: false, source: 'MANUAL', options: null },
+    ],
+    ...over,
+  };
+}
+
+describe('Documentos del paciente', () => {
+  let http: HttpTestingController;
+
+  function setup(permissions: string[]) {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    signInWith(permissions);
+  }
+
+  afterEach(() => http.verify());
+
+  describe('lista', () => {
+    function open(permissions: string[]) {
+      setup(permissions);
+      const fixture = TestBed.createComponent(PatientDocumentsPage);
+      fixture.componentRef.setInput('id', 'p1');
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    it('muestra los documentos con su estado y la acción de crear solo con document:issue', () => {
+      const { fixture, el } = open(['document:read', 'document:issue']);
+      http.expectOne('/api/patient-documents?patientId=p1').flush([
+        { id: 'd1', status: 'FIRMADO', templateCode: 'X', templateName: 'Formato sintetico', versionNo: 2, createdAt: '2026-12-12T10:00:00Z', issuedAt: null, completedAt: null, documentSetId: null },
+      ]);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Formato sintetico');
+      expect(el.textContent).toContain('Firmado');
+      expect(el.querySelector('a[href="/pacientes/p1/documentos/nuevo"]')).not.toBeNull();
+    });
+
+    it('sin document:issue no ofrece crear y muestra el estado vacío', () => {
+      const { fixture, el } = open(['document:read']);
+      http.expectOne('/api/patient-documents?patientId=p1').flush([]);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Aún no hay documentos');
+      expect(el.querySelector('a[href="/pacientes/p1/documentos/nuevo"]')).toBeNull();
+    });
+
+    it('muestra el error con la opción de reintentar', () => {
+      const { fixture, el } = open(['document:read']);
+      http.expectOne('/api/patient-documents?patientId=p1').flush({ detail: 'x' }, { status: 500, statusText: 'err' });
+      fixture.detectChanges();
+      expect(el.querySelector('[role="alert"]')).not.toBeNull();
+      expect(el.textContent).toContain('Reintentar');
+    });
+  });
+
+  describe('nuevo documento', () => {
+    const CATALOG = [
+      { id: 't1', code: 'X', name: 'Formato sintetico', docClass: 'PROCEDURE_CONSENT', active: true, currentVersionId: 'v1', currentVersionNo: 1, approvedAt: null, latestVersionId: 'v1', latestVersionNo: 1, latestStatus: 'CURRENT' },
+      { id: 't2', code: 'Y', name: 'Sin version vigente', docClass: 'OTHER', active: true, currentVersionId: null, currentVersionNo: null, approvedAt: null, latestVersionId: null, latestVersionNo: null, latestStatus: null },
+    ];
+
+    function open(minor: boolean, representatives: object[]) {
+      setup(['document:issue', 'document:sign', 'document:read', 'template:manage', 'patient:read', 'service:read']);
+      const fixture = TestBed.createComponent(NewDocumentPage);
+      fixture.componentRef.setInput('id', 'p1');
+      fixture.detectChanges();
+      http.expectOne('/api/patients/p1').flush({ ...PATIENT, minor });
+      http.expectOne('/api/document-templates').flush(CATALOG);
+      http.expectOne((r) => r.url === '/api/services').flush([]);
+      http.expectOne('/api/patients/p1/representatives').flush(representatives);
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    function pick(fixture: ReturnType<typeof open>['fixture'], el: HTMLElement, signers: object[]) {
+      el.querySelector<HTMLInputElement>('input[type="radio"][name="template"]')!.click();
+      fixture.detectChanges();
+      http.expectOne('/api/document-templates/t1/versions/v1').flush({
+        templateId: 't1', templateCode: 'X', templateName: 'Formato sintetico', version: {}, contentIntact: true,
+        hasSessionControls: false, fields: [], signers, suggestedSigners: [],
+      });
+      fixture.detectChanges();
+    }
+
+    it('ofrece solo formatos con versión vigente', () => {
+      const { el } = open(false, []);
+      expect(el.textContent).toContain('Formato sintetico');
+      expect(el.textContent).not.toContain('Sin version vigente');
+    });
+
+    it('un menor sin representante activo no puede crear y se le indica cómo seguir', () => {
+      const { fixture, el } = open(true, []);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }]);
+      expect(el.textContent).toContain('no tiene representante activo');
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    });
+
+    it('envía el representante elegido y nunca decide un testigo que la plantilla no define', () => {
+      const { fixture, el } = open(true, [{ id: 'r1', fullName: 'Representante Sintetico', relationship: 'Madre', active: true }]);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }, { role: 'DENTIST', required: true, position: 2 }]);
+      expect(el.textContent).not.toContain('Testigo');
+      const select = el.querySelector<HTMLSelectElement>('#rep')!;
+      select.value = 'r1';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      const submit = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(submit.disabled).toBe(false);
+      submit.click();
+      const req = http.expectOne('/api/patient-documents');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body.participants.map((p: { role: string }) => p.role)).toEqual(['PATIENT', 'DENTIST', 'LEGAL_REPRESENTATIVE']);
+      expect(req.request.body.participants[2].representativeId).toBe('r1');
+      req.flush(document());
+    });
+
+    it('un testigo opcional solo se incluye si se marca, y entonces exige su nombre', () => {
+      const { fixture, el } = open(false, []);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }, { role: 'WITNESS', required: false, position: 2 }]);
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+      el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+      const name = el.querySelector<HTMLInputElement>('#w-name')!;
+      name.value = 'Testigo Sintetico';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+    });
+  });
+
+  describe('hoja de firma', () => {
+    function mount(role: ParticipantView['role'], questions: { key: string; label: string }[]) {
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const fixture = TestBed.createComponent(SignSheetComponent);
+      fixture.componentRef.setInput('participant', participant({ role }));
+      fixture.componentRef.setInput('questions', questions);
+      const sent: SignRequest[] = [];
+      fixture.componentInstance.submitted.subscribe((r) => sent.push(r));
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement, sent };
+    }
+
+    it('no habilita firmar sin identidad, declaraciones, respuestas explícitas y trazo', () => {
+      const { fixture, el, sent } = mount('PATIENT', [{ key: 'photos', label: 'Fotografías' }]);
+      const sign = () => el.querySelector<HTMLButtonElement>('sn-sticky-actions .sn-btn--gold')!;
+      expect(sign().disabled).toBe(true);
+      const boxes = el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      expect(boxes.length).toBe(3);
+      boxes.forEach((b) => b.click());
+      fixture.detectChanges();
+      expect(sign().disabled).toBe(true);   // faltan la respuesta y el trazo
+      // Ninguna opción viene preseleccionada.
+      expect(el.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked').length).toBe(0);
+      el.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();   // No autorizo
+      fixture.detectChanges();
+      (fixture.componentInstance as unknown as { stroke: { set(v: string): void } }).stroke.set('iVBOR');
+      fixture.detectChanges();
+      expect(sign().disabled).toBe(false);
+      sign().click();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        identityChecked: true, readComplete: true, acceptedStatements: ['READ_COMPLETE', 'EXPRESS_ACCEPTANCE'],
+        decisions: [{ key: 'photos', decision: 'DENY' }],
+      });
+    });
+
+    it('el profesional no confirma identidad: firma con su sesión', () => {
+      const { el } = mount('DENTIST', []);
+      expect(el.querySelectorAll('input[type="checkbox"]').length).toBe(2);
+      expect(el.textContent).toContain('con tu sesión');
+    });
+  });
+
+  describe('detalle', () => {
+    function open(permissions: string[], doc: PatientDocument) {
+      setup(permissions);
+      const fixture = TestBed.createComponent(DocumentDetailPage);
+      fixture.componentRef.setInput('id', 'p1');
+      fixture.componentRef.setInput('docId', 'd1');
+      fixture.detectChanges();
+      http.expectOne('/api/patient-documents/d1').flush(doc);
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    it('un borrador muestra el formulario sin las autorizaciones y bloquea emitir si falta un obligatorio', () => {
+      const { el } = open(['document:issue', 'document:read'], document());
+      expect(el.querySelector('#f-obs')).not.toBeNull();
+      expect(el.querySelector('#f-photos')).toBeNull();
+      expect(el.textContent).toContain('las responde quien firma');
+      const emit = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes('Emitir documento'))!;
+      expect(emit.disabled).toBe(true);
+    });
+
+    it('un documento abierto ofrece firmar solo con document:sign', () => {
+      const open1 = open(['document:read'], document({ status: 'PENDIENTE_FIRMA' }));
+      expect(open1.el.textContent).not.toContain('Firmar en persona');
+      http.verify();
+      TestBed.resetTestingModule();
+      const open2 = open(['document:read', 'document:sign'], document({ status: 'PENDIENTE_FIRMA' }));
+      expect(open2.el.textContent).toContain('Firmar en persona');
+      expect(open2.el.textContent).toContain('Enviar enlace de firma');
+    });
+
+    it('un documento firmado no ofrece editar ni firmar; permite descargar, verificar y revocar autorizaciones', () => {
+      const signed = document({
+        status: 'FIRMADO', finalPdfSha256: 'a'.repeat(64), unsignedPdfSha256: 'b'.repeat(64),
+        participants: [participant({ status: 'SIGNED' })],
+        decisions: [{ id: 'x1', participantId: 'pt1', key: 'photos', decision: 'AUTHORIZE', decidedAt: '2026-12-12T11:00:00Z', replacesId: null, inForce: true }],
+      });
+      const { fixture, el } = open(['document:read', 'document:sign', 'document:annul'], signed);
+      expect(el.querySelector('#f-obs')).toBeNull();
+      expect(el.textContent).not.toContain('Firmar en persona');
+      expect(el.textContent).toContain('Descargar PDF firmado');
+      expect(el.textContent).toContain('Revocar autorización');
+      expect(el.textContent).toContain('Fotografías');
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes('Verificar integridad'))!.click();
+      http.expectOne('/api/patient-documents/d1/verify').flush({
+        documentId: 'd1', status: 'FIRMADO', templateVersionId: 'v', versionNo: 1, templateOriginalSha256: 'a', templateContentSha256: 'b',
+        issuedPdf: null, finalPdf: null, evidence: [], valid: false, problems: ['FINAL_PDF_BYTES_ALTERED_OR_MISSING'], checkedAt: '2026-12-12T12:00:00Z',
+      });
+      http.expectOne('/api/patient-documents/d1').flush(signed);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Se encontraron problemas de integridad');
+      expect(el.textContent).toContain('El PDF firmado fue alterado');
+    });
+
+    it('con las firmas obligatorias completas, el participante opcional sin firmar figura «No requerida»', () => {
+      const d = document({
+        status: 'PARCIALMENTE_FIRMADO',
+        participants: [
+          participant({ id: 'a', role: 'PATIENT', required: false, status: 'PENDING' }),
+          participant({ id: 'b', role: 'LEGAL_REPRESENTATIVE', required: true, status: 'SIGNED' }),
+        ],
+      });
+      const { el } = open(['document:read'], d);
+      expect(el.textContent).toContain('No requerida');
+      expect(el.textContent).not.toContain('Pendiente');
+    });
+
+    it('si falta una firma obligatoria el opcional sigue «Pendiente»', () => {
+      const d = document({
+        status: 'PENDIENTE_FIRMA',
+        participants: [
+          participant({ id: 'a', role: 'PATIENT', required: false, status: 'PENDING' }),
+          participant({ id: 'b', role: 'LEGAL_REPRESENTATIVE', required: true, status: 'PENDING' }),
+        ],
+      });
+      const { el } = open(['document:read'], d);
+      expect(el.textContent).not.toContain('No requerida');
+    });
+
+    it('anular exige motivo antes de habilitar el botón', () => {
+      const { fixture, el } = open(['document:read', 'document:annul'], document({ status: 'PENDIENTE_FIRMA' }));
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes('Anular documento'))!.click();
+      fixture.detectChanges();
+      const confirm = () => Array.from(el.querySelectorAll<HTMLButtonElement>('sn-sheet button')).find((b) => b.textContent?.trim() === 'Anular')!;
+      expect(confirm().disabled).toBe(true);
+      const area = el.querySelector<HTMLTextAreaElement>('#reason')!;
+      area.value = 'Error de captura sintetico';
+      area.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(confirm().disabled).toBe(false);
+    });
+  });
+});

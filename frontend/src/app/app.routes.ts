@@ -8,6 +8,11 @@ export const routes: Routes = [
     title: 'Iniciar sesión · Salud & Estética Dental',
     loadComponent: () => import('./features/auth/login/login.page').then((m) => m.LoginPage),
   },
+  // F3: firma remota pública (sin sesión): el enlace lleva el token en el fragmento (#), nunca en la ruta ni en la consulta.
+  {
+    path: 'firmar',
+    loadChildren: () => import('./features/signing/signing.routes').then((m) => m.SIGNING_ROUTES),
+  },
   {
     path: '',
     loadComponent: () =>
@@ -47,6 +52,18 @@ export const routes: Routes = [
         path: 'pacientes/:id/historia',
         canActivate: [authGuard],
         loadChildren: () => import('./features/clinical/clinical.routes').then((m) => m.CLINICAL_ROUTES),
+      },
+      // F3: documentos del paciente. También antes de 'pacientes'.
+      {
+        path: 'pacientes/:id/documentos',
+        canActivate: [authGuard],
+        loadChildren: () =>
+          import('./features/documents/patient/patient-documents.routes').then((m) => m.PATIENT_DOCUMENT_ROUTES),
+      },
+      {
+        path: 'documentos',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/documents/catalog.routes').then((m) => m.DOCUMENT_CATALOG_ROUTES),
       },
       {
         path: 'pacientes',

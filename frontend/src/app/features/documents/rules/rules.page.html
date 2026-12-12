@@ -1,0 +1,159 @@
+<p><a class="sn-link" routerLink="..">← Volver a plantillas</a></p>
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1 id="rules-title">Reglas por servicio</h1>
+    <p class="sn-page-head__sub">Define qué documentos se proponen al agendar o atender cada servicio.</p>
+  </div>
+  <div class="sn-page-head__actions">
+    @if (canManage()) {
+      <button type="button" class="sn-btn sn-btn--gold" (click)="openCreate()">Nueva regla</button>
+    }
+  </div>
+</div>
+
+<div aria-live="polite">
+  @if (message(); as text) {
+    <div class="sn-notice" role="status">{{ text }}</div>
+  }
+</div>
+@if (actionError(); as text) {
+  <div class="sn-alert" role="alert">{{ text }}</div>
+}
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando reglas…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (rules().length === 0) {
+      <sn-state kind="empty" message="Aún no hay reglas. Crea la primera para proponer documentos según el servicio." />
+    } @else {
+      <ul class="sn-cards" aria-labelledby="rules-title">
+        @for (r of rules(); track r.id) {
+          <li class="sn-item-card">
+            <h2>{{ r.serviceName ?? 'Cualquier servicio' }}</h2>
+            <p>{{ r.templateName }} <span class="sn-hint">({{ r.templateCode }})</span></p>
+            <p>Condición: {{ conditionLabel[r.condition] }}</p>
+            <p><sn-status-badge [label]="r.active ? 'Activa' : 'Inactiva'" [tone]="r.active ? 'ok' : 'muted'" /></p>
+            @for (w of warnings(r); track w) {
+              <p><sn-status-badge [label]="w" tone="warn" /></p>
+            }
+            @if (canManage()) {
+              <div class="sn-field">
+                <label [for]="'lvl-m-' + r.id">Nivel</label>
+                <select [id]="'lvl-m-' + r.id" [value]="r.level" [disabled]="busyId() !== null" (change)="changeLevel(r, $any($event.target).value)">
+                  @for (l of levels; track l) { <option [value]="l" [selected]="l === r.level">{{ levelLabel[l] }}</option> }
+                </select>
+              </div>
+              <div class="sn-item-card__actions">
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busyId() !== null" (click)="toggle(r)">{{ r.active ? 'Desactivar' : 'Activar' }}</button>
+              </div>
+            } @else {
+              <p>Nivel: {{ levelLabel[r.level] }}</p>
+            }
+          </li>
+        }
+      </ul>
+
+      <div class="sn-table-wrap">
+        <table class="sn-table sn-table--compact">
+          <caption class="sn-visually-hidden">Reglas por servicio</caption>
+          <thead>
+            <tr>
+              <th scope="col">Servicio</th>
+              <th scope="col">Plantilla</th>
+              <th scope="col">Nivel</th>
+              <th scope="col">Condición</th>
+              <th scope="col">Estado</th>
+              <th scope="col" class="col-actions">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rules(); track r.id) {
+              <tr>
+                <th scope="row">{{ r.serviceName ?? 'Cualquier servicio' }}</th>
+                <td>
+                  {{ r.templateName }} <span class="sn-hint">({{ r.templateCode }})</span>
+                  @for (w of warnings(r); track w) {
+                    <br /><sn-status-badge [label]="w" tone="warn" />
+                  }
+                </td>
+                <td>
+                  @if (canManage()) {
+                    <label class="sn-visually-hidden" [for]="'lvl-t-' + r.id">Nivel de la regla de {{ r.serviceName ?? 'cualquier servicio' }}</label>
+                    <select [id]="'lvl-t-' + r.id" [value]="r.level" [disabled]="busyId() !== null" (change)="changeLevel(r, $any($event.target).value)">
+                      @for (l of levels; track l) { <option [value]="l" [selected]="l === r.level">{{ levelLabel[l] }}</option> }
+                    </select>
+                  } @else {
+                    {{ levelLabel[r.level] }}
+                  }
+                </td>
+                <td>{{ conditionLabel[r.condition] }}</td>
+                <td><sn-status-badge [label]="r.active ? 'Activa' : 'Inactiva'" [tone]="r.active ? 'ok' : 'muted'" /></td>
+                <td class="col-actions">
+                  @if (canManage()) {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busyId() !== null" (click)="toggle(r)">{{ r.active ? 'Desactivar' : 'Activar' }}</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}
+
+@if (formOpen()) {
+  <sn-sheet heading="Nueva regla" (closed)="closeForm()">
+    @if (formError(); as text) {
+      <div class="sn-alert" role="alert">{{ text }}</div>
+    }
+    @if (optionsLoading()) {
+      <p role="status">Cargando servicios y plantillas…</p>
+    }
+    <form [formGroup]="form" (ngSubmit)="create()" novalidate>
+      <div class="sn-form-grid">
+        <div class="sn-field sn-field--wide">
+          <label for="rule-service">Servicio</label>
+          <select id="rule-service" formControlName="serviceId"
+            [attr.aria-invalid]="fieldError('serviceId') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('serviceId') ? 'rule-service-error' : null">
+            <option value="ANY">Cualquier servicio</option>
+            @for (s of services(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }
+          </select>
+          @if (fieldError('serviceId'); as msg) { <p class="sn-error" id="rule-service-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field sn-field--wide">
+          <label for="rule-template">Plantilla</label>
+          <select id="rule-template" formControlName="templateId"
+            [attr.aria-invalid]="fieldError('templateId') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('templateId') ? 'rule-template-error' : null">
+            <option value="">Selecciona una plantilla</option>
+            @for (t of templates(); track t.id) { <option [value]="t.id">{{ t.name }} ({{ t.code }})</option> }
+          </select>
+          @if (fieldError('templateId'); as msg) { <p class="sn-error" id="rule-template-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field">
+          <label for="rule-level">Nivel</label>
+          <select id="rule-level" formControlName="level">
+            @for (l of levels; track l) { <option [value]="l">{{ levelLabel[l] }}</option> }
+          </select>
+        </div>
+        <div class="sn-field">
+          <label for="rule-condition">Condición</label>
+          <select id="rule-condition" formControlName="condition">
+            @for (c of conditions; track c) { <option [value]="c">{{ conditionLabel[c] }}</option> }
+          </select>
+        </div>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Crear regla' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

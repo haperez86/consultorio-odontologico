@@ -1,0 +1,212 @@
+<p><a class="sn-link" [routerLink]="backLink()">← Volver a la plantilla</a></p>
+
+@switch (state()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando versión…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (detail(); as d) {
+      <div class="sn-page-head">
+        <div class="sn-page-head__title">
+          <h1>{{ d.templateName }} · versión {{ d.version.versionNo }}</h1>
+          <p class="sn-page-head__sub">{{ d.templateCode }}</p>
+        </div>
+        <div class="sn-page-head__actions">
+          @if (canManage()) {
+            <a class="sn-btn sn-btn--ghost" [href]="originalLink()" download>Descargar original (.docx)</a>
+          }
+        </div>
+      </div>
+
+      <div class="meta">
+        <p>Estado: <sn-status-badge [label]="statusLabel(d.version.status)" [tone]="statusTone(d.version.status)" /></p>
+        <p>Integridad del contenido:
+          <sn-status-badge [label]="d.contentIntact ? 'Íntegro' : 'No coincide con la huella'" [tone]="d.contentIntact ? 'ok' : 'danger'" />
+        </p>
+        <p>Vigencia: {{ formatDate(d.version.validFrom) }} a {{ formatDate(d.version.validUntil) }}</p>
+        <p>Aprobada por: {{ d.version.approvedByName ?? '—' }} ({{ formatDateTime(d.version.approvedAt) }})</p>
+        <p class="sn-hint">Huella original <code [title]="d.version.originalSha256">{{ shortHash(d.version.originalSha256) }}</code> · Huella del contenido <code [title]="d.version.contentSha256">{{ shortHash(d.version.contentSha256) }}</code></p>
+      </div>
+
+      @if (!d.contentIntact) {
+        <div class="sn-alert" role="alert">El contenido guardado no coincide con su huella. No apruebes esta versión y avisa al administrador.</div>
+      }
+
+      <div aria-live="polite">
+        @if (message(); as text) {
+          <div class="sn-notice" role="status">{{ text }}</div>
+        }
+      </div>
+      @if (actionError(); as text) {
+        <div class="sn-alert" role="alert">{{ text }}</div>
+      }
+
+      @if (!editable()) {
+        <p class="sn-hint">
+          @if (status() === 'DRAFT') { No tienes permiso para editar esta versión. }
+          @else { Solo se pueden editar campos y firmantes mientras la versión está en borrador. }
+        </p>
+      }
+
+      <section aria-labelledby="fields-title">
+        <h2 id="fields-title">Campos</h2>
+        @if (fieldRows().length === 0) {
+          <sn-state kind="empty" message="Esta versión no tiene campos detectados." />
+        } @else {
+          <ul class="list">
+            @for (f of fieldRows(); track f.key; let i = $index) {
+              <li class="editor-row">
+                <h3>Campo <code>{{ f.key }}</code></h3>
+                <div class="sn-field">
+                  <label [for]="'f-type-' + i">Tipo</label>
+                  <select [id]="'f-type-' + i" [disabled]="!editable()" [value]="f.type" (change)="updateField(i, { type: $any($event.target).value })">
+                    @for (t of fieldTypes; track t) { <option [value]="t" [selected]="t === f.type">{{ typeLabel[t] }}</option> }
+                  </select>
+                </div>
+                <div class="sn-field">
+                  <label [for]="'f-label-' + i">Etiqueta</label>
+                  <input [id]="'f-label-' + i" type="text" maxlength="200" autocomplete="off" [disabled]="!editable()" [value]="f.label"
+                    [attr.aria-invalid]="editable() && !f.label.trim() ? 'true' : null"
+                    (input)="updateField(i, { label: $any($event.target).value })" />
+                </div>
+                <div class="sn-field">
+                  <label [for]="'f-source-' + i">Origen del dato</label>
+                  <select [id]="'f-source-' + i" [disabled]="!editable()" [value]="f.source" (change)="updateField(i, { source: $any($event.target).value })">
+                    @for (s of sources; track s) { <option [value]="s" [selected]="s === f.source">{{ sourceLabel[s] }}</option> }
+                  </select>
+                </div>
+                <label class="check" [for]="'f-req-' + i">
+                  <input [id]="'f-req-' + i" type="checkbox" [disabled]="!editable()" [checked]="f.required" (change)="updateField(i, { required: $any($event.target).checked })" />
+                  Obligatorio
+                </label>
+                @if (isChoice(f)) {
+                  <div class="sn-field wide">
+                    <label [for]="'f-opt-' + i">Opciones (una por línea)</label>
+                    <textarea [id]="'f-opt-' + i" [disabled]="!editable()" [value]="f.optionsText" (input)="updateField(i, { optionsText: $any($event.target).value })"></textarea>
+                  </div>
+                }
+                @if (editable() && fieldProblem(f); as problem) {
+                  <p class="sn-error wide">{{ problem }}</p>
+                }
+              </li>
+            }
+          </ul>
+          @if (editable()) {
+            <div class="section-actions">
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="saveFields()">Guardar campos</button>
+            </div>
+          }
+        }
+      </section>
+
+      <section aria-labelledby="signers-title">
+        <h2 id="signers-title">Firmantes</h2>
+        <p class="sn-hint">Decide para cada rol si su firma es obligatoria u opcional. Cada lugar de firma de la plantilla necesita una decisión; la define el odontólogo responsable, no se preselecciona.</p>
+        @if (signerRows().length === 0) {
+          <sn-state kind="empty" message="La plantilla no tiene lugares de firma detectados." />
+        } @else {
+          <ul class="list">
+            @for (s of signerRows(); track s.role; let i = $index) {
+              <li class="editor-row signer-row">
+                <h3>{{ roleLabel[s.role] }}</h3>
+                @if (s.caption) {
+                  <p class="sn-hint wide">En el documento: «{{ s.caption }}» ({{ s.places }} {{ s.places === 1 ? 'lugar' : 'lugares' }} de firma)</p>
+                }
+                <div class="sn-field">
+                  <label [for]="'s-dec-' + i">Firma de {{ roleLabel[s.role] }}</label>
+                  <select [id]="'s-dec-' + i" [disabled]="!editable()" [value]="s.decision" (change)="updateSigner(i, $any($event.target).value)">
+                    <option value="" [selected]="s.decision === ''">Sin decidir</option>
+                    <option value="required" [selected]="s.decision === 'required'">Obligatoria</option>
+                    <option value="optional" [selected]="s.decision === 'optional'">Opcional</option>
+                  </select>
+                </div>
+              </li>
+            }
+          </ul>
+          @if (undecided() > 0) {
+            <p class="sn-hint">Faltan {{ undecided() }} {{ undecided() === 1 ? 'rol por decidir' : 'roles por decidir' }}.</p>
+          }
+          @if (editable()) {
+            <div class="section-actions">
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="saveSigners()">Guardar firmantes</button>
+            </div>
+          }
+        }
+      </section>
+
+      <section aria-labelledby="flow-title">
+        <h2 id="flow-title">Flujo de aprobación</h2>
+        <p class="sn-hint">Al aprobar, esta versión pasa a ser la que se usa para los documentos nuevos. Los documentos ya firmados conservan la versión con la que se firmaron.</p>
+        <div class="workflow">
+          @if (status() === 'DRAFT' && canManage()) {
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || !canSubmitReview()" (click)="openDialog('submit')">Enviar a revisión</button>
+            @if (!canSubmitReview()) {
+              <p class="sn-hint">Guarda los cambios y decide todos los firmantes para enviar a revisión.</p>
+            }
+          }
+          @if (status() === 'IN_REVIEW' && canApprove()) {
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="openDialog('approve')">Aprobar</button>
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="openDialog('return')">Devolver a borrador</button>
+          }
+          @if (status() === 'CURRENT' && canApprove()) {
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" [disabled]="busy()" (click)="openDialog('deactivate')">Desactivar versión</button>
+          }
+          @if (status() === 'INACTIVE' && d.version.approvedAt && canApprove()) {
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="openDialog('reactivate')">Reactivar versión</button>
+          }
+        </div>
+      </section>
+
+      @if (dialog(); as kind) {
+        <sn-sheet [heading]="kind === 'submit' ? 'Enviar a revisión' : kind === 'return' ? 'Devolver a borrador' : kind === 'approve' ? 'Aprobar versión' : kind === 'deactivate' ? 'Desactivar versión' : 'Reactivar versión'" (closed)="closeDialog()">
+          @switch (kind) {
+            @case ('submit') {
+              <p>La versión pasará a revisión y ya no podrás editar sus campos ni firmantes. Quien la apruebe podrá devolverla a borrador con un motivo.</p>
+            }
+            @case ('return') {
+              <p>La versión volverá a borrador para que se corrija.</p>
+              <div class="sn-field">
+                <label for="return-reason">Motivo de la devolución</label>
+                <textarea id="return-reason" maxlength="500" [value]="returnReason()" (input)="returnReason.set($any($event.target).value)"></textarea>
+              </div>
+            }
+            @case ('approve') {
+              <p>Al aprobar, esta versión será la que se use para los documentos nuevos y la versión vigente actual quedará inactiva. Los documentos ya firmados conservan su versión original.</p>
+              <div class="sn-form-grid">
+                <div class="sn-field">
+                  <label for="valid-from">Vigente desde (opcional)</label>
+                  <input id="valid-from" type="date" [value]="validFrom()" (input)="validFrom.set($any($event.target).value)" />
+                </div>
+                <div class="sn-field">
+                  <label for="valid-until">Vigente hasta (opcional)</label>
+                  <input id="valid-until" type="date" [value]="validUntil()" (input)="validUntil.set($any($event.target).value)" />
+                </div>
+              </div>
+              <label class="check" for="confirm-signers">
+                <input id="confirm-signers" type="checkbox" [checked]="signersConfirmed()" (change)="signersConfirmed.set($any($event.target).checked)" />
+                Confirmo las firmas y su obligatoriedad
+              </label>
+            }
+            @case ('deactivate') {
+              <p>Esta versión dejará de usarse para documentos nuevos. Los documentos ya firmados no cambian. Si no hay otra versión vigente, la plantilla no podrá emitirse hasta aprobar una.</p>
+            }
+            @case ('reactivate') {
+              <p>Esta versión volverá a ser la vigente para documentos nuevos y la versión vigente actual quedará inactiva.</p>
+            }
+          }
+          <sn-sticky-actions>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="closeDialog()">Cancelar</button>
+            <button type="button" class="sn-btn sn-btn--gold"
+              [disabled]="busy() || (kind === 'approve' && !canConfirmApprove()) || (kind === 'return' && !canConfirmReturn())"
+              (click)="confirm()">
+              {{ busy() ? 'Procesando…' : kind === 'submit' ? 'Enviar a revisión' : kind === 'return' ? 'Devolver' : kind === 'approve' ? 'Aprobar' : kind === 'deactivate' ? 'Desactivar' : 'Reactivar' }}
+            </button>
+          </sn-sticky-actions>
+        </sn-sheet>
+      }
+    }
+  }
+}

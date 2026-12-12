@@ -6,6 +6,7 @@ const PATHS: Record<string, string> = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   users: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 11a2.5 2.5 0 100-5M18 14c2 .5 3 2.5 3 5',
   tag: 'M3 12V4h8l9 9-8 8-9-9zM8 8h.01',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   check: 'M5 12l4 4 10-10',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',

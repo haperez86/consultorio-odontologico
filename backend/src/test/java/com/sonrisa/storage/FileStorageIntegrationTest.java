@@ -179,6 +179,27 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
+	void aZipBasedPackageIsOnlyAcceptedAsATemplateOriginal() {
+		SonrisaUserDetails actor = admin();
+		byte[] zipLike = withPrefix(new byte[] { 'P', 'K', 3, 4 }, 300, 4);
+		// Any category other than CONSENT_TEMPLATE refuses it, whatever the name says.
+		assertThat(rejection(actor, "paquete.docx", null, zipLike).reason()).isEqualTo(Reason.TYPE_NOT_ALLOWED);
+		assertThat(rejection(actor, "paquete.zip", null, zipLike).reason()).isEqualTo(Reason.TYPE_NOT_ALLOWED);
+		assertThat(files.store(actor, "plantilla.docx", null, FileCategory.CONSENT_TEMPLATE, stream(zipLike)).contentType())
+				.isEqualTo("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+		// ...and even there a non-.docx name is a mismatch.
+		FileRejectedException wrongName = null;
+		try {
+			files.store(actor, "plantilla.zip", null, FileCategory.CONSENT_TEMPLATE, stream(zipLike));
+		}
+		catch (FileRejectedException ex) {
+			wrongName = ex;
+		}
+		assertThat(wrongName).isNotNull();
+		assertThat(wrongName.reason()).isEqualTo(Reason.TYPE_MISMATCH);
+	}
+
+	@Test
 	void rejectsADeclaredTypeOrExtensionThatDiffersFromTheRealContent() {
 		SonrisaUserDetails actor = admin();
 
