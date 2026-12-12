@@ -81,6 +81,8 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
 						// Permissions for these areas are checked per method with @PreAuthorize.
 						.requestMatchers("/api/admin/**", "/api/clinic", "/api/clinic/**").authenticated()
+						.requestMatchers("/api/patients", "/api/patients/**", "/api/services", "/api/services/**",
+								"/api/appointments", "/api/appointments/**", "/api/dashboard").authenticated()
 						// Private files: download only through the backend; permission checked per method.
 						.requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()
 						.anyRequest().denyAll())

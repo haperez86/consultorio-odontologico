@@ -1,0 +1,151 @@
+<div class="sn-page-head">
+  <h1>Nueva cita</h1>
+</div>
+
+<form class="sn-form-page" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <fieldset class="sn-fieldset">
+    <legend>Paciente</legend>
+    @if (patient(); as p) {
+      <p class="selected-patient">
+        <strong>{{ p.name }}</strong>
+        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="changePatient()">Cambiar paciente</button>
+      </p>
+    } @else {
+      @if (canSearchPatients()) {
+        <div class="sn-field" role="search">
+          <label for="appt-patient-q">Buscar paciente activo por nombre o documento</label>
+          <div class="search-row">
+            <input id="appt-patient-q" type="search" inputmode="search" autocomplete="off" enterkeyhint="search"
+              [formControl]="searchTerm" (keydown.enter)="$event.preventDefault(); search()" />
+            <button type="button" class="sn-btn" (click)="search()">Buscar</button>
+          </div>
+        </div>
+        @switch (searchState()) {
+          @case ('loading') { <sn-state kind="loading" message="Buscando pacientes…" /> }
+          @case ('error') { <p class="sn-error" role="alert">{{ searchError() }}</p> }
+          @case ('done') {
+            @if (results().length === 0) {
+              <sn-state kind="empty" message="No se encontraron pacientes activos con esos criterios." />
+            } @else {
+              <ul class="results" aria-label="Resultados de la búsqueda">
+                @for (r of results(); track r.id) {
+                  <li>
+                    <button type="button" class="result" (click)="pick(r)">
+                      <strong>{{ r.lastName }}, {{ r.firstName }}</strong>
+                      <span>{{ r.documentType }} {{ r.documentNumber }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          }
+        }
+      } @else {
+        <p class="sn-hint">Tu rol no puede buscar pacientes. Abre esta pantalla desde la ficha del paciente.</p>
+      }
+    }
+    @if (patientError()) {
+      <p class="sn-error" role="alert">{{ patientError() }}</p>
+    }
+  </fieldset>
+
+  <fieldset class="sn-fieldset">
+    <legend>Motivo</legend>
+    <div class="sn-form-grid">
+      <div class="sn-field">
+        <label for="appt-service">Servicio</label>
+        <select id="appt-service" formControlName="serviceId" (change)="onServiceChange($any($event.target).value)">
+          <option value="">Sin servicio (indicar motivo)</option>
+          @for (s of services(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+        @if (servicesFailed()) {
+          <p class="sn-hint">No se pudo cargar el catálogo de servicios; indica el motivo.</p>
+        }
+      </div>
+      <div class="sn-field">
+        <label for="appt-reason">Motivo (si no eliges servicio)</label>
+        <input id="appt-reason" type="text" maxlength="200" autocomplete="off" formControlName="reason"
+          [attr.aria-invalid]="serviceOrReasonError() ? 'true' : null"
+          [attr.aria-describedby]="serviceOrReasonError() ? 'appt-reason-error' : null" />
+        @if (serviceOrReasonError(); as msg) { <p class="sn-error" id="appt-reason-error">{{ msg }}</p> }
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="sn-fieldset">
+    <legend>Fecha y hora</legend>
+    <div class="sn-form-grid">
+      <div class="sn-field">
+        <label for="appt-date">Fecha</label>
+        <input id="appt-date" type="date" formControlName="date" (change)="onDateChange($any($event.target).value)"
+          [attr.aria-invalid]="fieldError('date') ? 'true' : null" />
+        @if (fieldError('date'); as msg) { <p class="sn-error">{{ msg }}</p> }
+      </div>
+      <div class="sn-field">
+        <label for="appt-time">Hora de inicio</label>
+        <input id="appt-time" type="time" formControlName="time"
+          [attr.aria-invalid]="fieldError('time') || conflict() ? 'true' : null" />
+        @if (fieldError('time'); as msg) { <p class="sn-error">{{ msg }}</p> }
+      </div>
+      <div class="sn-field">
+        <label for="appt-duration">Duración (minutos)</label>
+        <input id="appt-duration" type="number" inputmode="numeric" min="5" max="480" step="5" formControlName="duration"
+          (input)="onDurationInput()"
+          [attr.aria-invalid]="fieldError('duration') || durationRequiredError() ? 'true' : null" />
+        @if (selectedService()?.suggestedDurationMinutes; as d) {
+          <p class="sn-hint">Duración sugerida del servicio: {{ d }} min.</p>
+        }
+        @if (fieldError('duration') ?? durationRequiredError(); as msg) { <p class="sn-error">{{ msg }}</p> }
+      </div>
+    </div>
+
+    @if (conflict(); as msg) {
+      <p class="sn-alert" role="alert">{{ msg }} Cambia la hora o la fecha e inténtalo de nuevo.</p>
+    }
+
+    <section aria-labelledby="busy-title">
+      <h2 id="busy-title" class="busy__title">Franjas ocupadas ese día</h2>
+      @if (busyText().length === 0) {
+        <p class="sn-hint">No hay citas registradas para la fecha elegida.</p>
+      } @else {
+        <ul class="busy">
+          @for (b of busyText(); track b.id) {
+            <li><strong>{{ b.range }}</strong> · {{ b.title }}</li>
+          }
+        </ul>
+      }
+    </section>
+  </fieldset>
+
+  <fieldset class="sn-fieldset">
+    <legend>Notas administrativas</legend>
+    <div class="sn-field">
+      <label for="appt-notes">Notas (opcional)</label>
+      <textarea id="appt-notes" maxlength="500" formControlName="adminNotes" aria-describedby="appt-notes-hint"></textarea>
+      <p class="sn-hint" id="appt-notes-hint">Solo notas administrativas: no escribas información clínica ni diagnósticos.</p>
+      @if (fieldError('adminNotes'); as msg) { <p class="sn-error">{{ msg }}</p> }
+    </div>
+  </fieldset>
+
+  @if (formError(); as msg) {
+    <p class="sn-alert" role="alert">{{ msg }}</p>
+  }
+
+  <sn-sticky-actions>
+    <a class="sn-btn sn-btn--ghost" routerLink="/agenda">Cancelar</a>
+    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
+      {{ saving() ? 'Guardando…' : 'Guardar cita' }}
+    </button>
+  </sn-sticky-actions>
+</form>
+
+<style>
+  .search-row { display: flex; gap: 0.5rem; }
+  .results { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
+  .result { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 52px; padding: 0.5rem 0.75rem; font: inherit; text-align: left; color: var(--sn-text); background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); cursor: pointer; }
+  .selected-patient { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0 0 0.75rem; }
+  .busy__title { font-size: 1rem; margin: 0.5rem 0 0.25rem; }
+  .busy { margin: 0 0 0.75rem; padding-left: 1.25rem; }
+</style>

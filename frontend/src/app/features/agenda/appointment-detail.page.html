@@ -1,0 +1,182 @@
+<p class="back"><a routerLink="/agenda">‹ Volver a la agenda</a></p>
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando cita…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (appt(); as a) {
+      <div class="sn-page-head">
+        <h1>Cita de {{ patientName() }}</h1>
+        <sn-status-badge [label]="statusLabel(a.status)" [tone]="statusTone(a.status)" />
+      </div>
+
+      @if (actionError(); as msg) {
+        <p class="sn-alert" role="alert">{{ msg }}</p>
+      }
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="appt-data">
+        <h2 id="appt-data">Datos de la cita</h2>
+        <dl class="sn-dl">
+          <div>
+            <dt>Paciente</dt>
+            <dd>
+              @if (perms().patientRead) {
+                <a [routerLink]="['/pacientes', a.patient.id]">{{ patientName() }}</a>
+              } @else {
+                {{ patientName() }}
+              }
+            </dd>
+          </div>
+          <div><dt>Servicio o motivo</dt><dd>{{ title() }}</dd></div>
+          <div><dt>Fecha</dt><dd class="cap">{{ dateText() }}</dd></div>
+          <div><dt>Horario</dt><dd>{{ timeText() }} ({{ a.durationMinutes }} min)</dd></div>
+          @if (a.adminNotes) {
+            <div class="sn-field--wide"><dt>Notas administrativas</dt><dd>{{ a.adminNotes }}</dd></div>
+          }
+          @if (a.checkedInAt) { <div><dt>Llegada registrada</dt><dd>{{ formatDateTime(a.checkedInAt, tz()) }}</dd></div> }
+          @if (a.startedAt) { <div><dt>Inicio de atención</dt><dd>{{ formatDateTime(a.startedAt, tz()) }}</dd></div> }
+          @if (a.completedAt) { <div><dt>Atención completada</dt><dd>{{ formatDateTime(a.completedAt, tz()) }}</dd></div> }
+          @if (a.cancelledAt) { <div><dt>Cancelada</dt><dd>{{ formatDateTime(a.cancelledAt, tz()) }}</dd></div> }
+          @if (a.cancellationReason) { <div class="sn-field--wide"><dt>Motivo de cancelación</dt><dd>{{ a.cancellationReason }}</dd></div> }
+        </dl>
+        @if (a.rescheduledFromId || a.rescheduledToId) {
+          <p class="chain">
+            @if (a.rescheduledFromId) {
+              <a [routerLink]="['/citas', a.rescheduledFromId]">Ver la cita anterior (reprogramada desde)</a>
+            }
+            @if (a.rescheduledToId) {
+              <a [routerLink]="['/citas', a.rescheduledToId]">Ver la cita nueva (reprogramada a)</a>
+            }
+          </p>
+        }
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="appt-reminder">
+        <h2 id="appt-reminder">Recordatorio</h2>
+        @if (a.reminder; as r) {
+          <p class="sim-banner"><strong>SIMULADO: no se envía ningún mensaje.</strong></p>
+          <p>
+            <sn-status-badge [label]="reminderLabels[r.status]" [tone]="r.status === 'BLOCKED' ? 'warn' : r.status === 'CANCELLED' ? 'muted' : 'ok'" />
+          </p>
+          @if (r.status === 'BLOCKED') {
+            <p class="sn-notice" role="alert">{{ blockedReasonLabel(r.blockedReason) }}</p>
+          }
+          @if (r.scheduledFor) { <p class="sn-hint">Programado para: {{ formatDateTime(r.scheduledFor, tz()) }}</p> }
+          @if (r.simulatedAt) { <p class="sn-hint">Simulado el: {{ formatDateTime(r.simulatedAt, tz()) }}</p> }
+          @if (r.messagePreview) {
+            <figure class="preview">
+              <figcaption>Vista previa del mensaje (simulada)</figcaption>
+              <blockquote>{{ r.messagePreview }}</blockquote>
+            </figure>
+          }
+          <p class="sn-hint">La falta de respuesta nunca confirma la cita.</p>
+        } @else {
+          <p class="sn-hint">Esta cita no tiene recordatorio.</p>
+        }
+        @if (canSimulate()) {
+          <div class="sn-row-actions">
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="run('simulate-reminder')">
+              {{ labels['simulate-reminder'] }}
+            </button>
+          </div>
+        }
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="appt-history">
+        <h2 id="appt-history">Historial</h2>
+        @if (a.events.length === 0) {
+          <p class="sn-hint">Sin eventos registrados.</p>
+        } @else {
+          <ol class="events">
+            @for (e of a.events; track e.id) {
+              <li class="events__item">
+                <strong>{{ eventLabel(e.eventType) }}</strong>
+                <span class="sn-hint">{{ formatDateTime(e.occurredAt, tz()) }}@if (e.actorName) { · {{ e.actorName }} }</span>
+                @if (e.fromStatus || e.toStatus) {
+                  <span>{{ e.fromStatus ? statusLabel(e.fromStatus) : '—' }} → {{ e.toStatus ? statusLabel(e.toStatus) : '—' }}</span>
+                }
+                @if (e.toStartsAt) {
+                  <span>Nuevo horario: {{ formatDateTime(e.toStartsAt, tz()) }}</span>
+                }
+                @if (e.reason) { <span>Motivo: {{ e.reason }}</span> }
+              </li>
+            }
+          </ol>
+        }
+      </section>
+
+      @if (directActions().length > 0 || canCancel() || canReschedule()) {
+        <sn-sticky-actions>
+          @if (canCancel()) {
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" [disabled]="busy()" (click)="run('cancel')">{{ labels['cancel'] }}</button>
+          }
+          @if (canReschedule()) {
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="run('reschedule')">{{ labels['reschedule'] }}</button>
+          }
+          @for (act of directActions(); track act) {
+            @if (act !== 'simulate-reminder') {
+              <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="run(act)">{{ labels[act] }}</button>
+            }
+          }
+        </sn-sticky-actions>
+      }
+
+      @if (sheet() === 'cancel') {
+        <sn-sheet heading="Cancelar cita" (closed)="closeSheet()">
+          <form (submit)="$event.preventDefault(); submitCancel()" novalidate>
+            <div class="sn-field">
+              <label for="cancel-reason">Motivo de la cancelación</label>
+              <textarea id="cancel-reason" maxlength="300" [formControl]="cancelReason"
+                [attr.aria-invalid]="cancelError() ? 'true' : null"
+                [attr.aria-describedby]="cancelError() ? 'cancel-reason-error' : null"></textarea>
+              @if (cancelError(); as msg) { <p class="sn-error" id="cancel-reason-error">{{ msg }}</p> }
+            </div>
+            @if (sheetError(); as msg) { <p class="sn-alert" role="alert">{{ msg }}</p> }
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet()">Volver</button>
+              <button type="submit" class="sn-btn sn-btn--ghost sn-btn--danger" [disabled]="busy()">Confirmar cancelación</button>
+            </sn-sticky-actions>
+          </form>
+        </sn-sheet>
+      }
+
+      @if (sheet() === 'reschedule') {
+        <sn-sheet heading="Reprogramar cita" (closed)="closeSheet()">
+          <form [formGroup]="reschedule" (ngSubmit)="submitReschedule()" novalidate>
+            <div class="sn-field">
+              <label for="resch-date">Nueva fecha</label>
+              <input id="resch-date" type="date" formControlName="date" [attr.aria-invalid]="rescheduleError('date') ? 'true' : null" />
+              @if (rescheduleError('date'); as msg) { <p class="sn-error">{{ msg }}</p> }
+            </div>
+            <div class="sn-field">
+              <label for="resch-time">Nueva hora de inicio</label>
+              <input id="resch-time" type="time" formControlName="time" [attr.aria-invalid]="rescheduleError('time') ? 'true' : null" />
+              @if (rescheduleError('time'); as msg) { <p class="sn-error">{{ msg }}</p> }
+            </div>
+            <div class="sn-field">
+              <label for="resch-duration">Duración (minutos)</label>
+              <input id="resch-duration" type="number" inputmode="numeric" min="5" max="480" step="5" formControlName="duration" />
+              @if (rescheduleError('duration'); as msg) { <p class="sn-error">{{ msg }}</p> }
+            </div>
+            <div class="sn-field">
+              <label for="resch-reason">Motivo de la reprogramación</label>
+              <textarea id="resch-reason" maxlength="300" formControlName="reason"
+                [attr.aria-invalid]="rescheduleError('reason') ? 'true' : null"
+                [attr.aria-describedby]="rescheduleError('reason') ? 'resch-reason-error' : null"></textarea>
+              @if (rescheduleError('reason'); as msg) { <p class="sn-error" id="resch-reason-error">{{ msg }}</p> }
+            </div>
+            @if (sheetError(); as msg) { <p class="sn-alert" role="alert">{{ msg }} Puedes cambiar la fecha u hora e intentarlo de nuevo.</p> }
+            <sn-sticky-actions>
+              <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet()">Volver</button>
+              <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Reprogramar</button>
+            </sn-sticky-actions>
+          </form>
+        </sn-sheet>
+      }
+    }
+  }
+}

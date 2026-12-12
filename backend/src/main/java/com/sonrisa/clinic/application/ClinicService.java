@@ -42,9 +42,25 @@ public class ClinicService {
 		return repository.find().orElseThrow(() -> new IllegalStateException("Clinic row is missing"));
 	}
 
+	/** Zone used to interpret "today" and to present instants; never null. */
+	@Transactional(readOnly = true)
+	public java.time.ZoneId zone() {
+		return java.time.ZoneId.of(get().timezone());
+	}
+
 	@Transactional
 	public Clinic update(SonrisaUserDetails actor, Clinic requested) {
 		Clinic before = get();
+		String timezone = requested.timezone() == null ? before.timezone() : requested.timezone();
+		try {
+			java.time.ZoneId.of(timezone);
+		}
+		catch (java.time.DateTimeException ex) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "La zona horaria no es válida.");
+		}
+		requested = new Clinic(requested.displayName(), requested.legalName(), requested.tagline(),
+				requested.phone(), requested.email(), requested.address(), requested.city(),
+				requested.primaryColor(), requested.accentColor(), timezone, requested.updatedAt());
 		repository.update(requested);
 		List<String> changed = new ArrayList<>();
 		compare(changed, "displayName", before.displayName(), requested.displayName());
@@ -56,6 +72,7 @@ public class ClinicService {
 		compare(changed, "city", before.city(), requested.city());
 		compare(changed, "primaryColor", before.primaryColor(), requested.primaryColor());
 		compare(changed, "accentColor", before.accentColor(), requested.accentColor());
+		compare(changed, "timezone", before.timezone(), requested.timezone());
 		if (!changed.isEmpty()) {
 			audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 					Map.of("area", "clinic", "changedFields", changed));

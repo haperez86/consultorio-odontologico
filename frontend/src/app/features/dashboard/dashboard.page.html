@@ -1,0 +1,146 @@
+<header class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1>Hola, {{ user()?.displayName }}</h1>
+    @if (dateText()) {
+      <p class="sn-page-head__sub cap">{{ dateText() }}</p>
+    }
+  </div>
+  <nav class="sn-page-head__actions quick" aria-label="Accesos rápidos">
+    @if (perms().appointmentWrite) {
+      <a class="sn-btn sn-btn--gold" routerLink="/agenda/nueva"><sn-icon name="plus" /> Nueva cita</a>
+    }
+    @if (perms().patientRead) {
+      <a class="sn-btn sn-btn--ghost" routerLink="/pacientes"><sn-icon name="search" /> Buscar paciente</a>
+    }
+    @if (perms().patientWrite) {
+      <a class="sn-btn sn-btn--ghost" routerLink="/pacientes/nuevo"><sn-icon name="users" /> Nuevo paciente</a>
+    }
+  </nav>
+</header>
+
+@if (perms().dashboard) {
+  @switch (status()) {
+    @case ('loading') { <sn-state kind="loading" message="Cargando panel…" /> }
+    @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+    @default {
+      @if (data(); as d) {
+        @if (d.remindersBlocked > 0 || (d.minorsWithoutRepresentative !== null && d.minorsWithoutRepresentative > 0)) {
+          <div class="alerts">
+            @if (d.remindersBlocked > 0) {
+              <section class="banner" aria-labelledby="dash-blocked">
+                <sn-icon name="alert" />
+                <div class="banner__text">
+                  <h2 id="dash-blocked">Recordatorios bloqueados: {{ d.remindersBlocked }}</h2>
+                  <p>{{ d.remindersBlocked === 1 ? 'Una cita futura no puede recibir recordatorio' : 'Citas futuras no pueden recibir recordatorio' }} por falta de consentimiento o canal.</p>
+                </div>
+                @if (perms().appointmentRead) {
+                  <a class="sn-btn sn-btn--ghost sn-btn--sm" routerLink="/agenda" [queryParams]="{ vista: 'lista' }">Ver citas</a>
+                }
+              </section>
+            }
+            @if (d.minorsWithoutRepresentative !== null && d.minorsWithoutRepresentative > 0) {
+              <section class="banner" aria-labelledby="dash-minors">
+                <sn-icon name="alert" />
+                <div class="banner__text">
+                  <h2 id="dash-minors">Menores sin representante: {{ d.minorsWithoutRepresentative }}</h2>
+                  <p>Pacientes menores de edad sin representante activo registrado.</p>
+                </div>
+                @if (perms().patientRead) {
+                  <a class="sn-btn sn-btn--ghost sn-btn--sm" routerLink="/pacientes">Ver pacientes</a>
+                }
+              </section>
+            }
+          </div>
+        }
+
+        <div class="kpis">
+          <section class="kpi" aria-labelledby="kpi-today">
+            <h2 id="kpi-today" class="kpi__label">Citas de hoy</h2>
+            <p class="kpi__value">{{ d.today.total }}</p>
+          </section>
+
+          <section class="kpi" aria-labelledby="kpi-pending">
+            <h2 id="kpi-pending" class="kpi__label">Pendientes de confirmar</h2>
+            <p class="kpi__value">{{ d.pendingConfirmation.count }}</p>
+            @if (d.pendingConfirmation.count === 0) {
+              <p class="kpi__hint">No hay citas pendientes de confirmación.</p>
+            }
+          </section>
+
+          <section class="kpi kpi--next" aria-labelledby="dash-next">
+            <h2 id="dash-next" class="kpi__label">Próxima cita</h2>
+            @if (d.today.next; as n) {
+              <a class="kpi__next" [routerLink]="['/citas', n.id]">
+                <span class="kpi__time">{{ startTime(n) }}</span>
+                <span class="row__main">
+                  <strong>{{ n.patientName }}</strong>
+                  <span>{{ n.serviceName ?? 'Sin servicio' }}</span>
+                </span>
+              </a>
+            } @else {
+              <p class="kpi__hint">No hay más citas hoy.</p>
+            }
+          </section>
+        </div>
+
+        <div class="board">
+          <section class="card" aria-labelledby="dash-today">
+            <div class="card__head">
+              <h2 id="dash-today">Agenda de hoy</h2>
+              @if (perms().appointmentRead) {
+                <a class="sn-link" routerLink="/agenda">Abrir agenda</a>
+              }
+            </div>
+            @if (byStatus().length > 0) {
+              <p class="statuses">
+                @for (s of byStatus(); track s.status) {
+                  <sn-status-badge [label]="statusLabel(s.status) + ': ' + s.n" [tone]="statusTone(s.status)" />
+                }
+              </p>
+            }
+            @if (d.today.appointments.length === 0) {
+              <p class="empty">No hay citas programadas para hoy.</p>
+            } @else {
+              <ul class="list" aria-label="Citas de hoy">
+                @for (a of d.today.appointments; track a.id) {
+                  <li>
+                    <a class="row" [routerLink]="['/citas', a.id]">
+                      <span class="row__time">{{ time(a) }}</span>
+                      <span class="row__main">
+                        <strong>{{ a.patientName }}</strong>
+                        <span>{{ a.serviceName ?? 'Sin servicio' }}</span>
+                      </span>
+                      <sn-status-badge [label]="statusLabel(a.status)" [tone]="statusTone(a.status)" />
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="card" aria-labelledby="dash-pending">
+            <div class="card__head">
+              <h2 id="dash-pending">Por confirmar</h2>
+            </div>
+            @if (d.pendingConfirmation.items.length === 0) {
+              <p class="empty">Nada pendiente por confirmar.</p>
+            } @else {
+              <ul class="list" aria-label="Citas pendientes de confirmar">
+                @for (a of d.pendingConfirmation.items; track a.id) {
+                  <li>
+                    <a class="row" [routerLink]="['/citas', a.id]">
+                      <span class="row__main">
+                        <strong>{{ a.patientName }}</strong>
+                        <span class="cap">{{ dayOf(a) }} · {{ startTime(a) }}</span>
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+      }
+    }
+  }
+}

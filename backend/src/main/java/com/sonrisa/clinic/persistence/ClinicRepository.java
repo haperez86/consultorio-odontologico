@@ -28,7 +28,7 @@ public class ClinicRepository {
 	public Optional<Clinic> find() {
 		return jdbc.sql("""
 				SELECT display_name, legal_name, tagline, phone, email, address, city, primary_color,
-				       accent_color, updated_at
+				       accent_color, timezone, updated_at
 				FROM clinic WHERE id = 1""").query(this::mapClinic).optional();
 	}
 
@@ -36,7 +36,7 @@ public class ClinicRepository {
 		jdbc.sql("""
 				UPDATE clinic SET display_name = :displayName, legal_name = :legalName, tagline = :tagline,
 				       phone = :phone, email = :email, address = :address, city = :city,
-				       primary_color = :primaryColor, accent_color = :accentColor, updated_at = now()
+				       primary_color = :primaryColor, accent_color = :accentColor, timezone = :timezone, updated_at = now()
 				WHERE id = 1""")
 				.param("displayName", c.displayName())
 				.param("legalName", c.legalName())
@@ -47,6 +47,7 @@ public class ClinicRepository {
 				.param("city", c.city())
 				.param("primaryColor", c.primaryColor())
 				.param("accentColor", c.accentColor())
+				.param("timezone", c.timezone())
 				.update();
 	}
 
@@ -97,7 +98,7 @@ public class ClinicRepository {
 	private Clinic mapClinic(ResultSet rs, int row) throws SQLException {
 		return new Clinic(rs.getString("display_name"), rs.getString("legal_name"), rs.getString("tagline"),
 				rs.getString("phone"), rs.getString("email"), rs.getString("address"), rs.getString("city"),
-				rs.getString("primary_color"), rs.getString("accent_color"),
+				rs.getString("primary_color"), rs.getString("accent_color"), rs.getString("timezone"),
 				rs.getObject("updated_at", OffsetDateTime.class).toInstant());
 	}
 

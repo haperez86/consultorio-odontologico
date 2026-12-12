@@ -5,7 +5,7 @@ export const routes: Routes = [
   {
     path: 'login',
     canActivate: [guestGuard],
-    title: 'Iniciar sesión · Sonrisa',
+    title: 'Iniciar sesión · Salud & Estética Dental',
     loadComponent: () => import('./features/auth/login/login.page').then((m) => m.LoginPage),
   },
   {
@@ -16,7 +16,7 @@ export const routes: Routes = [
     children: [
       {
         path: 'cambiar-contrasena',
-        title: 'Cambiar contraseña · Sonrisa',
+        title: 'Cambiar contraseña · Salud & Estética Dental',
         loadComponent: () =>
           import('./features/auth/change-password/change-password.page').then(
             (m) => m.ChangePasswordPage,
@@ -26,12 +26,35 @@ export const routes: Routes = [
         path: '',
         pathMatch: 'full',
         canActivate: [authGuard],
-        title: 'Panel · Sonrisa',
-        loadComponent: () => import('./features/shell/home/home.page').then((m) => m.HomePage),
+        title: 'Panel · Salud & Estética Dental',
+        loadComponent: () =>
+          import('./features/dashboard/dashboard.page').then((m) => m.DashboardPage),
+      },
+      // F1: rutas por feature (carga perezosa). authGuard conserva el redirect de "cambiar contraseña";
+      // cada feature añade su permissionGuard.
+      {
+        path: 'agenda',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/agenda/agenda.routes').then((m) => m.AGENDA_ROUTES),
+      },
+      {
+        path: 'citas',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/agenda/agenda.routes').then((m) => m.APPOINTMENT_ROUTES),
+      },
+      {
+        path: 'pacientes',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/patients/patients.routes').then((m) => m.PATIENTS_ROUTES),
+      },
+      {
+        path: 'servicios',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/services/services.routes').then((m) => m.SERVICES_ROUTES),
       },
       {
         path: 'sin-acceso',
-        title: 'Sin acceso · Sonrisa',
+        title: 'Sin acceso · Salud & Estética Dental',
         loadComponent: () =>
           import('./features/shell/errors/no-access.page').then((m) => m.NoAccessPage),
       },
@@ -39,7 +62,7 @@ export const routes: Routes = [
   },
   {
     path: '**',
-    title: 'Página no encontrada · Sonrisa',
+    title: 'Página no encontrada · Salud & Estética Dental',
     loadComponent: () =>
       import('./features/shell/errors/not-found.page').then((m) => m.NotFoundPage),
   },

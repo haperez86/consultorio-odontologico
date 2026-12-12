@@ -1,0 +1,93 @@
+<div class="sn-page-head">
+  <h1 id="patients-title">Pacientes</h1>
+  @if (canWrite()) {
+    <a class="sn-btn sn-btn--gold" routerLink="/pacientes/nuevo">Nuevo paciente</a>
+  }
+</div>
+
+<div class="sn-toolbar" role="search">
+  <div class="sn-field sn-field--grow">
+    <label for="patient-q">Buscar por nombre o documento</label>
+    <input id="patient-q" type="search" inputmode="search" autocomplete="off" enterkeyhint="search"
+      [value]="q()" (input)="onSearch($any($event.target).value)" />
+  </div>
+  <div class="sn-field">
+    <label for="patient-status">Estado</label>
+    <select id="patient-status" [value]="statusFilter()" (change)="setStatus($any($event.target).value)">
+      <option value="ACTIVE">Activos</option>
+      <option value="INACTIVE">Inactivos</option>
+      <option value="ALL">Todos</option>
+    </select>
+  </div>
+</div>
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando pacientes…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (result(); as res) {
+      @if (res.items.length === 0) {
+        <sn-state kind="empty" message="No se encontraron pacientes con esos criterios." />
+      } @else {
+        <p class="sn-hint" aria-live="polite">{{ res.totalElements }} paciente(s) encontrado(s).</p>
+
+        <ul class="sn-cards" aria-labelledby="patients-title">
+          @for (p of res.items; track p.id) {
+            <li class="sn-item-card">
+              <h2><a [routerLink]="['/pacientes', p.id]">{{ p.lastName }}, {{ p.firstName }}</a></h2>
+              <p>{{ p.documentType }} {{ p.documentNumber }} · {{ p.age }} años</p>
+              @if (p.phone) {
+                <p><a [href]="'tel:' + p.phone">{{ p.phone }}</a></p>
+              }
+              <p>
+                <sn-status-badge [label]="p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'" [tone]="p.status === 'ACTIVE' ? 'ok' : 'muted'" />
+                @if (p.needsRepresentative) {
+                  <sn-status-badge label="Menor sin representante" tone="warn" />
+                }
+              </p>
+            </li>
+          }
+        </ul>
+
+        <div class="sn-table-wrap">
+          <table class="sn-table">
+            <caption class="sn-visually-hidden">Pacientes</caption>
+            <thead>
+              <tr>
+                <th scope="col">Paciente</th>
+                <th scope="col">Documento</th>
+                <th scope="col" class="col-lg">Nacimiento</th>
+                <th scope="col" class="col-lg">Teléfono</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of res.items; track p.id) {
+                <tr>
+                  <th scope="row"><a [routerLink]="['/pacientes', p.id]">{{ p.lastName }}, {{ p.firstName }}</a></th>
+                  <td class="nowrap">{{ p.documentType }} {{ p.documentNumber }}</td>
+                  <td class="col-lg">{{ formatDate(p.birthDate) }} ({{ p.age }} años)</td>
+                  <td class="col-lg">{{ p.phone ?? '—' }}</td>
+                  <td>
+                    <sn-status-badge [label]="p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'" [tone]="p.status === 'ACTIVE' ? 'ok' : 'muted'" />
+                    @if (p.needsRepresentative) {
+                      <sn-status-badge label="Menor sin representante" tone="warn" />
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (res.totalPages > 1) {
+          <sn-pager [page]="res.page" [totalPages]="res.totalPages" (pageChange)="goTo($event)" />
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,259 @@
+/* Agenda: base móvil (360 px); tablet >= 768 px; escritorio >= 1024 px (grilla de 7 columnas). */
+:host {
+  display: block;
+}
+/* Móvil: espacio al final para que el botón flotante no tape la última cita. */
+@media (max-width: 767px) {
+  :host {
+    padding-bottom: 4rem;
+  }
+}
+.agenda__new-wide {
+  display: none;
+}
+
+.views {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 4), 1fr);
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem;
+  background: var(--sn-white);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+}
+.views__btn {
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--sn-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--sn-radius);
+  cursor: pointer;
+  &[aria-pressed='true'] {
+    background: var(--sn-black);
+    color: var(--sn-gold-strong);
+  }
+}
+
+.datenav {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.datenav__step {
+  padding: 0;
+  min-width: 44px;
+  font-size: 1.5rem;
+}
+.datenav__date {
+  min-width: 0;
+}
+.datenav__today {
+  white-space: nowrap;
+  padding-inline: 0.9rem;
+}
+.datenav__date input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 1rem;
+  border: 2px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  background: var(--sn-white);
+  color: var(--sn-text);
+}
+.agenda__heading {
+  margin: 0 0 0.75rem;
+  font-weight: 700;
+  font-size: 1.1rem;
+  &::first-letter { text-transform: uppercase; }
+}
+
+.appt-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.group {
+  margin-bottom: 1rem;
+}
+.group__head {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  color: var(--sn-gold-dark);
+  &::first-letter { text-transform: uppercase; }
+}
+
+/* Botón flotante "Nueva cita": zona del pulgar, sobre la navegación inferior (solo móvil) */
+.fab {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(var(--sn-bottomnav-h) + 1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 52px;
+  padding: 0 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--sn-black);
+  background: var(--sn-gold);
+  border: 2px solid var(--sn-black);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+}
+
+/* Barra de la agenda: vistas + navegación de fecha (apiladas en móvil, en una línea desde tablet). */
+.agenda-bar {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 768px) {
+  .fab {
+    display: none;
+  }
+  .agenda__new-wide {
+    display: inline-flex;
+  }
+  .agenda-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    margin-bottom: 1rem;
+    padding: 0.6rem 0.75rem;
+    background: var(--sn-white);
+    border: 1px solid var(--sn-border);
+    border-radius: var(--sn-radius-lg);
+    box-shadow: var(--sn-shadow-sm);
+    .sn-toolbar {
+      padding: 0;
+      margin: 0;
+      background: none;
+      border: 0;
+      box-shadow: none;
+    }
+  }
+  .views {
+    width: 26rem;
+    margin: 0;
+    border-radius: var(--sn-radius);
+  }
+  .datenav {
+    grid-template-columns: 44px 11rem 44px auto;
+    margin: 0;
+  }
+}
+
+
+.agenda__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.6rem;
+  .agenda__heading {
+    margin: 0;
+  }
+}
+.agenda__opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--sn-text);
+  cursor: pointer;
+  input {
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--sn-gold-dark);
+  }
+}
+.opt--btn {
+  padding: 0 0.75rem;
+  font-weight: 600;
+  background: var(--sn-white);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  &[aria-pressed='true'] {
+    background: var(--sn-gold-soft);
+    border-color: var(--sn-gold);
+  }
+}
+.agenda__notice {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.9rem;
+  font-weight: 600;
+  color: var(--sn-ok);
+  background: var(--sn-ok-bg);
+  border: 1px solid var(--sn-ok);
+  border-radius: var(--sn-radius);
+}
+.agenda__empty {
+  margin-top: 0.75rem;
+}
+
+/* Cuadrícula horaria: altura acotada para que el calendario se desplace por dentro y la cabecera de días quede fija. */
+.agenda__grid {
+  height: clamp(26rem, calc(100dvh - 21rem), 70rem);
+  app-calendar-grid {
+    height: 100%;
+  }
+}
+@media (min-width: 768px) {
+  .agenda__grid {
+    height: clamp(30rem, calc(100dvh - 18rem), 70rem);
+  }
+}
+
+.sum__status {
+  margin: 0 0 0.75rem;
+}
+.sum__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.resched__who {
+  margin: 0 0 0.25rem;
+}
+.cap::first-letter {
+  text-transform: uppercase;
+}
+
+/* Móvil: menos cromo sobre el calendario para dejar más horas visibles. */
+@media (max-width: 767px) {
+  .agenda__meta {
+    margin-bottom: 0.25rem;
+    .agenda__heading {
+      font-size: 1rem;
+    }
+  }
+  .opt {
+    min-height: 40px;
+    font-size: 0.85rem;
+  }
+  .agenda__grid {
+    height: clamp(24rem, calc(100dvh - 19rem), 60rem);
+  }
+}

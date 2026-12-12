@@ -9,7 +9,7 @@ describe('LoginPage', () => {
   let http: HttpTestingController;
   let router: Router;
 
-  async function setup() {
+  async function setup(brandingOk = true) {
     TestBed.configureTestingModule({
       imports: [LoginPage],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -18,9 +18,12 @@ describe('LoginPage', () => {
     router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
-    http
-      .expectOne('/api/public/branding')
-      .flush({ clinicName: 'Consultorio Ficticio', productName: 'Sonrisa' });
+    const req = http.expectOne('/api/public/branding');
+    if (brandingOk) {
+      req.flush({ clinicName: 'Consultorio Ficticio', productName: 'Producto interno' });
+    } else {
+      req.flush('x', { status: 500, statusText: 'Error' });
+    }
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -43,8 +46,20 @@ describe('LoginPage', () => {
 
   it('muestra la marca y el nombre del consultorio desde el backend', async () => {
     const { el } = await setup();
-    expect(el.querySelector('.login__product')?.textContent).toContain('Sonrisa');
-    expect(el.querySelector('.login__clinic')?.textContent).toContain('Consultorio Ficticio');
+    const logos = el.querySelectorAll('.brand__logo');
+    expect(logos.length).toBe(1);
+    expect(logos[0].getAttribute('src')).toBe('/brand/logo-salud-estetica-dental.png');
+    expect(logos[0].getAttribute('alt')).toBe('Consultorio Ficticio');
+    // El logo ya contiene el nombre: no se repite como texto visible.
+    expect(el.textContent).not.toContain('Consultorio Ficticio');
+    expect(el.textContent).not.toContain('Sonrisa');
+  });
+
+  it('usa «Salud & Estética Dental» si la API de marca falla', async () => {
+    const { el } = await setup(false);
+    expect(el.querySelector('.brand__logo')?.getAttribute('alt')).toBe('Salud & Estética Dental');
+    expect(el.textContent).not.toContain('Salud & Estética Dental');
+    expect(el.textContent).not.toContain('Sonrisa');
   });
 
   it('valida campos obligatorios y no envía la petición', async () => {

@@ -1,0 +1,65 @@
+/* Panel: móvil primero. Alertas compactas -> indicadores -> agenda del día + pendientes. */
+.cap { display: inline-block; &::first-letter { text-transform: uppercase; } }
+
+.quick { .sn-btn { gap: 0.4rem; } }
+/* 360 px: los dos accesos secundarios caben en una línea cada uno. */
+@media (max-width: 767px) {
+  .quick .sn-btn { padding-inline: 0.5rem; font-size: 0.93rem; white-space: nowrap; }
+}
+
+.alerts { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.banner {
+  display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.6rem 0.9rem; color: var(--sn-warn); background: var(--sn-warn-bg);
+  border: 1px solid var(--sn-warn); border-left-width: 4px; border-radius: var(--sn-radius);
+  h2 { margin: 0; font-size: 0.98rem; }
+  p { margin: 0; font-size: 0.9rem; }
+  .sn-btn { margin-left: auto; }
+}
+.banner__text { flex: 1 1 14rem; min-width: 0; }
+
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem; }
+.kpi {
+  display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; padding: 0.9rem 1rem;
+  background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-lg);
+  box-shadow: var(--sn-shadow-sm);
+}
+.kpi--next { grid-column: 1 / -1; }
+.kpi__label { margin: 0; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sn-text-muted); }
+.kpi__value { margin: 0; font-size: 2.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.kpi__hint { margin: 0; font-size: 0.9rem; color: var(--sn-text-muted); }
+.kpi__next { display: flex; align-items: center; gap: 0.75rem; color: var(--sn-text); text-decoration: none; min-height: 44px; }
+.kpi__time { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.statuses { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; }
+
+.board { display: grid; grid-template-columns: 1fr; gap: 1rem; align-items: start; }
+.card {
+  display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; padding: 1rem;
+  background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-lg);
+  box-shadow: var(--sn-shadow-sm);
+}
+.card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; h2 { margin: 0; font-size: 1.1rem; } }
+.empty { margin: 0; padding: 1.25rem 0.5rem; text-align: center; color: var(--sn-text-muted); }
+
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; width: 100%; }
+.row {
+  display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; width: 100%; min-height: 52px; padding: 0.5rem 0.75rem;
+  color: var(--sn-text); text-decoration: none; background: var(--sn-surface);
+  border: 1px solid var(--sn-border); border-left: 3px solid var(--sn-gold); border-radius: var(--sn-radius);
+  &:hover { background: var(--sn-gold-soft); }
+}
+.row__time { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* base 10rem: si no cabe junto a la hora y la insignia, la insignia pasa a otra línea */
+.row__main { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; span { color: var(--sn-text-muted); font-size: 0.92rem; } }
+
+@media (min-width: 768px) {
+  .kpis { grid-template-columns: 1fr 1fr 1.4fr; }
+  .kpi--next { grid-column: auto; }
+}
+@media (min-width: 1024px) {
+  .kpis { gap: 1rem; margin-bottom: 1.25rem; }
+  .kpi { padding: 1.1rem 1.25rem; }
+  .board { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 1.25rem; }
+  .card { padding: 1.25rem; }
+  .row { flex-wrap: nowrap; }
+}

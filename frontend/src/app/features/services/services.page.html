@@ -1,0 +1,196 @@
+<div class="sn-page-head">
+  <h1 id="services-title">Servicios</h1>
+  @if (canManage()) {
+    <button type="button" class="sn-btn sn-btn--gold" (click)="openCreate()">Nuevo servicio</button>
+  }
+</div>
+
+<div class="sn-toolbar sn-toolbar--inline">
+  <div class="sn-field sn-field--inline">
+    <label for="service-filter">Mostrar</label>
+    <select id="service-filter" [value]="filter()" (change)="setFilter($any($event.target).value)">
+      <option value="active">Activos</option>
+      <option value="inactive">Inactivos</option>
+      <option value="all">Todos</option>
+    </select>
+  </div>
+  @if (status() === 'ready' && services().length > 0) {
+    <p class="sn-toolbar__count">{{ services().length }} {{ services().length === 1 ? 'servicio' : 'servicios' }}</p>
+  }
+</div>
+
+@if (actionError(); as text) {
+  <div class="sn-alert" role="alert">{{ text }}</div>
+}
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando servicios…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (services().length === 0) {
+      <sn-state kind="empty" message="No hay servicios para este filtro." />
+    } @else {
+      <ul class="sn-cards" aria-labelledby="services-title">
+        @for (s of services(); track s.id) {
+          <li class="sn-item-card">
+            <h2>{{ s.name }}</h2>
+            <p>
+              <sn-status-badge [label]="s.active ? 'Activo' : 'Inactivo'" [tone]="s.active ? 'ok' : 'muted'" />
+            </p>
+            @if (s.category) {
+              <p class="sn-hint">{{ s.category }}</p>
+            }
+            @if (s.description) {
+              <p>{{ s.description }}</p>
+            }
+            <p>Duración sugerida:
+              @if (s.suggestedDurationMinutes === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ duration(s) }}</strong> }
+            </p>
+            @if (showPrice()) {
+              <p>Precio de referencia:
+                @if (s.referencePrice === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ price(s) }}</strong> }
+              </p>
+            }
+            @if (canManage()) {
+              <div class="sn-item-card__actions">
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(s)">Editar</button>
+                @if (s.active) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askDeactivate(s)">Desactivar</button>
+                } @else {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="activate(s)">Activar</button>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+
+      <div class="sn-table-wrap">
+        <table class="sn-table sn-table--compact">
+          <caption class="sn-visually-hidden">Catálogo de servicios</caption>
+          <thead>
+            <tr>
+              <th scope="col">Servicio</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Duración sugerida</th>
+              @if (showPrice()) {
+                <th scope="col">Precio de referencia</th>
+              }
+              <th scope="col">Estado</th>
+              @if (canManage()) {
+                <th scope="col" class="col-actions">Acciones</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of services(); track s.id) {
+              <tr>
+                <th scope="row">
+                  {{ s.name }}
+                  @if (s.description) {
+                    <br /><span class="sn-hint">{{ s.description }}</span>
+                  }
+                </th>
+                <td>
+                  @if (s.category) { {{ s.category }} } @else { <span class="sn-na">Sin categoría</span> }
+                </td>
+                <td>
+                  @if (s.suggestedDurationMinutes === null) { <span class="sn-na">Sin definir</span> } @else { {{ duration(s) }} }
+                </td>
+                @if (showPrice()) {
+                  <td>
+                    @if (s.referencePrice === null) { <span class="sn-na">Sin definir</span> } @else { {{ price(s) }} }
+                  </td>
+                }
+                <td><sn-status-badge [label]="s.active ? 'Activo' : 'Inactivo'" [tone]="s.active ? 'ok' : 'muted'" /></td>
+                @if (canManage()) {
+                  <td class="col-actions">
+                    <div class="sn-table__actions">
+                      <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(s)">Editar</button>
+                      @if (s.active) {
+                        <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askDeactivate(s)">Desactivar</button>
+                      } @else {
+                        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="activate(s)">Activar</button>
+                      }
+                    </div>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}
+
+@if (formOpen()) {
+  <sn-sheet [heading]="editing() ? 'Editar servicio' : 'Nuevo servicio'" (closed)="closeForm()">
+    @if (formError(); as text) {
+      <div class="sn-alert" role="alert">{{ text }}</div>
+    }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="sn-form-grid">
+        <div class="sn-field sn-field--wide">
+          <label for="svc-name">Nombre</label>
+          <input id="svc-name" type="text" formControlName="name" maxlength="120" autocomplete="off"
+            [attr.aria-invalid]="fieldError('name') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('name') ? 'svc-name-error' : null" />
+          @if (fieldError('name'); as msg) { <p class="sn-error" id="svc-name-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field">
+          <label for="svc-category">Categoría (opcional)</label>
+          <input id="svc-category" type="text" formControlName="category" maxlength="60" autocomplete="off" />
+        </div>
+        <div class="sn-field">
+          <label for="svc-duration">Duración sugerida, min (opcional)</label>
+          <input id="svc-duration" type="number" inputmode="numeric" min="5" max="480" formControlName="suggestedDurationMinutes"
+            [attr.aria-invalid]="fieldError('suggestedDurationMinutes') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('suggestedDurationMinutes') ? 'svc-duration-error' : null" />
+          @if (fieldError('suggestedDurationMinutes'); as msg) { <p class="sn-error" id="svc-duration-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field sn-field--wide">
+          <label for="svc-description">Descripción (opcional)</label>
+          <textarea id="svc-description" formControlName="description" maxlength="500"></textarea>
+        </div>
+        <div class="sn-field">
+          <label for="svc-price-type">Tipo de precio (opcional)</label>
+          <select id="svc-price-type" formControlName="priceType">
+            <option value="">Sin definir</option>
+            @for (t of priceTypes; track t[0]) {
+              <option [value]="t[0]">{{ t[1] }}</option>
+            }
+          </select>
+        </div>
+        <div class="sn-field">
+          <label for="svc-price">Precio de referencia (opcional)</label>
+          <input id="svc-price" type="number" inputmode="decimal" min="0" step="0.01" formControlName="referencePrice"
+            [attr.aria-invalid]="fieldError('referencePrice') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('referencePrice') ? 'svc-price-error' : 'svc-price-hint'" />
+          @if (fieldError('referencePrice'); as msg) { <p class="sn-error" id="svc-price-error">{{ msg }}</p> }
+          <p class="sn-hint" id="svc-price-hint">Déjalo vacío hasta que el consultorio valide la tarifa.</p>
+        </div>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (confirmDeactivate(); as target) {
+  <sn-sheet heading="Desactivar servicio" (closed)="confirmDeactivate.set(null)">
+    <p>
+      ¿Desactivar <strong>{{ target.name }}</strong>? No se elimina del catálogo, pero no podrá usarse en citas nuevas.
+    </p>
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmDeactivate.set(null)">Cancelar</button>
+      <button type="button" class="sn-btn sn-btn--gold" (click)="deactivate()">Desactivar</button>
+    </sn-sticky-actions>
+  </sn-sheet>
+}

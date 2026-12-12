@@ -84,14 +84,23 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		List<String> adminPermissions = jdbc.sql("""
 				SELECT permission_code FROM app_role_permission WHERE role_code = 'ADMIN' ORDER BY permission_code
 				""").query(String.class).list();
-		assertThat(adminPermissions).containsExactly("audit:read", "clinic:read", "clinic:update", "file:read",
-				"file:write", "role:read", "user:manage", "user:read");
-		for (String role : List.of("DENTIST", "ASSISTANT")) {
-			assertThat(jdbc.sql("SELECT permission_code FROM app_role_permission WHERE role_code = :r")
-					.param("r", role).query(String.class).list()).containsExactly("clinic:read");
-		}
+		assertThat(adminPermissions).containsExactly("appointment:read", "appointment:write", "audit:read",
+				"clinic:read", "clinic:update", "dashboard:read", "file:read", "file:write", "patient:deactivate",
+				"patient:read", "patient:write", "privacy:read", "privacy:write", "role:read", "service:manage",
+				"service:read", "user:manage", "user:read");
+		assertThat(permissionsOf("DENTIST")).containsExactly("appointment:attend", "appointment:read",
+				"clinic:read", "dashboard:read", "patient:read", "privacy:read", "service:read");
+		// Reception: administrative patient and agenda management; no user, role, audit, file or service-admin access.
+		assertThat(permissionsOf("ASSISTANT")).containsExactly("appointment:read", "appointment:write",
+				"clinic:read", "dashboard:read", "patient:read", "patient:write", "privacy:read", "privacy:write",
+				"service:read");
 		assertThat(jdbc.sql("SELECT code FROM app_role ORDER BY code").query(String.class).list())
 				.containsExactly("ADMIN", "ASSISTANT", "DENTIST");
+	}
+
+	private List<String> permissionsOf(String role) {
+		return jdbc.sql("SELECT permission_code FROM app_role_permission WHERE role_code = :r ORDER BY permission_code")
+				.param("r", role).query(String.class).list();
 	}
 
 	@Test
@@ -103,5 +112,8 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		assertThat(tables).contains("spring_session", "spring_session_attributes", "app_user", "app_role",
 				"app_permission", "app_role_permission", "app_user_role", "audit_event", "clinic", "clinic_professional",
 				"stored_file");
+		// Phase 1 is administrative only: clinical, document and financial tables belong to later phases.
+		assertThat(tables).doesNotContain("clinical_record", "odontogram", "treatment_plan", "patient_document",
+				"payment");
 	}
 }

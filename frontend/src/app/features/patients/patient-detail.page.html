@@ -1,0 +1,107 @@
+<p><a routerLink="/pacientes">← Volver a pacientes</a></p>
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando ficha del paciente…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (patient(); as p) {
+      <div class="sn-page-head">
+        <h1>{{ p.firstName }} {{ p.lastName }}</h1>
+        <sn-status-badge [label]="p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'" [tone]="p.status === 'ACTIVE' ? 'ok' : 'muted'" />
+      </div>
+
+      @if (p.needsRepresentative) {
+        <div class="sn-notice" role="alert">
+          <strong>Menor de edad sin representante.</strong> Registra un representante o acudiente en la sección correspondiente.
+        </div>
+      }
+      @if (actionError(); as text) {
+        <div class="sn-alert" role="alert">{{ text }}</div>
+      }
+
+      <div class="ficha">
+      <div class="ficha__col">
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="data-title">
+        <h2 id="data-title">Datos del paciente</h2>
+        <dl class="sn-dl">
+          <div><dt>Documento</dt><dd>{{ p.documentType }} {{ p.documentNumber }}</dd></div>
+          <div><dt>Fecha de nacimiento</dt><dd>{{ formatDate(p.birthDate) }} ({{ p.age }} años{{ p.minor ? ', menor de edad' : '' }})</dd></div>
+          <div><dt>Sexo</dt><dd>{{ p.sex ? sexLabels[p.sex] : '—' }}</dd></div>
+          <div><dt>Teléfono</dt><dd>{{ p.phone ?? '—' }}</dd></div>
+          <div><dt>Teléfono secundario</dt><dd>{{ p.secondaryPhone ?? '—' }}</dd></div>
+          <div><dt>Correo electrónico</dt><dd>{{ p.email ?? '—' }}</dd></div>
+          <div><dt>Dirección</dt><dd>{{ p.address ?? '—' }}</dd></div>
+          <div><dt>Ciudad</dt><dd>{{ p.city ?? '—' }}</dd></div>
+        </dl>
+        @if (p.duplicateJustification) {
+          <p class="sn-hint">Registrado como excepción de documento duplicado: {{ p.duplicateJustification }}</p>
+        }
+        @if (p.status === 'INACTIVE') {
+          <p class="sn-notice">
+            Paciente inactivo desde {{ formatDateTime(p.deactivatedAt) }}. Motivo: {{ p.deactivationReason ?? '—' }}.
+            Su historial se conserva.
+          </p>
+        }
+        <div class="sn-row-actions">
+          @if (perms().write) {
+            <a class="sn-btn sn-btn--ghost" [routerLink]="['/pacientes', p.id, 'editar']">Editar datos</a>
+          }
+          @if (perms().deactivate) {
+            @if (p.status === 'ACTIVE') {
+              <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" (click)="openDeactivate()">Desactivar paciente</button>
+            } @else {
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="reactivate()">Reactivar paciente</button>
+            }
+          }
+        </div>
+      </section>
+
+      <app-representatives-section
+        [patientId]="p.id"
+        [canWrite]="perms().write"
+        (changed)="refresh()"
+        (loaded)="representatives.set($event)"
+      />
+      </div>
+      <div class="ficha__col">
+
+      @if (perms().privacyRead) {
+        <app-consent-section [patientId]="p.id" [canWrite]="perms().privacyWrite" [representatives]="representatives()" />
+        <app-preferences-section [patientId]="p.id" [canWrite]="perms().privacyWrite" />
+      } @else {
+        <section class="sn-card sn-card--flat sn-section">
+          <h2>Privacidad y comunicación</h2>
+          <p class="sn-hint">Tu rol no tiene acceso a los consentimientos ni a las preferencias de comunicación.</p>
+        </section>
+      }
+      </div>
+      </div>
+
+      @if (perms().appointments) {
+        <!-- T4 completa este bloque (ver patient-appointments.slot.ts). -->
+        <app-patient-appointments [patientId]="p.id" />
+      }
+    }
+  }
+}
+
+@if (deactivateOpen()) {
+  <sn-sheet heading="Desactivar paciente" (closed)="deactivateOpen.set(false)">
+    <p>El paciente no se elimina: su historial se conserva y podrá reactivarse.</p>
+    <form (submit)="$event.preventDefault(); deactivate()" novalidate>
+      <div class="sn-field">
+        <label for="deactivate-reason">Motivo (5 a 300 caracteres)</label>
+        <textarea id="deactivate-reason" [formControl]="reason" maxlength="300"
+          [attr.aria-invalid]="reason.touched && reason.invalid ? 'true' : null"></textarea>
+        @if (reason.touched && reason.invalid) {
+          <p class="sn-error">Indica un motivo de al menos 5 caracteres.</p>
+        }
+      </div>
+      @if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="deactivateOpen.set(false)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Desactivar</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

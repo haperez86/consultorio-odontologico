@@ -1,0 +1,119 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  inject,
+  input,
+  output,
+} from '@angular/core';
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let nextId = 0;
+
+/**
+ * Hoja/diálogo responsive: pantalla completa deslizable desde abajo en móvil,
+ * diálogo centrado desde tablet. role=dialog + aria-modal, foco atrapado, Escape y fondo cierran.
+ * El padre la monta con `@if` y escucha `(closed)`:
+ *   @if (open()) { <sn-sheet heading="Título" (closed)="open.set(false)"> ...contenido... </sn-sheet> }
+ * Dentro se puede usar `<sn-sticky-actions>` para los botones.
+ */
+@Component({
+  selector: 'sn-sheet',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="backdrop" (click)="closed.emit()" aria-hidden="true"></div>
+    <div
+      class="sheet"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-labelledby]="titleId"
+      (keydown)="onKeydown($event)"
+    >
+      <header class="sheet__head">
+        <h2 [id]="titleId" class="sheet__title">{{ heading() }}</h2>
+        <button type="button" class="sheet__close" (click)="closed.emit()" aria-label="Cerrar">
+          <span aria-hidden="true">✕</span>
+        </button>
+      </header>
+      <div class="sheet__body"><ng-content /></div>
+    </div>
+  `,
+  styles: `
+    :host { --sn-sticky-offset: 0px; position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+    .backdrop { position: absolute; inset: 0; background: rgb(20 17 13 / 0.6); }
+    .sheet {
+      position: relative; display: flex; flex-direction: column; width: 100%;
+      max-height: 100dvh; height: 100dvh; background: var(--sn-white); color: var(--sn-text);
+      animation: slide-up 0.18s ease-out;
+    }
+    .sheet__head {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--sn-black); color: var(--sn-white);
+      border-bottom: 3px solid var(--sn-gold);
+    }
+    .sheet__title { margin: 0; font-size: 1.15rem; color: var(--sn-gold-strong); }
+    .sheet__close {
+      min-width: 44px; min-height: 44px; font: inherit; color: var(--sn-white);
+      background: transparent; border: 1px solid var(--sn-gold); border-radius: var(--sn-radius); cursor: pointer;
+    }
+    .sheet__body { overflow-y: auto; padding: 1rem; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+    @keyframes slide-up { from { transform: translateY(2rem); opacity: 0.6; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+    @media (min-width: 768px) {
+      :host { align-items: center; }
+      .sheet { width: min(36rem, calc(100vw - 2rem)); height: auto; max-height: calc(100dvh - 3rem); border-radius: var(--sn-radius); overflow: hidden; }
+    }
+  `,
+})
+export class SheetComponent implements OnInit, OnDestroy {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private previouslyFocused: HTMLElement | null = null;
+
+  readonly heading = input.required<string>();
+  readonly closed = output<void>();
+  protected readonly titleId = `sn-sheet-title-${nextId++}`;
+
+  ngOnInit(): void {
+    this.previouslyFocused = document.activeElement as HTMLElement | null;
+    // Tras el primer render: primer campo del formulario, o el botón de cerrar.
+    queueMicrotask(() => {
+      const root = this.host.nativeElement;
+      const target =
+        root.querySelector<HTMLElement>('.sheet__body input, .sheet__body select, .sheet__body textarea') ??
+        root.querySelector<HTMLElement>('.sheet__close');
+      target?.focus();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.previouslyFocused?.focus?.();
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      this.closed.emit();
+      return;
+    }
+    if (event.key !== 'Tab') {
+      return;
+    }
+    const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>(FOCUSABLE));
+    if (items.length === 0) {
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+}

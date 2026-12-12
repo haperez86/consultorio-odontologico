@@ -1,12 +1,7 @@
 <main class="login">
-  <section class="login__card sn-card" aria-labelledby="login-title">
-    <header class="login__brand">
-      <p class="login__product">Sonrisa</p>
-      @if (branding(); as b) {
-        <p class="login__clinic">{{ b.clinicName }}</p>
-      }
-    </header>
-
+  <div class="login__stack">
+    <sn-brand class="login__logo" />
+    <section class="login__card sn-card" aria-labelledby="login-title">
     <h1 id="login-title">Iniciar sesión</h1>
 
     @if (errorText(); as text) {
@@ -50,4 +45,5 @@
       </button>
     </form>
   </section>
+  </div>
 </main>

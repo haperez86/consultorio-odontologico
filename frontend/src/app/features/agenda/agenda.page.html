@@ -1,0 +1,192 @@
+<header class="sn-page-head">
+  <h1>Agenda</h1>
+  @if (canWrite()) {
+    <a class="sn-btn sn-btn--gold agenda__new-wide" routerLink="/agenda/nueva">Nueva cita</a>
+  }
+</header>
+
+<div class="agenda-bar">
+  <div class="views" role="group" aria-label="Vista de la agenda" [style.--n]="views().length">
+    @for (v of views(); track v.id) {
+      <button type="button" class="views__btn" [attr.aria-pressed]="view() === v.id" (click)="setView(v.id)">
+        {{ v.label }}
+      </button>
+    }
+  </div>
+
+  @if (view() === 'lista') {
+    <div class="sn-toolbar">
+      <div class="sn-field">
+        <label for="agenda-from">Desde</label>
+        <input id="agenda-from" type="date" [value]="listFrom()" (change)="onListFrom($any($event.target).value)" />
+      </div>
+      <div class="sn-field">
+        <label for="agenda-to">Hasta</label>
+        <input id="agenda-to" type="date" [value]="listTo()" (change)="onListTo($any($event.target).value)" />
+      </div>
+    </div>
+  } @else {
+    <div class="datenav">
+      <button type="button" class="sn-btn sn-btn--ghost datenav__step" (click)="shift(-1)" [attr.aria-label]="shiftLabel(-1)">‹</button>
+      <div class="datenav__date">
+        <label class="sn-visually-hidden" for="agenda-date">Fecha</label>
+        <input id="agenda-date" type="date" [value]="date()" (change)="onDate($any($event.target).value)" />
+      </div>
+      <button type="button" class="sn-btn sn-btn--ghost datenav__step" (click)="shift(1)" [attr.aria-label]="shiftLabel(1)">›</button>
+      <button type="button" class="sn-btn sn-btn--ghost datenav__today" (click)="goToday()">Hoy</button>
+    </div>
+  }
+</div>
+
+@if (view() === 'lista') {
+  @if (rangeError()) {
+    <p class="sn-alert" role="alert">{{ rangeError() }}</p>
+  }
+} @else {
+  <div class="agenda__meta">
+    <p class="agenda__heading" aria-live="polite">{{ heading() }}</p>
+    <div class="agenda__opts">
+      <label class="opt">
+        <input type="checkbox" [checked]="showInactive()" (change)="showInactive.set($any($event.target).checked)" />
+        Mostrar canceladas
+      </label>
+      @if (isGrid()) {
+        <button type="button" class="opt opt--btn" [attr.aria-pressed]="full24()" (click)="full24.set(!full24())">
+          {{ full24() ? 'Ver horas con citas' : 'Ver 24 horas' }}
+        </button>
+      }
+    </div>
+  </div>
+}
+
+@if (notice()) {
+  <p class="agenda__notice" role="status">{{ notice() }}</p>
+}
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando agenda…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="retry()" />
+  }
+  @default {
+    @switch (view()) {
+      @case ('dia') {
+        <div class="agenda__grid">
+          <app-calendar-grid
+            [days]="gridDays()" [items]="items()" [tz]="tz()" [today]="today()" [nowMin]="nowMin()"
+            [startHour]="hours().start" [endHour]="hours().end" [canWrite]="canWrite()"
+            [showInactive]="showInactive()" [scrollToMin]="full24() ? 420 : null"
+            (create)="createAt($event)" (open)="openSummary($event)" (move)="proposeMove($event)" (dayOpen)="openDay($event)"
+          />
+        </div>
+        @if (items().length === 0) {
+          <p class="sn-hint agenda__empty">No hay citas para este día. Pulsa un espacio libre del calendario para crear una.</p>
+        }
+      }
+      @case ('semana') {
+        <div class="agenda__grid">
+          <app-calendar-grid
+            [days]="gridDays()" [items]="items()" [tz]="tz()" [today]="today()" [nowMin]="nowMin()"
+            [startHour]="hours().start" [endHour]="hours().end" [canWrite]="canWrite()"
+            [showInactive]="showInactive()" [scrollToMin]="full24() ? 420 : null"
+            (create)="createAt($event)" (open)="openSummary($event)" (move)="proposeMove($event)" (dayOpen)="openDay($event)"
+          />
+        </div>
+      }
+      @case ('mes') {
+        <app-calendar-month
+          [days]="monthDays()" [month]="date()" [selected]="date()" [today]="today()" [items]="items()" [tz]="tz()"
+          [showInactive]="showInactive()" (open)="openSummary($event)" (dayOpen)="openDay($event)"
+        />
+      }
+      @default {
+        @if (rangeError()) {
+          <!-- el aviso del rango ya se muestra arriba -->
+        } @else if (groups().length === 0) {
+          <sn-state kind="empty" message="No hay citas en el rango seleccionado." />
+        } @else {
+          @for (g of groups(); track g.key) {
+            <section class="group" [attr.aria-label]="g.label">
+              <h2 class="group__head">{{ g.label }}</h2>
+              <ul class="appt-list">
+                @for (a of g.items; track a.id) {
+                  <li><app-appointment-card [appointment]="a" [timeZone]="tz()" /></li>
+                }
+              </ul>
+            </section>
+          }
+        }
+      }
+    }
+  }
+}
+
+@if (canWrite()) {
+  <a class="fab" routerLink="/agenda/nueva"><sn-icon name="plus" /> Nueva cita</a>
+}
+
+@if (summary(); as s) {
+  <sn-sheet heading="Resumen de la cita" (closed)="closeSummary()">
+    <div class="sum">
+      <p class="sum__status"><sn-status-badge [label]="s.status" [tone]="s.tone" /></p>
+      <dl class="sn-dl">
+        <div><dt>Paciente</dt><dd>{{ s.a.patient.firstName }} {{ s.a.patient.lastName }}</dd></div>
+        <div><dt>Servicio o motivo</dt><dd>{{ s.a.service?.name ?? s.a.reason ?? '—' }}</dd></div>
+        <div><dt>Fecha</dt><dd class="cap">{{ s.day }}</dd></div>
+        <div><dt>Horario</dt><dd>{{ s.range }} ({{ s.a.durationMinutes }} min)</dd></div>
+        @if (s.reminder) {
+          <div><dt>Recordatorio</dt><dd>{{ s.reminder }}</dd></div>
+        }
+      </dl>
+      <div class="sum__actions">
+        <a class="sn-btn sn-btn--gold" [routerLink]="['/citas', s.a.id]">Ver detalle completo</a>
+        @if (s.movable) {
+          <button type="button" class="sn-btn sn-btn--ghost" (click)="openReschedule(s.a)">Reprogramar</button>
+        }
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSummary()">Cerrar</button>
+      </div>
+    </div>
+  </sn-sheet>
+}
+
+@if (resched(); as r) {
+  <sn-sheet heading="Reprogramar cita" (closed)="closeReschedule()">
+    <p class="resched__who">
+      <strong>{{ r.a.patient.firstName }} {{ r.a.patient.lastName }}</strong> · {{ r.a.service?.name ?? r.a.reason }}
+    </p>
+    <p class="sn-hint">Horario actual: <span class="cap">{{ r.fromRange }}</span></p>
+    @if (reschedError()) {
+      <div class="sn-alert" role="alert">{{ reschedError() }}</div>
+    }
+    <form [formGroup]="reschedForm" (ngSubmit)="submitReschedule()" novalidate>
+      <div class="sn-form-grid">
+        <div class="sn-field">
+          <label for="rs-date">Nueva fecha</label>
+          <input id="rs-date" type="date" formControlName="date" [attr.aria-invalid]="reschedInvalid('date')" />
+        </div>
+        <div class="sn-field">
+          <label for="rs-time">Nueva hora</label>
+          <input id="rs-time" type="time" formControlName="time" [attr.aria-invalid]="reschedInvalid('time')" />
+        </div>
+        <div class="sn-field">
+          <label for="rs-dur">Duración (minutos)</label>
+          <input id="rs-dur" type="number" min="5" max="480" step="5" formControlName="duration" [attr.aria-invalid]="reschedInvalid('duration')" />
+          @if (reschedInvalid('duration')) { <p class="sn-error">Indica una duración entre 5 y 480 minutos.</p> }
+        </div>
+        <div class="sn-field sn-field--wide">
+          <label for="rs-reason">Motivo de la reprogramación (5 a 300 caracteres)</label>
+          <textarea id="rs-reason" rows="2" maxlength="300" formControlName="reason" [attr.aria-invalid]="reschedInvalid('reason')"></textarea>
+          @if (reschedInvalid('reason')) { <p class="sn-error">Indica un motivo de al menos 5 caracteres.</p> }
+        </div>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" [disabled]="reschedBusy()" (click)="closeReschedule()">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="reschedBusy()">
+          {{ reschedBusy() ? 'Reprogramando…' : 'Confirmar reprogramación' }}
+        </button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

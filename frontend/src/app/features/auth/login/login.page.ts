@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { BrandComponent } from '../../../shared/ui/brand.component';
 import { BrandingService } from '../../../core/branding/branding.service';
 import { errorMessage, safeReturnUrl } from '../../../shared/util/http-errors';
 
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BrandComponent],
   styleUrl: './login.page.scss',
   templateUrl: './login.page.html',
 })

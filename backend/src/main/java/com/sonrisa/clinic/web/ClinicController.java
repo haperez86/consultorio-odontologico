@@ -28,6 +28,7 @@ import com.sonrisa.clinic.application.ClinicService;
 import com.sonrisa.clinic.domain.Clinic;
 import com.sonrisa.clinic.domain.Professional;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
+import com.sonrisa.shared.web.PlainText;
 
 /** Clinic configuration and professionals (RF-004). Empty optional values are stored as absent. */
 @RestController
@@ -54,7 +55,8 @@ class ClinicController {
 			@PlainText(allowLineBreaks = true) @Size(max = 250, message = "La dirección admite hasta 250 caracteres.") String address,
 			@PlainText @Size(max = 100, message = "La ciudad admite hasta 100 caracteres.") String city,
 			@Pattern(regexp = COLOR, message = "El color principal debe tener el formato #RRGGBB.") String primaryColor,
-			@Pattern(regexp = COLOR, message = "El color de acento debe tener el formato #RRGGBB.") String accentColor) {
+			@Pattern(regexp = COLOR, message = "El color de acento debe tener el formato #RRGGBB.") String accentColor,
+			@PlainText @Size(max = 60, message = "La zona horaria admite hasta 60 caracteres.") String timezone) {
 	}
 
 	record ProfessionalRequest(
@@ -68,11 +70,12 @@ class ClinicController {
 	}
 
 	record ClinicResponse(String displayName, String legalName, String tagline, String phone, String email,
-			String address, String city, String primaryColor, String accentColor, Instant updatedAt) {
+			String address, String city, String primaryColor, String accentColor, String timezone,
+			Instant updatedAt) {
 
 		static ClinicResponse of(Clinic c) {
 			return new ClinicResponse(c.displayName(), c.legalName(), c.tagline(), c.phone(), c.email(),
-					c.address(), c.city(), c.primaryColor(), c.accentColor(), c.updatedAt());
+					c.address(), c.city(), c.primaryColor(), c.accentColor(), c.timezone(), c.updatedAt());
 		}
 	}
 
@@ -97,7 +100,7 @@ class ClinicController {
 		Clinic requested = new Clinic(body.displayName().strip(), blankToNull(body.legalName()),
 				blankToNull(body.tagline()), blankToNull(body.phone()), blankToNull(body.email()),
 				blankToNull(body.address()), blankToNull(body.city()), color(body.primaryColor()),
-				color(body.accentColor()), null);
+				color(body.accentColor()), blankToNull(body.timezone()), null);
 		return ClinicResponse.of(service.update(actor, requested));
 	}
 

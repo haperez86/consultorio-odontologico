@@ -1,0 +1,175 @@
+:host {
+  display: block;
+}
+.month {
+  background: var(--sn-white);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-lg);
+  box-shadow: var(--sn-shadow-sm);
+  overflow: hidden;
+}
+.month__wd {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--sn-surface-2);
+  border-bottom: 1px solid var(--sn-border);
+  span {
+    padding: 0.5rem 0.25rem;
+    text-align: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--sn-text-muted);
+  }
+}
+.month__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-height: 4.25rem;
+  padding: 0.25rem;
+  border-right: 1px solid var(--sn-border);
+  border-bottom: 1px solid var(--sn-border);
+  &:nth-child(7n) {
+    border-right: 0;
+  }
+  &.is-out {
+    background: var(--sn-surface);
+    .cell__day {
+      color: var(--sn-text-muted);
+      opacity: 0.7;
+    }
+  }
+  &.is-selected {
+    background: var(--sn-gold-soft);
+  }
+}
+.cell__day {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--sn-text);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  &:hover {
+    background: var(--sn-gold-soft);
+  }
+}
+.is-today .cell__day {
+  color: var(--sn-black);
+  background: var(--sn-gold);
+}
+.cell__count {
+  align-self: center;
+  min-width: 1.6rem;
+  padding: 0.1rem 0.4rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--sn-black);
+  background: var(--sn-gold-soft);
+  border: 1px solid var(--sn-gold);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.cell__list,
+.cell__more {
+  display: none;
+}
+
+/* Desde tablet: chips de cita dentro de cada día. */
+@media (min-width: 768px) {
+  .cell {
+    min-height: 7rem;
+    padding: 0.3rem;
+  }
+  .cell__count {
+    display: none;
+  }
+  .cell__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cell__more {
+    display: block;
+    align-self: flex-start;
+    padding: 0.1rem 0.4rem;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--sn-gold-dark);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+.chip {
+  --tone: var(--sn-gold);
+  --tone-bg: #fbf3df;
+  display: flex;
+  gap: 0.3rem;
+  width: 100%;
+  min-height: 1.5rem;
+  padding: 0.1rem 0.35rem;
+  overflow: hidden;
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  color: var(--sn-text);
+  background: var(--tone-bg);
+  border: 0;
+  border-left: 3px solid var(--tone);
+  border-radius: 4px;
+  cursor: pointer;
+  &:hover {
+    box-shadow: 0 1px 4px rgba(9, 9, 9, 0.25);
+  }
+}
+.chip.tone-ok {
+  --tone: var(--sn-ok);
+  --tone-bg: var(--sn-ok-bg);
+}
+.chip.tone-warn {
+  --tone: #b97a00;
+  --tone-bg: var(--sn-warn-bg);
+}
+.chip.st-COMPLETADA {
+  --tone: #8a8374;
+  --tone-bg: #efece5;
+}
+.chip.tone-danger {
+  --tone: var(--sn-danger);
+  --tone-bg: var(--sn-danger-bg);
+  text-decoration: line-through;
+}
+.chip__t {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.chip__n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

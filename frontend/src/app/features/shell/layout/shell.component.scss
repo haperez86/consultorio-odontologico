@@ -7,7 +7,7 @@
   position: absolute;
   left: 0.5rem;
   top: -4rem;
-  z-index: 20;
+  z-index: 60;
   padding: 0.5rem 1rem;
   background: var(--sn-white);
   color: var(--sn-black);
@@ -16,50 +16,187 @@
   }
 }
 
-.header {
+/* Base = móvil (360 px): cabecera mínima + barra inferior. */
+.app {
+  min-height: 100vh;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 1rem;
+  padding: 0.4rem 1rem;
   background: var(--sn-black);
-  color: var(--sn-white);
   border-bottom: 3px solid var(--sn-gold);
+  sn-brand {
+    --sn-brand-logo: 3.6rem;
+  }
 }
 
-.header__brand {
+.sidebar {
+  display: none;
+}
+
+.content {
+  /* width:100% es clave: sin él, dentro de la grilla el contenido se encoge y se centra con huecos laterales. */
+  width: 100%;
+  max-width: var(--sn-page-max);
+  margin: 0 auto;
+  padding: 1rem 1rem calc(var(--sn-bottomnav-h) + 1.5rem + env(safe-area-inset-bottom, 0px));
+  /* Las barras pegajosas de formulario quedan por encima de la navegación inferior (móvil). */
+  --sn-sticky-offset: calc(var(--sn-bottomnav-h) + env(safe-area-inset-bottom, 0px));
+}
+
+.bottomnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 0.75rem;
+  height: calc(var(--sn-bottomnav-h) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--sn-black);
+  border-top: 3px solid var(--sn-gold);
+}
+
+.bottomnav__item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
   min-width: 0;
-}
-
-.header__product {
-  color: var(--sn-gold-strong);
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
-}
-
-.header__clinic {
-  font-size: 0.9rem;
+  min-height: 44px;
+  padding: 0.25rem;
+  font: inherit;
+  font-size: 0.78rem;
   color: var(--sn-white);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  &--active {
+    color: var(--sn-gold-strong);
+    font-weight: 700;
+    box-shadow: inset 0 3px 0 var(--sn-gold-strong);
+  }
+}
+
+/* Tablet (768-1023): barra lateral compacta, icono sobre texto corto. */
+@media (min-width: 768px) {
+  .content {
+    --sn-sticky-offset: 0px;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 5rem 1fr;
+  }
+  .topbar,
+  .bottomnav {
+    display: none;
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0.75rem 0.4rem;
+    background: var(--sn-black);
+    border-right: 3px solid var(--sn-gold);
+  }
+  .sidebar__brand {
+    --sn-brand-logo: 3.6rem;
+    display: flex;
+    justify-content: center;
+  }
+  .sidebar__nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    flex: 1;
+  }
+  .navlink {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    min-height: 56px;
+    padding: 0.4rem 0.2rem;
+    font-size: 0.75rem;
+    color: var(--sn-white);
+    text-decoration: none;
+    border-radius: var(--sn-radius);
+    &:hover {
+      background: var(--sn-black-soft);
+    }
+    &--active {
+      color: var(--sn-black);
+      background: var(--sn-gold);
+      font-weight: 700;
+    }
+  }
+  .content {
+    padding: 1.5rem;
+    min-width: 0;
+  }
+  .usermenu__name {
+    display: none;
+  }
+  /* Barra compacta: inicial del usuario en un círculo dorado en lugar del nombre. */
+  .usermenu__toggle .usermenu__initial {
+    display: grid;
+  }
+}
+
+/* Escritorio (>= 1024): barra lateral fija ancha con nombre del consultorio. */
+@media (min-width: 1024px) {
+  .app {
+    grid-template-columns: 15rem 1fr;
+  }
+  .sidebar {
+    padding: 1rem 0.75rem;
+  }
+  .sidebar__brand {
+    --sn-brand-logo: 11rem;
+    display: block;
+    padding: 0.25rem 0 0.5rem;
+  }
+  .navlink {
+    flex-direction: row;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+  }
+  .usermenu__name {
+    display: inline;
+  }
+  .usermenu__toggle .usermenu__initial {
+    display: none;
+  }
+  .content {
+    padding: 2rem 2.5rem 2.5rem;
+  }
 }
 
 .usermenu {
   position: relative;
-  flex-shrink: 0;
 }
 
 .usermenu__toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
+  width: 100%;
   min-height: 44px;
-  max-width: 11rem;
-  padding: 0.25rem 0.75rem;
+  padding: 0.25rem 0.5rem;
   font: inherit;
   color: var(--sn-white);
   background: transparent;
@@ -68,6 +205,17 @@
   cursor: pointer;
 }
 
+.usermenu__initial {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  font-weight: 700;
+  color: var(--sn-black);
+  background: var(--sn-gold);
+  border-radius: 50%;
+}
 .usermenu__name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -76,10 +224,10 @@
 
 .usermenu__panel {
   position: absolute;
-  right: 0;
-  top: calc(100% + 0.25rem);
-  z-index: 10;
-  width: min(16rem, calc(100vw - 2rem));
+  left: 0;
+  bottom: calc(100% + 0.25rem);
+  z-index: 15;
+  width: 16rem;
   padding: 0.5rem;
   background: var(--sn-white);
   color: var(--sn-text);
@@ -115,10 +263,4 @@
   &:hover {
     background: var(--sn-surface);
   }
-}
-
-.content {
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem;
 }
