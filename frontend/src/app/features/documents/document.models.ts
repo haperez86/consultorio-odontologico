@@ -388,3 +388,9 @@ export const CLASS_LABEL: Record<string, string> = {
   SPECIAL_PROFILE: 'Perfil especial',
   OTHER: 'Otro',
 };
+
+export interface ProfessionalStatus {
+  status: 'VERIFIED' | 'NOT_LINKED' | 'PROFILE_INCOMPLETE' | 'INACTIVE' | 'LINK_MODEL_UNAVAILABLE';
+  verified: boolean;
+  message: string;
+}

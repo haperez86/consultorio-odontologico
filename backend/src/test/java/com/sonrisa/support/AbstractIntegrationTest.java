@@ -18,6 +18,7 @@ import com.sonrisa.identity.persistence.UserRepository;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.context.annotation.Import({ SyntheticProfessionalConfig.class, SyntheticFidelityConfig.class })
 @ContextConfiguration(initializers = TestSchemaInitializer.class)
 public abstract class AbstractIntegrationTest {
 

@@ -38,6 +38,8 @@ public class DocumentDeliveryService {
 
 	public static final String ISSUED = "issued";
 	public static final String FINAL = "final";
+	/** The untouched DOCX of the exact template version the document was issued from. */
+	public static final String ORIGINAL = "original";
 
 	public record Delivery(VerifiedDownload stream, String kind, UUID documentId) {
 	}
@@ -52,17 +54,19 @@ public class DocumentDeliveryService {
 
 	public record Verification(UUID documentId, String status, UUID templateVersionId, int versionNo, String templateOriginalSha256,
 			String templateContentSha256, FileCheck issuedPdf, FileCheck finalPdf, List<EvidenceCheck> evidence, boolean valid,
-			List<String> problems, Instant checkedAt) {
+			List<String> problems, Instant checkedAt, FileCheck originalDocx, int signatureImagesChecked) {
 	}
 
 	private final DocumentRepository repository;
 	private final FileService files;
 	private final AuditService audit;
 	private final JsonMapper json;
+	private final DocumentPdfService pdfs;
 	private final TransactionTemplate tx;
 
 	DocumentDeliveryService(DocumentRepository repository, FileService files, AuditService audit,
-			JsonMapper json, PlatformTransactionManager transactionManager) {
+			JsonMapper json, DocumentPdfService pdfs, PlatformTransactionManager transactionManager) {
+		this.pdfs = pdfs;
 		this.repository = repository;
 		this.files = files;
 		this.audit = audit;
@@ -75,6 +79,9 @@ public class DocumentDeliveryService {
 	 * those who sign. The download is recorded once the whole file went out and its hash was confirmed (see {@link #downloaded}).
 	 */
 	public Delivery open(SonrisaUserDetails actor, UUID documentId, String kind) {
+		if (ORIGINAL.equals(kind)) {
+			return openOriginal(actor, documentId);
+		}
 		boolean wantsFinal = !ISSUED.equals(kind);
 		if (wantsFinal) {
 			DocumentService.requirePermission(actor, DocumentService.READ);
@@ -89,6 +96,18 @@ public class DocumentDeliveryService {
 		}
 		VerifiedDownload stream = files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL);
 		return new Delivery(stream, wantsFinal ? FINAL : ISSUED, documentId);
+	}
+
+	/** The DOCX of the template version this document was issued from, checked against its recorded hash before sending. */
+	private Delivery openOriginal(SonrisaUserDetails actor, UUID documentId) {
+		DocumentService.requirePermission(actor, DocumentService.READ);
+		DocRow doc = repository.find(documentId).orElseThrow(DocumentService::notFound);
+		UUID fileId = repository.version(doc.templateVersionId()).orElseThrow().originalFileId();
+		if (fileId == null) {
+			throw new ApiException(HttpStatus.CONFLICT, "La plantilla de este documento no conserva un original.");
+		}
+		return new Delivery(files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL),
+				ORIGINAL, documentId);
 	}
 
 	/** Records the download after the last byte went out and the hash was confirmed. */
@@ -113,6 +132,17 @@ public class DocumentDeliveryService {
 
 		FileCheck issued = doc.unsignedFileId() == null ? null : check(actor, ISSUED, doc.unsignedFileId(), doc.unsignedSha(), problems);
 		FileCheck fin = doc.finalFileId() == null ? null : check(actor, FINAL, doc.finalFileId(), doc.finalSha(), problems);
+		// The template original the document came from: registry, hash and bytes (an update of the template adds a version, it never edits this one).
+		FileCheck original = version.originalFileId() == null ? null
+				: check(actor, ORIGINAL, version.originalFileId(), hashes.originalSha256(), problems, "TEMPLATE_ORIGINAL_DOCX");
+		// A PDF of the fidelity path records which original it was made from; it must be the one of this version.
+		if (issued != null && issued.valid()) {
+			String madeFrom = FidelityPdfService.provenance(pdfs.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.email())))
+					.get(FidelityPdfService.ORIGINAL_KEY);
+			if (madeFrom != null && !madeFrom.equals(hashes.originalSha256())) {
+				problems.add("ISSUED_PDF_NOT_MADE_FROM_THIS_TEMPLATE_ORIGINAL");
+			}
+		}
 
 		List<ParticipantRow> participants = repository.participants(documentId);
 		List<EvidenceCheck> evidence = new ArrayList<>();
@@ -122,6 +152,13 @@ public class DocumentDeliveryService {
 			evidence.add(new EvidenceCheck(e.participantId(), role, e.method(), e.signedAt().toInstant(), e.documentSha256(), ok));
 			if (!ok) {
 				problems.add("EVIDENCE_DOES_NOT_MATCH_ISSUED_PDF:" + e.participantId());
+			}
+		}
+		int strokes = 0;
+		for (EvidenceRow e : repository.evidence(documentId)) {
+			if (e.strokeFileId() != null) {
+				strokes++;
+				check(actor, "stroke", e.strokeFileId(), e.strokeSha256(), problems, "SIGNATURE_IMAGE");
 			}
 		}
 		for (ParticipantRow p : participants) {
@@ -137,7 +174,8 @@ public class DocumentDeliveryService {
 		boolean valid = problems.isEmpty();
 
 		Verification result = new Verification(documentId, doc.status(), doc.templateVersionId(), version.versionNo(),
-				hashes.originalSha256(), hashes.contentSha256(), issued, fin, List.copyOf(evidence), valid, List.copyOf(problems), Instant.now());
+				hashes.originalSha256(), hashes.contentSha256(), issued, fin, List.copyOf(evidence), valid, List.copyOf(problems), Instant.now(),
+				original, strokes);
 		tx.executeWithoutResult(status -> {
 			Map<String, Object> detail = new LinkedHashMap<>();
 			detail.put("valid", valid);
@@ -150,14 +188,18 @@ public class DocumentDeliveryService {
 	}
 
 	private FileCheck check(SonrisaUserDetails actor, String kind, UUID fileId, String documentSha, List<String> problems) {
+		return check(actor, kind, fileId, documentSha, problems, kind.toUpperCase() + "_PDF");
+	}
+
+	private FileCheck check(SonrisaUserDetails actor, String kind, UUID fileId, String documentSha, List<String> problems, String code) {
 		FileMeta meta = repository.fileMeta(fileId).orElse(null);
 		String registry = meta == null ? null : meta.sha256();
 		if (meta == null || meta.deleted()) {
-			problems.add(kind.toUpperCase() + "_PDF_MISSING_FROM_REGISTRY");
+			problems.add(code + "_MISSING_FROM_REGISTRY");
 			return new FileCheck(kind, documentSha, registry, "MISSING", false);
 		}
 		if (!meta.sha256().equals(documentSha)) {
-			problems.add(kind.toUpperCase() + "_PDF_HASH_DIFFERS_FROM_DOCUMENT");
+			problems.add(code + "_HASH_DIFFERS_FROM_DOCUMENT");
 		}
 		String actual = "OK";
 		try (VerifiedDownload ignored = files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL)) {
@@ -165,7 +207,7 @@ public class DocumentDeliveryService {
 		}
 		catch (ApiException | java.io.IOException ex) {
 			actual = "BYTES_ALTERED_OR_MISSING";
-			problems.add(kind.toUpperCase() + "_PDF_BYTES_ALTERED_OR_MISSING");
+			problems.add(code + "_BYTES_ALTERED_OR_MISSING");
 		}
 		boolean valid = "OK".equals(actual) && meta.sha256().equals(documentSha);
 		return new FileCheck(kind, documentSha, registry, actual, valid);

@@ -49,16 +49,26 @@ class DocumentPdfService {
 	private final PdfDocumentRenderer renderer = new PdfDocumentRenderer();
 	private final FileService files;
 	private final JsonMapper json;
+	private final FidelityPdfService fidelity;
 
-	DocumentPdfService(FileService files, JsonMapper json) {
+	DocumentPdfService(FileService files, JsonMapper json, FidelityPdfService fidelity) {
 		this.files = files;
 		this.json = json;
+		this.fidelity = fidelity;
 	}
 
 	/** An actor for stored-file operations: the caller already checked the real permission of the operation. */
 	static SonrisaUserDetails internalActor(UUID userId, String email) {
 		return new SonrisaUserDetails(userId, email == null ? "system@local" : email, "system", "", true, false, Set.of(),
 				Set.of(INTERNAL));
+	}
+
+	/** Called before a signature is recorded: a fidelity document must still be signable with the map it was issued with. */
+	void assertSignable(DocRow doc, VersionInfo version, SonrisaUserDetails actor) {
+		if (version.originalFileId() == null || doc.unsignedFileId() == null) {
+			return;
+		}
+		fidelity.mapOf(version.templateCode()).ifPresent(config -> fidelity.assertSameMap(config, read(doc.unsignedFileId(), actor)));
 	}
 
 	StoredTemplateContent parse(VersionInfo version) {
@@ -105,6 +115,30 @@ class DocumentPdfService {
 	 */
 	byte[] render(DocRow doc, VersionInfo version, String traceability, List<ParticipantRow> participants,
 			List<EvidenceRow> evidence, List<SessionRowData> sessions, SonrisaUserDetails actor) {
+		return render(doc, version, traceability, participants, evidence, sessions, actor, false);
+	}
+
+	/** Preview of a draft: same path as the issued document, with a notice in the margin and tolerant of missing data. */
+	byte[] renderPreview(DocRow doc, VersionInfo version, List<ParticipantRow> participants, SonrisaUserDetails actor) {
+		return render(doc, version, "VISTA PREVIA - no es el documento emitido", participants, List.of(), List.of(), actor, true);
+	}
+
+	private byte[] render(DocRow doc, VersionInfo version, String traceability, List<ParticipantRow> participants,
+			List<EvidenceRow> evidence, List<SessionRowData> sessions, SonrisaUserDetails actor, boolean preview) {
+		var fidelityMap = version.originalFileId() == null ? java.util.Optional.<com.sonrisa.documents.overlay.FieldMapConfig>empty()
+				: fidelity.mapOf(version.templateCode());
+		if (fidelityMap.isPresent()) {
+			if (!evidence.isEmpty() && doc.unsignedFileId() != null) {
+				byte[] issued = read(doc.unsignedFileId(), actor);
+				if (FidelityPdfService.isFidelityPdf(issued)) {
+					return fidelity.signed(fidelityMap.get(), issued, participants, evidence, fileId -> read(fileId, actor));
+				}
+			}
+			else if (evidence.isEmpty()) {
+				return fidelity.issued(fidelityMap.get(), read(version.originalFileId(), actor), printable(doc.fieldValuesJson()),
+						participants, preview ? DocumentService.trace(doc, version) : traceability, preview);
+			}
+		}
 		StoredTemplateContent stored = parse(version);
 		Map<String, byte[]> images = new HashMap<>();
 		stored.images().forEach((ref, image) -> images.put(ref, read(image.fileId(), actor)));

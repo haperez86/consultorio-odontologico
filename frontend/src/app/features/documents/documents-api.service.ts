@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  ProfessionalStatus,
   CreateDocumentRequest,
   DocumentSet,
   DocumentSummary,
@@ -119,6 +120,11 @@ export class DocumentsApi {
 
   get(id: string): Observable<PatientDocument> {
     return this.http.get<PatientDocument>(`${this.docs}/${id}`);
+  }
+
+  /** Whether the caller's official professional profile is verified (needed to issue documents a dentist signs). */
+  professionalStatus(): Observable<ProfessionalStatus> {
+    return this.http.get<ProfessionalStatus>(`${this.docs}/professional-status`);
   }
 
   create(request: CreateDocumentRequest): Observable<PatientDocument> {

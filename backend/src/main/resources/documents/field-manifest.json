@@ -45,7 +45,7 @@
     {"key": "initial_shade", "label": "Color inicial registrado", "hints": ["color inicial registrado", "color inicial"], "type": "TEXT", "source": "MANUAL"},
     {"key": "associated_treatment", "label": "Tratamiento odontológico asociado", "hints": ["tratamiento odontologico asociado", "procedimiento odontologico"], "type": "TEXT", "source": "MANUAL"},
     {"key": "anesthesia_type", "label": "Tipo de anestesia prevista", "hints": ["tipo de anestesia prevista", "tipo de anestesia"], "type": "TEXT", "source": "MANUAL"},
-    {"key": "professional_specialty", "label": "Especialidad del profesional", "hints": ["especialidad del profesional", "especialidad"], "type": "TEXT", "source": "MANUAL"},
+    {"key": "professional_specialty", "label": "Especialidad del profesional", "hints": ["especialidad del profesional", "especialidad"], "type": "TEXT", "source": "PROFESSIONAL"},
     {"key": "treatment_type", "label": "Tipo de tratamiento", "hints": ["tipo de tratamiento"], "type": "TEXT", "source": "MANUAL"},
     {"key": "skeletal_class", "label": "Clase esquelética", "hints": ["clase esqueletica"], "type": "TEXT", "source": "CLINICAL_RECORD"},
     {"key": "molar_class", "label": "Clase molar", "hints": ["clase molar"], "type": "TEXT", "source": "CLINICAL_RECORD"},

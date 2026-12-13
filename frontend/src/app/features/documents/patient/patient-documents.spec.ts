@@ -103,13 +103,18 @@ describe('Documentos del paciente', () => {
       return { fixture, el: fixture.nativeElement as HTMLElement };
     }
 
-    function pick(fixture: ReturnType<typeof open>['fixture'], el: HTMLElement, signers: object[]) {
+    const VERIFIED = { status: 'VERIFIED', verified: true, message: '' };
+
+    function pick(fixture: ReturnType<typeof open>['fixture'], el: HTMLElement, signers: object[], professionalStatus: object = VERIFIED) {
       el.querySelector<HTMLInputElement>('input[type="radio"][name="template"]')!.click();
       fixture.detectChanges();
       http.expectOne('/api/document-templates/t1/versions/v1').flush({
         templateId: 't1', templateCode: 'X', templateName: 'Formato sintetico', version: {}, contentIntact: true,
         hasSessionControls: false, fields: [], signers, suggestedSigners: [],
       });
+      if (signers.some((s) => ['DENTIST', 'ORTHODONTIST'].includes((s as { role: string }).role))) {
+        http.expectOne('/api/patient-documents/professional-status').flush(professionalStatus);
+      }
       fixture.detectChanges();
     }
 
@@ -142,6 +147,23 @@ describe('Documentos del paciente', () => {
       expect(req.request.body.participants.map((p: { role: string }) => p.role)).toEqual(['PATIENT', 'DENTIST', 'LEGAL_REPRESENTATIVE']);
       expect(req.request.body.participants[2].representativeId).toBe('r1');
       req.flush(document());
+    });
+
+    it('sin perfil profesional verificado avisa qué falta y no deja crear el borrador', () => {
+      const { fixture, el } = open(false, []);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }, { role: 'DENTIST', required: true, position: 2 }], {
+        status: 'NOT_LINKED', verified: false, message: 'Falta asociar su usuario a un perfil profesional del consultorio.',
+      });
+      expect(el.textContent).toContain('Falta el perfil profesional');
+      expect(el.textContent).toContain('Falta asociar su usuario');
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    });
+
+    it('con el perfil verificado no muestra el aviso y permite crear', () => {
+      const { fixture, el } = open(false, []);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }, { role: 'DENTIST', required: true, position: 2 }]);
+      expect(el.textContent).not.toContain('Falta el perfil profesional');
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
     });
 
     it('un testigo opcional solo se incluye si se marca, y entonces exige su nombre', () => {

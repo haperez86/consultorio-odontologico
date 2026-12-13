@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,9 @@ import com.sonrisa.audit.domain.AuditOutcome;
 import com.sonrisa.documents.issuance.DocumentRepository.DocRow;
 import com.sonrisa.documents.issuance.DocumentRepository.FieldDef;
 import com.sonrisa.documents.issuance.DocumentRepository.PatientInfo;
+import com.sonrisa.documents.professional.ProfessionalLookup;
+import com.sonrisa.documents.professional.ProfessionalProfileResolver;
+import com.sonrisa.documents.professional.VerifiedProfessional;
 import com.sonrisa.documents.issuance.DocumentRepository.RepresentativeInfo;
 import com.sonrisa.documents.issuance.DocumentRepository.RoleDef;
 import com.sonrisa.documents.issuance.DocumentRepository.UserInfo;
@@ -101,11 +105,12 @@ public class DocumentService {
 	private final AuditService audit;
 	private final JsonMapper json;
 	private final TransactionTemplate tx;
+	private final ProfessionalProfileResolver professionals;
 	private final int minorAgeYears;
 
 	DocumentService(DocumentRepository repository, DocumentPdfService pdf, FileService files, DocumentRuleService rules,
 			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
-			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
+			ProfessionalProfileResolver professionals, @Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
 		this.repository = repository;
 		this.pdf = pdf;
 		this.files = files;
@@ -113,6 +118,7 @@ public class DocumentService {
 		this.audit = audit;
 		this.json = json;
 		this.tx = new TransactionTemplate(transactionManager);
+		this.professionals = professionals;
 		this.minorAgeYears = minorAgeYears;
 	}
 
@@ -154,9 +160,12 @@ public class DocumentService {
 		}
 
 		List<RoleDef> templateRoles = repository.roles(versionId);
-		List<ResolvedParticipant> participants = resolveParticipants(patient, templateRoles, req.participants());
 		List<FieldDef> fields = repository.fields(versionId);
-		Map<String, Object> values = prefill(patient, actor, fields, participants);
+		// Issuing is blocked unless the professional's official profile can be verified (never typed by hand).
+		VerifiedProfessional professional = needsProfessional(templateRoles, fields)
+				? requireVerified(professionalUserOf(req.participants(), actor.id())) : null;
+		List<ResolvedParticipant> participants = resolveParticipants(patient, templateRoles, req.participants());
+		Map<String, Object> values = prefill(patient, professional, fields, participants);
 		mergeFieldValues(values, fields, req.fieldValues());
 
 		UUID id = UUID.randomUUID();
@@ -227,7 +236,8 @@ public class DocumentService {
 						throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
 								"El profesional debe ser un usuario activo con permiso para firmar documentos.");
 					}
-					yield new ResolvedParticipant(role, user.displayName(), null, null, null, null, user.id(), required, position);
+					// The printed identity is the official professional profile, not the account's display name.
+					yield new ResolvedParticipant(role, requireVerified(user.id()).fullName(), null, null, null, null, user.id(), required, position);
 				}
 				default -> {
 					if (in.fullName() == null || in.fullName().isBlank() || in.fullName().length() > 150) {
@@ -258,7 +268,7 @@ public class DocumentService {
 	// ---- fields ----------------------------------------------------------------------------------------------------
 
 	/** Values taken from records that already exist; clinical-record fields are never filled automatically. */
-	private Map<String, Object> prefill(PatientInfo patient, SonrisaUserDetails actor, List<FieldDef> fields,
+	private Map<String, Object> prefill(PatientInfo patient, VerifiedProfessional professional, List<FieldDef> fields,
 			List<ResolvedParticipant> participants) {
 		Map<String, Object> out = new LinkedHashMap<>();
 		Set<String> keys = new LinkedHashSet<>();
@@ -272,7 +282,19 @@ public class DocumentService {
 			known.put("patient_phone", patient.phone());
 		}
 		known.put("document_date", LocalDate.now().toString());
-		known.put("dentist_name", actor.displayName());
+		if (patient.address() != null) {
+			known.put("patient_address", patient.address());
+		}
+		if (patient.sex() != null) {
+			known.put("patient_sex", patient.sex());
+		}
+		if (professional != null) {
+			known.put("dentist_name", professional.fullName());
+			known.put("dentist_license", professional.licenseNumber());
+			if (professional.specialty() != null) {
+				known.put("professional_specialty", professional.specialty());
+			}
+		}
 		participants.stream().filter(p -> "LEGAL_REPRESENTATIVE".equals(p.role())).findFirst().ifPresent(rep -> {
 			known.put("representative_name", rep.fullName());
 			known.put("representative_document", rep.documentNumber());
@@ -294,6 +316,10 @@ public class DocumentService {
 		fields.forEach(f -> byKey.put(f.key(), f));
 		for (Map.Entry<String, Object> e : input.entrySet()) {
 			FieldDef def = byKey.get(e.getKey());
+			if (def != null && "PROFESSIONAL".equals(def.source())) {
+				throw new ApiException(HttpStatus.BAD_REQUEST,
+						"El campo «" + def.label() + "» sale del perfil profesional verificado y no se escribe a mano.");
+			}
 			if (def == null || "DECISION".equals(def.type())) {
 				throw new ApiException(HttpStatus.BAD_REQUEST, "El campo «" + e.getKey() + "» no existe en la plantilla o no se diligencia aquí.");
 			}
@@ -400,7 +426,7 @@ public class DocumentService {
 			}
 			return pdf.read(doc.finalFileId() != null ? doc.finalFileId() : doc.unsignedFileId(), system);
 		}
-		return pdf.render(doc, version, "VISTA PREVIA - no es el documento emitido", repository.participants(id), List.of(), List.of(), system);
+		return pdf.renderPreview(doc, version, repository.participants(id), system);
 	}
 
 	public DocumentView issue(SonrisaUserDetails actor, UUID id) {
@@ -417,6 +443,12 @@ public class DocumentService {
 			}
 			requireIssuable(version);
 			List<FieldDef> fields = repository.fields(doc.templateVersionId());
+			if (needsProfessional(repository.roles(doc.templateVersionId()), fields)) {
+				UUID professionalUser = repository.participants(id).stream()
+						.filter(p -> ("DENTIST".equals(p.role()) || "ORTHODONTIST".equals(p.role())) && p.userId() != null)
+						.map(DocumentRepository.ParticipantRow::userId).findFirst().orElse(actor.id());
+				requireVerified(professionalUser); // re-checked at issuing: the link may have changed since the draft
+			}
 			JsonNode values = json.readTree(doc.fieldValuesJson());
 			List<String> missing = new ArrayList<>();
 			for (FieldDef f : fields) {
@@ -527,6 +559,79 @@ public class DocumentService {
 
 	DocRow lockDocument(UUID id) {
 		return repository.lock(id).orElseThrow(DocumentService::notFound);
+	}
+
+	/** A clinical value proposed from the record; the dentist must confirm or complete it, it is never written by itself. */
+	public record ClinicalSuggestion(String key, String label, String value, String origin, boolean needsConfirmation) {
+	}
+
+	/**
+	 * Clinical values of the template that the record can already provide (treatment item, tooth, active diagnoses, plan).
+	 * Only keys the template really has are offered; classifications that cannot be derived (for example pulpal or
+	 * periapical diagnosis) are left for the dentist.
+	 */
+	public List<ClinicalSuggestion> clinicalSuggestions(SonrisaUserDetails actor, UUID id) {
+		requirePermission(actor, READ);
+		DocRow doc = repository.find(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "El documento no existe."));
+		if (doc.recordId() == null || doc.treatmentItemId() == null) {
+			return List.of();
+		}
+		var item = repository.itemContext(doc.treatmentItemId(), doc.recordId());
+		if (item.isEmpty()) {
+			return List.of();
+		}
+		var ctx = item.get();
+		Map<String, FieldDef> byKey = new LinkedHashMap<>();
+		repository.fields(doc.templateVersionId()).forEach(f -> byKey.put(f.key(), f));
+		String tooth = ctx.toothCode() == null ? null : ctx.toothCode() + (ctx.surface() == null ? "" : " (" + ctx.surface() + ")");
+		String diagnoses = String.join("; ", repository.activeDiagnoses(doc.recordId(), ctx.toothCode()));
+		String plan = ctx.objective() == null || ctx.objective().isBlank() ? ctx.planTitle() : ctx.planTitle() + ": " + ctx.objective();
+		List<ClinicalSuggestion> out = new ArrayList<>();
+		BiConsumer<String, String> add = (key, value) -> {
+			FieldDef def = byKey.get(key);
+			if (def != null && "CLINICAL_RECORD".equals(def.source()) && value != null && !value.isBlank()) {
+				out.add(new ClinicalSuggestion(key, def.label(), value, "Plan de tratamiento y diagnósticos vigentes de la historia clínica", true));
+			}
+		};
+		add.accept("tooth", tooth);
+		add.accept("teeth_to_treat", tooth);
+		add.accept("involved_teeth", tooth);
+		add.accept("clinical_diagnosis", diagnoses);
+		add.accept("main_diagnosis", diagnoses);
+		add.accept("treatment_plan", plan);
+		return out;
+	}
+
+	/** A template needs the professional's identity when a dentist signs it or any field comes from the professional profile. */
+	private static boolean needsProfessional(List<RoleDef> roles, List<FieldDef> fields) {
+		return roles.stream().anyMatch(r -> "DENTIST".equals(r.role()) || "ORTHODONTIST".equals(r.role()))
+				|| fields.stream().anyMatch(f -> "PROFESSIONAL".equals(f.source()));
+	}
+
+	private static UUID professionalUserOf(List<ParticipantInput> inputs, UUID fallback) {
+		if (inputs != null) {
+			for (ParticipantInput in : inputs) {
+				if (in != null && in.userId() != null && ("DENTIST".equals(in.role()) || "ORTHODONTIST".equals(in.role()))) {
+					return in.userId();
+				}
+			}
+		}
+		return fallback;
+	}
+
+	/** The verified profile of a user, or a 422 that tells what is missing; nothing is inferred or typed in. */
+	private VerifiedProfessional requireVerified(UUID userId) {
+		ProfessionalLookup lookup = professionals.lookup(userId);
+		if (!lookup.isVerified()) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, lookup.userMessage());
+		}
+		return lookup.professional();
+	}
+
+	/** Status of the caller's own professional profile, so the screen can warn before a document is started. */
+	public ProfessionalLookup professionalStatus(SonrisaUserDetails actor) {
+		requirePermission(actor, ISSUE);
+		return professionals.lookup(actor.id());
 	}
 
 	private static void requireIssuable(VersionInfo version) {

@@ -22,7 +22,7 @@ class DocumentRepository {
 	}
 
 	record VersionInfo(UUID id, UUID templateId, String templateCode, String templateName, boolean templateActive, int versionNo,
-			String status, LocalDate validFrom, LocalDate validUntil, String contentJson) {
+			String status, LocalDate validFrom, LocalDate validUntil, String contentJson, UUID originalFileId) {
 	}
 
 	record RoleDef(String role, boolean required, int position) {
@@ -32,7 +32,7 @@ class DocumentRepository {
 	}
 
 	record PatientInfo(UUID id, String firstName, String lastName, String documentType, String documentNumber, LocalDate birthDate,
-			String phone) {
+			String phone, String address, String sex) {
 	}
 
 	record RepresentativeInfo(UUID id, UUID patientId, String fullName, String documentType, String documentNumber,
@@ -181,12 +181,13 @@ class DocumentRepository {
 	Optional<VersionInfo> version(UUID versionId) {
 		return jdbc.sql("""
 				SELECT v.id, v.template_id, t.code, t.name, t.active, v.version_no, v.status, v.valid_from, v.valid_until,
-				       v.content::text AS content
+				       v.content::text AS content, v.original_file_id
 				  FROM document_template_version v JOIN document_template t ON t.id = v.template_id WHERE v.id = :id
 				""").param("id", versionId).query((rs, n) -> new VersionInfo(rs.getObject("id", UUID.class),
 				rs.getObject("template_id", UUID.class), rs.getString("code"), rs.getString("name"), rs.getBoolean("active"),
 				rs.getInt("version_no"), rs.getString("status"), rs.getObject("valid_from", LocalDate.class),
-				rs.getObject("valid_until", LocalDate.class), rs.getString("content"))).optional();
+				rs.getObject("valid_until", LocalDate.class), rs.getString("content"),
+				rs.getObject("original_file_id", UUID.class))).optional();
 	}
 
 	Optional<UUID> currentVersionId(UUID templateId) {
@@ -212,10 +213,10 @@ class DocumentRepository {
 
 	Optional<PatientInfo> patient(UUID id) {
 		return jdbc.sql("""
-				SELECT id, first_name, last_name, document_type, document_number, birth_date, phone FROM patient WHERE id = :id
+				SELECT id, first_name, last_name, document_type, document_number, birth_date, phone, address, sex FROM patient WHERE id = :id
 				""").param("id", id).query((rs, n) -> new PatientInfo(rs.getObject("id", UUID.class), rs.getString("first_name"),
 				rs.getString("last_name"), rs.getString("document_type"), rs.getString("document_number"),
-				rs.getObject("birth_date", LocalDate.class), rs.getString("phone"))).optional();
+				rs.getObject("birth_date", LocalDate.class), rs.getString("phone"), rs.getString("address"), rs.getString("sex"))).optional();
 	}
 
 	Optional<RepresentativeInfo> representative(UUID id) {
@@ -250,6 +251,34 @@ class DocumentRepository {
 	Optional<Optional<UUID>> treatmentItemService(UUID itemId, UUID recordId) {
 		return jdbc.sql("SELECT service_id FROM treatment_item WHERE id = :i AND record_id = :r").param("i", itemId)
 				.param("r", recordId).query((rs, n) -> Optional.ofNullable(rs.getObject("service_id", UUID.class))).optional();
+	}
+
+	// ---- clinical data that can be suggested (never written automatically) -----------------------------------------
+
+	record ItemContext(String description, Short toothCode, String surface, String planTitle, String objective) {
+	}
+
+	Optional<ItemContext> itemContext(UUID itemId, UUID recordId) {
+		return jdbc.sql("""
+				SELECT ti.description, ti.tooth_code, ti.surface, tp.title, tp.objective
+				  FROM treatment_item ti JOIN treatment_plan tp ON tp.id = ti.plan_id AND tp.record_id = ti.record_id
+				 WHERE ti.id = :i AND ti.record_id = :r
+				""").param("i", itemId).param("r", recordId).query((rs, n) -> new ItemContext(rs.getString("description"),
+				rs.getObject("tooth_code") == null ? null : Short.valueOf(rs.getShort("tooth_code")), rs.getString("surface"), rs.getString("title"), rs.getString("objective"))).optional();
+	}
+
+	/** Current (not superseded) active diagnoses of the record, for one tooth plus the general ones when a tooth is given. */
+	List<String> activeDiagnoses(UUID recordId, Short toothCode) {
+		String sql = """
+				SELECT d.description FROM clinical_diagnosis d
+				 WHERE d.record_id = :r AND d.status = 'ACTIVE'
+				   AND NOT EXISTS (SELECT 1 FROM clinical_diagnosis x WHERE x.supersedes_id = d.id)
+				""" + (toothCode == null ? "" : " AND (d.tooth_code = :t OR d.tooth_code IS NULL)") + " ORDER BY d.created_at";
+		var spec = jdbc.sql(sql).param("r", recordId);
+		if (toothCode != null) {
+			spec = spec.param("t", toothCode);
+		}
+		return spec.query(String.class).list();
 	}
 
 	// ---- participants ----------------------------------------------------------------------------------------------

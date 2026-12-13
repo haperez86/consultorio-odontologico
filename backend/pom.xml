@@ -74,6 +74,12 @@
 			<artifactId>openpdf</artifactId>
 			<version>3.0.6</version>
 		</dependency>
+		<!-- Reads text and vector geometry of the base PDF and writes field values and signatures onto it (OpenPDF cannot read geometry). -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.8</version>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator-test</artifactId>

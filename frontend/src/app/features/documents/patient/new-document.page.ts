@@ -14,6 +14,7 @@ import {
   CLASS_LABEL,
   DocumentSet,
   ParticipantInput,
+  ProfessionalStatus,
   ROLE_LABEL,
   SetItem,
   TemplateCatalogEntry,
@@ -162,6 +163,14 @@ const LEVEL_LABEL: Record<string, string> = {
                           @if (!canSign()) {
                             <span class="sn-error"> Tu usuario no puede firmar como profesional.</span>
                           }
+                          @if (professional(); as pro) {
+                            @if (!pro.verified) {
+                              <p class="sn-notice" role="alert">
+                                <strong>Falta el perfil profesional.</strong> {{ pro.message }}
+                                No se puede crear el documento hasta que esté verificado.
+                              </p>
+                            }
+                          }
                         }
                       }
                     </li>
@@ -273,6 +282,8 @@ export class NewDocumentPage implements OnInit {
       }));
   });
 
+  protected readonly professional = signal<ProfessionalStatus | null>(null);
+
   protected readonly canSubmit = computed(() => {
     if (!this.templateId() || this.signersStatus() !== 'ready') {
       return false;
@@ -285,7 +296,7 @@ export class NewDocumentPage implements OnInit {
       return false;
     }
     const professional = this.signers().some((s) => s.role === 'DENTIST' || s.role === 'ORTHODONTIST');
-    return !professional || this.canSign();
+    return !professional || (this.canSign() && this.professional()?.verified !== false);
   });
 
   protected roleLabel(role: string): string {
@@ -343,6 +354,18 @@ export class NewDocumentPage implements OnInit {
     });
   }
 
+  /** The official professional profile is needed only when a dentist signs; the backend enforces it again on create/issue. */
+  private checkProfessional(needed: boolean): void {
+    this.professional.set(null);
+    if (!needed) {
+      return;
+    }
+    this.api.professionalStatus().subscribe({
+      next: (status) => this.professional.set(status),
+      error: () => this.professional.set(null), // unknown: the server still refuses to issue without a verified profile
+    });
+  }
+
   protected selectTemplate(templateId: string): void {
     this.templateId.set(templateId);
     this.formError.set(null);
@@ -358,6 +381,7 @@ export class NewDocumentPage implements OnInit {
       next: (detail) => {
         this.signers.set(detail.signers);
         this.signersStatus.set('ready');
+        this.checkProfessional(detail.signers.some((s) => s.role === 'DENTIST' || s.role === 'ORTHODONTIST'));
       },
       error: (err) => {
         this.signersError.set(errorMessage(err, 'No se pudieron cargar los firmantes del formato.'));

@@ -82,6 +82,23 @@ class PatientDocumentController {
 		return documents.listForPatient(actor, patientId);
 	}
 
+	record ProfessionalStatusView(String status, boolean verified, String message) {
+	}
+
+	/** Whether the caller's professional profile is verified; the screen warns before a document is started. */
+	@GetMapping("/professional-status")
+	@PreAuthorize(ISSUE)
+	ProfessionalStatusView professionalStatus(@AuthenticationPrincipal SonrisaUserDetails actor) {
+		var lookup = documents.professionalStatus(actor);
+		return new ProfessionalStatusView(lookup.status().name(), lookup.isVerified(), lookup.userMessage());
+	}
+
+	@GetMapping("/{id}/clinical-suggestions")
+	@PreAuthorize(READ)
+	List<DocumentService.ClinicalSuggestion> clinicalSuggestions(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
+		return documents.clinicalSuggestions(actor, id);
+	}
+
 	@GetMapping("/{id}")
 	@PreAuthorize(READ)
 	DocumentView get(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
@@ -174,8 +191,9 @@ class PatientDocumentController {
 	ResponseEntity<StreamingResponseBody> download(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
 			@RequestParam(name = "file", defaultValue = "final") String file) {
 		DocumentDeliveryService.Delivery opened = delivery.open(actor, id, file);
-		ContentDisposition disposition = ContentDisposition.attachment()
-				.filename("documento-" + id + (DocumentDeliveryService.ISSUED.equals(opened.kind()) ? "-emitido" : "-firmado") + ".pdf", StandardCharsets.UTF_8).build();
+		boolean original = DocumentDeliveryService.ORIGINAL.equals(opened.kind());
+		String suffix = original ? "-formato-original.docx" : (DocumentDeliveryService.ISSUED.equals(opened.kind()) ? "-emitido.pdf" : "-firmado.pdf");
+		ContentDisposition disposition = ContentDisposition.attachment().filename("documento-" + id + suffix, StandardCharsets.UTF_8).build();
 		StreamingResponseBody body = out -> {
 			VerifiedDownload stream = opened.stream();
 			try (stream) {
@@ -183,7 +201,8 @@ class PatientDocumentController {
 			}
 			delivery.downloaded(actor, opened);
 		};
-		return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).contentLength(opened.stream().metadata().sizeBytes())
+		return ResponseEntity.ok().contentType(original ? MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document") : MediaType.APPLICATION_PDF)
+				.contentLength(opened.stream().metadata().sizeBytes())
 				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).header("X-Content-Type-Options", "nosniff")
 				.cacheControl(CacheControl.noStore()).body(body);
 	}

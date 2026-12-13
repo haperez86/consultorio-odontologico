@@ -353,6 +353,7 @@ public class SigningService {
 
 	private SignResult record(DocRow doc, ParticipantRow p, String method, String verification, Map<String, Object> verificationDetail,
 			SignRequest req, UUID recordedBy, SonrisaUserDetails fileActor, ClientContext ctx, String actorEmail) {
+		pdf.assertSignable(doc, repository.version(doc.templateVersionId()).orElseThrow(), fileActor);
 		if (!Boolean.TRUE.equals(req.readComplete())) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Debe confirmar la lectura completa del documento.");
 		}
