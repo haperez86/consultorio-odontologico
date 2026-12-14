@@ -89,7 +89,8 @@ public class ClinicService {
 	public Professional createProfessional(SonrisaUserDetails actor, Professional requested) {
 		Professional created = new Professional(UUID.randomUUID(), requested.fullName(), requested.title(),
 				requested.specialty(), requested.licenseNumber(), requested.displayOrder(), true);
-		repository.insertProfessional(created);
+		requireLicenseAvailable(created.licenseNumber(), null);
+		guardDuplicateLicense(() -> repository.insertProfessional(created));
 		auditProfessional(actor, created.id(), "created", null);
 		return created;
 	}
@@ -97,8 +98,11 @@ public class ClinicService {
 	@Transactional
 	public Professional updateProfessional(SonrisaUserDetails actor, UUID id, Professional requested) {
 		Professional before = find(id);
-		repository.updateProfessional(new Professional(id, requested.fullName(), requested.title(),
-				requested.specialty(), requested.licenseNumber(), requested.displayOrder(), before.active()));
+		if (before.active()) {
+			requireLicenseAvailable(requested.licenseNumber(), id);
+		}
+		guardDuplicateLicense(() -> repository.updateProfessional(new Professional(id, requested.fullName(), requested.title(),
+				requested.specialty(), requested.licenseNumber(), requested.displayOrder(), before.active())));
 		List<String> changed = new ArrayList<>();
 		compare(changed, "fullName", before.fullName(), requested.fullName());
 		compare(changed, "title", before.title(), requested.title());
@@ -115,10 +119,35 @@ public class ClinicService {
 	public Professional setProfessionalActive(SonrisaUserDetails actor, UUID id, boolean active) {
 		Professional before = find(id);
 		if (before.active() != active) {
-			repository.setProfessionalActive(id, active);
+			if (active) {
+				requireLicenseAvailable(before.licenseNumber(), id);
+			}
+			guardDuplicateLicense(() -> repository.setProfessionalActive(id, active));
 			auditProfessional(actor, id, active ? "activated" : "deactivated", null);
 		}
 		return find(id);
+	}
+
+	/** Business error (409) instead of a raw constraint violation when another active profile uses the same license. */
+	private void requireLicenseAvailable(String licenseNumber, UUID excludingId) {
+		if (repository.activeLicenseInUse(licenseNumber, excludingId)) {
+			throw duplicateLicense();
+		}
+	}
+
+	/** Same error when two requests race past the check and the unique index of the database decides. */
+	private void guardDuplicateLicense(Runnable write) {
+		try {
+			write.run();
+		}
+		catch (org.springframework.dao.DuplicateKeyException ex) {
+			throw duplicateLicense();
+		}
+	}
+
+	private static ApiException duplicateLicense() {
+		return new ApiException(HttpStatus.CONFLICT,
+				"Ya existe otro perfil profesional activo con el mismo número de registro profesional.");
 	}
 
 	private Professional find(UUID id) {

@@ -90,6 +90,19 @@ public class ClinicRepository {
 				.update();
 	}
 
+	/** True when another ACTIVE profile already uses this license number (compared without case or edge spaces). */
+	public boolean activeLicenseInUse(String licenseNumber, UUID excludingId) {
+		if (licenseNumber == null) {
+			return false;
+		}
+		return jdbc.sql("""
+				SELECT count(*) FROM clinic_professional
+				 WHERE active AND license_number IS NOT NULL AND lower(btrim(license_number)) = lower(btrim(:license))
+				   AND (CAST(:excluding AS uuid) IS NULL OR id <> CAST(:excluding AS uuid))""")
+				.param("license", licenseNumber).param("excluding", excludingId, java.sql.Types.OTHER)
+				.query(Long.class).single() > 0;
+	}
+
 	public int setProfessionalActive(UUID id, boolean active) {
 		return jdbc.sql("UPDATE clinic_professional SET active = :active, updated_at = now() WHERE id = :id")
 				.param("id", id).param("active", active).update();
