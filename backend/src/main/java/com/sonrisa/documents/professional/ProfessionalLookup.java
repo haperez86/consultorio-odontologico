@@ -14,6 +14,8 @@ public record ProfessionalLookup(Status status, VerifiedProfessional professiona
 		PROFILE_INCOMPLETE,
 		/** Linked to a professional that is no longer active. */
 		INACTIVE,
+		/** The linked account is disabled or no longer has the DENTIST role. */
+		ACCOUNT_INELIGIBLE,
 		/** The link model (V16) is not available yet, so no profile can be verified. */
 		LINK_MODEL_UNAVAILABLE
 	}
@@ -59,6 +61,7 @@ public record ProfessionalLookup(Status status, VerifiedProfessional professiona
 					+ "Un administrador con permiso para asociar profesionales debe vincularlo antes de emitir documentos.";
 			case PROFILE_INCOMPLETE -> "El perfil profesional asociado está incompleto: falta el nombre o el registro profesional. "
 					+ "Complételo en la configuración del consultorio.";
+			case ACCOUNT_INELIGIBLE -> "Su cuenta no está habilitada como odontólogo. Un administrador debe revisar su usuario y su rol.";
 			case INACTIVE -> "El perfil profesional asociado está inactivo. Un administrador debe reactivarlo o asociar otro perfil.";
 		};
 	}

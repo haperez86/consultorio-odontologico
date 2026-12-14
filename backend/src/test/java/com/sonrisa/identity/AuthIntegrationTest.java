@@ -180,6 +180,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 				.andExpect(jsonPath("$.permissions", containsInAnyOrder("user:read", "user:manage", "role:read",
 						"clinic:read", "clinic:update", "audit:read", "file:read", "file:write", "patient:read",
 						"patient:write", "patient:deactivate", "privacy:read", "privacy:write", "service:read",
-						"service:manage", "appointment:read", "appointment:write", "dashboard:read", "template:manage")));
+						"service:manage", "appointment:read", "appointment:write", "dashboard:read", "template:manage",
+						"professional:link")));
 	}
 }

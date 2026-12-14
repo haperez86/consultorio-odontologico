@@ -29,6 +29,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.sonrisa.audit.application.AuditService;
+import com.sonrisa.documents.professional.ProfessionalSnapshots;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
 import com.sonrisa.documents.core.DocumentContent;
@@ -98,6 +99,7 @@ public class SigningService {
 	private final DocumentRepository repository;
 	private final DocumentPdfService pdf;
 	private final DocumentService documents;
+	private final ProfessionalSnapshots snapshots;
 	private final FileService files;
 	private final AuditService audit;
 	private final JsonMapper json;
@@ -108,7 +110,7 @@ public class SigningService {
 	private final int maxAttempts;
 	private final boolean echoSecrets;
 
-	SigningService(DocumentRepository repository, DocumentPdfService pdf, DocumentService documents, FileService files,
+	SigningService(DocumentRepository repository, DocumentPdfService pdf, DocumentService documents, ProfessionalSnapshots snapshots, FileService files,
 			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
 			@Value("${sonrisa.documents.signing-link-ttl-seconds:172800}") long linkTtlSeconds,
 			@Value("${sonrisa.documents.signing-link-max-attempts:5}") int maxAttempts,
@@ -116,6 +118,7 @@ public class SigningService {
 		this.repository = repository;
 		this.pdf = pdf;
 		this.documents = documents;
+		this.snapshots = snapshots;
 		this.files = files;
 		this.audit = audit;
 		this.json = json;
@@ -143,6 +146,8 @@ public class SigningService {
 				if (!actor.id().equals(p.userId())) {
 					throw new AccessDeniedException("The professional signs with their own session");
 				}
+				// Re-validated at signing: still the responsible professional, still enabled, DENTIST, linked and active.
+				snapshots.requireValidForSigning(doc.id(), actor.id(), doc.issuedAt());
 				verification = "AUTHENTICATED_USER";
 			}
 			else {

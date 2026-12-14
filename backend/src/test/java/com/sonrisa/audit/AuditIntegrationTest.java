@@ -86,8 +86,8 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 				""").query(String.class).list();
 		assertThat(adminPermissions).containsExactly("appointment:read", "appointment:write", "audit:read",
 				"clinic:read", "clinic:update", "dashboard:read", "file:read", "file:write", "patient:deactivate",
-				"patient:read", "patient:write", "privacy:read", "privacy:write", "role:read", "service:manage",
-				"service:read", "template:manage", "user:manage", "user:read");
+				"patient:read", "patient:write", "privacy:read", "privacy:write", "professional:link", "role:read",
+				"service:manage", "service:read", "template:manage", "user:manage", "user:read");
 		assertThat(permissionsOf("DENTIST")).containsExactly("appointment:attend", "appointment:read",
 				"clinic:read", "clinical:close", "clinical:read", "clinical:write", "dashboard:read", "document:annul",
 				"document:issue", "document:read", "document:sign", "patient:read", "privacy:read", "service:read",

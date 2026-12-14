@@ -56,7 +56,8 @@ class DocumentIntegrityV15MigrationTest extends AbstractIntegrationTest {
 			});
 		}
 
-		Flyway.configure().configuration(flyway.getConfiguration()).target(MigrationVersion.LATEST).load().migrate();
+		// Stop at V15: the guards under test belong to it, whatever later migrations exist.
+		Flyway.configure().configuration(flyway.getConfiguration()).target(MigrationVersion.fromVersion("15")).load().migrate();
 		assertThat(appliedVersion()).isEqualTo("15");
 
 		List<String> notRejected = new ArrayList<>();

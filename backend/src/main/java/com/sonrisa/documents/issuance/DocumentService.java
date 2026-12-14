@@ -30,6 +30,7 @@ import com.sonrisa.documents.issuance.DocumentRepository.FieldDef;
 import com.sonrisa.documents.issuance.DocumentRepository.PatientInfo;
 import com.sonrisa.documents.professional.ProfessionalLookup;
 import com.sonrisa.documents.professional.ProfessionalProfileResolver;
+import com.sonrisa.documents.professional.ProfessionalSnapshots;
 import com.sonrisa.documents.professional.VerifiedProfessional;
 import com.sonrisa.documents.issuance.DocumentRepository.RepresentativeInfo;
 import com.sonrisa.documents.issuance.DocumentRepository.RoleDef;
@@ -106,11 +107,13 @@ public class DocumentService {
 	private final JsonMapper json;
 	private final TransactionTemplate tx;
 	private final ProfessionalProfileResolver professionals;
+	private final ProfessionalSnapshots snapshots;
 	private final int minorAgeYears;
 
 	DocumentService(DocumentRepository repository, DocumentPdfService pdf, FileService files, DocumentRuleService rules,
 			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
-			ProfessionalProfileResolver professionals, @Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
+			ProfessionalProfileResolver professionals, ProfessionalSnapshots snapshots,
+			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
 		this.repository = repository;
 		this.pdf = pdf;
 		this.files = files;
@@ -119,6 +122,7 @@ public class DocumentService {
 		this.json = json;
 		this.tx = new TransactionTemplate(transactionManager);
 		this.professionals = professionals;
+		this.snapshots = snapshots;
 		this.minorAgeYears = minorAgeYears;
 	}
 
@@ -162,6 +166,10 @@ public class DocumentService {
 		List<RoleDef> templateRoles = repository.roles(versionId);
 		List<FieldDef> fields = repository.fields(versionId);
 		// Issuing is blocked unless the professional's official profile can be verified (never typed by hand).
+		// One responsible professional per consent: whoever issues it is whoever signs it.
+		requireIssuerIsProfessionalSigner(req.participants() == null ? List.of() : req.participants().stream()
+				.filter(in -> in != null && ("DENTIST".equals(in.role()) || "ORTHODONTIST".equals(in.role())))
+				.map(ParticipantInput::userId).toList(), actor.id());
 		VerifiedProfessional professional = needsProfessional(templateRoles, fields)
 				? requireVerified(professionalUserOf(req.participants(), actor.id())) : null;
 		List<ResolvedParticipant> participants = resolveParticipants(patient, templateRoles, req.participants());
@@ -443,11 +451,14 @@ public class DocumentService {
 			}
 			requireIssuable(version);
 			List<FieldDef> fields = repository.fields(doc.templateVersionId());
+			VerifiedProfessional responsible = null;
 			if (needsProfessional(repository.roles(doc.templateVersionId()), fields)) {
-				UUID professionalUser = repository.participants(id).stream()
-						.filter(p -> ("DENTIST".equals(p.role()) || "ORTHODONTIST".equals(p.role())) && p.userId() != null)
-						.map(DocumentRepository.ParticipantRow::userId).findFirst().orElse(actor.id());
-				requireVerified(professionalUser); // re-checked at issuing: the link may have changed since the draft
+				requireIssuerIsProfessionalSigner(repository.participants(id).stream()
+						.filter(p -> "DENTIST".equals(p.role()) || "ORTHODONTIST".equals(p.role()))
+						.map(DocumentRepository.ParticipantRow::userId).toList(), actor.id());
+				// Re-checked at issuing: account, role, link and profile may have changed since the draft.
+				responsible = requireVerified(actor.id());
+				requirePrintedProfessionalIsCurrent(json.readTree(doc.fieldValuesJson()), fields, responsible);
 			}
 			JsonNode values = json.readTree(doc.fieldValuesJson());
 			List<String> missing = new ArrayList<>();
@@ -464,6 +475,10 @@ public class DocumentService {
 			var stored = files.store(system, "documento-" + id + ".pdf", "application/pdf", FileCategory.DOCUMENT,
 					new ByteArrayInputStream(bytes), DocumentPdfService.INTERNAL);
 			repository.issue(id, actor.id(), stored.id(), stored.sha256());
+			if (responsible != null) {
+				// After the issuing UPDATE and in the same transaction: if it fails, nothing is issued.
+				snapshots.record(id, actor.id(), responsible);
+			}
 			repository.insertEvent(id, null, "ISSUED", actor.id(), "{}");
 			audit.record(AuditEventType.DOCUMENT_ISSUED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 					Map.of("documentId", id, "pdfSha256", stored.sha256()));
@@ -617,6 +632,36 @@ public class DocumentService {
 			}
 		}
 		return fallback;
+	}
+
+	/**
+	 * The professional data printed in the draft must be the data of the professional who issues it now: the snapshot and
+	 * the PDF must tell the same story. If the profile changed (or the draft belongs to someone else) a new draft is needed.
+	 */
+	private static void requirePrintedProfessionalIsCurrent(JsonNode values, List<FieldDef> fields, VerifiedProfessional responsible) {
+		Map<String, String> expected = new LinkedHashMap<>();
+		expected.put("dentist_name", responsible.fullName());
+		expected.put("dentist_license", responsible.licenseNumber());
+		if (responsible.specialty() != null) {
+			expected.put("professional_specialty", responsible.specialty());
+		}
+		for (FieldDef f : fields) {
+			String want = expected.get(f.key());
+			if (want != null && "PROFESSIONAL".equals(f.source()) && !want.equals(values.path(f.key()).asString(""))) {
+				throw new ApiException(HttpStatus.CONFLICT,
+						"Los datos del profesional cambiaron desde que se creó el borrador. Anule este borrador y cree uno nuevo.");
+			}
+		}
+	}
+
+	/** Every professional participant must be the account that issues the document. */
+	private static void requireIssuerIsProfessionalSigner(List<UUID> professionalUsers, UUID issuer) {
+		for (UUID user : professionalUsers) {
+			if (user != null && !user.equals(issuer)) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+						"El odontólogo que emite el consentimiento debe ser el mismo profesional que lo firma.");
+			}
+		}
 	}
 
 	/** The verified profile of a user, or a 422 that tells what is missing; nothing is inferred or typed in. */
