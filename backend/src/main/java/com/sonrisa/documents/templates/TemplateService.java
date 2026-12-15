@@ -105,7 +105,7 @@ public class TemplateService {
 
 	public record CatalogEntry(UUID id, String code, String name, String docClass, boolean active, UUID currentVersionId,
 			Integer currentVersionNo, java.time.Instant approvedAt, UUID latestVersionId, Integer latestVersionNo,
-			String latestStatus) {
+			String latestStatus, String linkScope, boolean itemRequired) {
 	}
 
 	private final TemplateRepository repository;
@@ -579,10 +579,14 @@ public class TemplateService {
 		return text == null || text.length() <= max ? text : text.substring(0, max);
 	}
 
+	private static com.sonrisa.documents.issuance.DocumentLinkPolicy.Rule linkRule(CatalogRow r) {
+		return com.sonrisa.documents.issuance.DocumentLinkPolicy.ruleFor(r.code(), r.docClass());
+	}
+
 	private static CatalogEntry entry(CatalogRow r) {
 		return new CatalogEntry(r.id(), r.code(), r.name(), r.docClass(), r.active(), r.currentVersionId(),
 				r.currentVersionNo(), r.approvedAt() == null ? null : r.approvedAt().toInstant(), r.latestVersionId(),
-				r.latestVersionNo(), r.latestStatus());
+				r.latestVersionNo(), r.latestStatus(), linkRule(r).scope().name(), linkRule(r).itemRequired());
 	}
 
 	private static VersionSummary summary(VersionRow v) {

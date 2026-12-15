@@ -66,3 +66,20 @@ export const TRAIL_LABEL: Record<string, string> = {
   DOCUMENT_CORRECTION_REQUESTED: 'Devuelto para corrección',
   DOCUMENT_APPROVAL_INVALIDATED: 'Aprobación invalidada',
 };
+
+/** Etiqueta del estado de un participante en listados (misma redacción que el detalle del documento). */
+export function participantStatusLabel(status: string): string {
+  return status === 'SIGNED' ? 'Firmó' : status === 'REJECTED' ? 'No firmó' : 'Pendiente';
+}
+
+export const CLASSIFICATION_LABEL: Record<string, string> = {
+  TREATMENT_ITEM: 'De un procedimiento',
+  HISTORY: 'De la historia clínica',
+  UNLINKED: 'Sin asociación',
+};
+
+export const LINK_SCOPE_LABEL: Record<string, string> = {
+  PATIENT: 'General del paciente',
+  HISTORY: 'De la historia clínica',
+  TREATMENT_ITEM: 'De un procedimiento',
+};

@@ -1,17 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ClinicTimezone } from '../../agenda/clinic-timezone.service';
-import { ServiceResponse } from '../../services/service.models';
-import { ServicesApi } from '../../services/services-api.service';
+import { SessionService } from '../../../core/auth/session.service';
+import { LinkedDocumentsComponent } from '../../documents/patient/linked-documents.component';
+import { PlanItemFormComponent } from './plan-item-form.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
 import { formatDateTime } from '../../../shared/util/format';
 import { writeErrorMessage } from '../diagnoses/clinical-errors';
-import { ALL_TEETH, SURFACES, Surface, surfaceLabel } from '../odontogram/odontogram.models';
+import { Surface, surfaceLabel } from '../odontogram/odontogram.models';
 import { PlansApi } from './plans.api';
 import {
   BadgeTone,
@@ -38,13 +40,13 @@ type Confirm = { kind: 'plan' } | { kind: 'item'; item: PlanItem } | null;
 @Component({
   selector: 'sn-plans-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [ReactiveFormsModule, RouterLink, LinkedDocumentsComponent, PlanItemFormComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './plans-section.component.html',
   styleUrl: './plans-section.component.scss',
 })
 export class PlansSectionComponent {
   private readonly api = inject(PlansApi);
-  private readonly servicesApi = inject(ServicesApi);
+  private readonly session = inject(SessionService);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly zone = inject(ClinicTimezone).zone;
 
@@ -55,8 +57,6 @@ export class PlansSectionComponent {
   /** Emitted after any successful write so the host can refresh its summary. */
   readonly changed = output<void>();
 
-  protected readonly teeth = ALL_TEETH;
-  protected readonly surfaces = SURFACES;
   protected readonly statusFilters: { value: PlanStatus | ''; label: string }[] = [
     { value: '', label: 'Todos' },
     ...(Object.keys(PLAN_STATUS_LABELS) as PlanStatus[]).map((value) => ({ value, label: PLAN_STATUS_LABELS[value] })),
@@ -70,12 +70,18 @@ export class PlansSectionComponent {
   protected readonly planSheet = signal<PlanSheet>(null);
   protected readonly itemSheet = signal<ItemSheet>(null);
   protected readonly confirm = signal<Confirm>(null);
-  protected readonly services = signal<ServiceResponse[] | null>(null);
-  protected readonly servicesFailed = signal(false);
+  /** Ítems con el bloque «Documentos» desplegado (se cargan al expandir). */
+  protected readonly docsOpen = signal<ReadonlySet<string>>(new Set());
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
 
+  /** UX only: the backend enforces document permissions. */
+  protected readonly docPerms = computed(() => {
+    this.session.user();
+    const issue = this.session.hasPermission('document:issue');
+    return { read: issue || this.session.hasPermission('document:read'), issue };
+  });
   protected readonly canRecord = computed(() => this.canWrite() && !!this.openEncounterId());
   protected readonly editable = computed(() => this.canRecord() && !!this.detail() && !isClosed(this.detail()!.status));
   protected readonly eventsDesc = computed(() => [...(this.detail()?.events ?? [])].reverse());
@@ -85,13 +91,6 @@ export class PlansSectionComponent {
     objective: ['', Validators.maxLength(4000)],
     alternatives: ['', Validators.maxLength(4000)],
     risks: ['', Validators.maxLength(4000)],
-  });
-  protected readonly itemForm = this.fb.group({
-    description: ['', [Validators.required, Validators.maxLength(300)]],
-    serviceId: [''],
-    toothCode: [''],
-    surface: [''],
-    plannedSessions: [1, [Validators.required, Validators.min(1), Validators.max(50)]],
   });
   protected readonly cancelReason = this.fb.control('', Validators.maxLength(300));
 
@@ -232,51 +231,32 @@ export class PlansSectionComponent {
 
   // ---- item form ----
   protected openItem(sheet: NonNullable<ItemSheet>): void {
-    if (this.services() === null && !this.servicesFailed()) {
-      this.servicesApi.list(true).subscribe({
-        next: (list) => this.services.set(list),
-        error: () => {
-          this.services.set([]);
-          this.servicesFailed.set(true);
-        },
-      });
-    }
-    const item = sheet.kind === 'edit' ? sheet.item : null;
-    this.itemForm.reset({
-      description: item?.description ?? '',
-      serviceId: item?.serviceId ?? '',
-      toothCode: item?.toothCode ? String(item.toothCode) : '',
-      surface: item?.surface ?? '',
-      plannedSessions: item?.plannedSessions ?? 1,
-    });
     this.formError.set(null);
     this.itemSheet.set(sheet);
   }
 
-  protected onToothChange(): void {
-    if (!this.itemForm.controls.toothCode.value) {
-      this.itemForm.controls.surface.setValue('');
-    }
+  protected toggleDocs(itemId: string): void {
+    this.docsOpen.update((set) => {
+      const next = new Set(set);
+      if (!next.delete(itemId)) {
+        next.add(itemId);
+      }
+      return next;
+    });
   }
 
-  protected submitItem(): void {
+  /** Procedimientos para los que el backend acepta emitir documentos nuevos (ítem y plan abiertos). */
+  protected canIssueFor(item: PlanItem): boolean {
+    const d = this.detail();
+    return this.docPerms().issue && !!d && !isClosed(d.status) && (item.status === 'PENDIENTE' || item.status === 'EN_CURSO');
+  }
+
+  protected submitItem(body: PlanItemBody): void {
     const sheet = this.itemSheet();
     const d = this.detail();
     if (!sheet || !d || !this.canRecord() || this.saving()) {
       return;
     }
-    if (this.itemForm.invalid || this.itemForm.controls.description.value.trim() === '') {
-      this.itemForm.markAllAsTouched();
-      return;
-    }
-    const v = this.itemForm.getRawValue();
-    const body: PlanItemBody = {
-      description: v.description.trim(),
-      ...(v.serviceId ? { serviceId: v.serviceId } : {}),
-      ...(v.toothCode ? { toothCode: Number(v.toothCode) } : {}),
-      ...(v.toothCode && v.surface ? { surface: v.surface as Surface } : {}),
-      plannedSessions: Number(v.plannedSessions),
-    };
     const close = () => this.itemSheet.set(null);
     if (sheet.kind === 'add') {
       this.run(this.api.addItem(this.patientId(), d.id, body), 'Ítem agregado.', close);

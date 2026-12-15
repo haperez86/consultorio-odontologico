@@ -50,11 +50,11 @@
           <div class="sn-field nav__select">
             <label for="section-select">Sección</label>
             <select id="section-select" [value]="section()" (change)="select($any($event.target).value)">
-              @for (t of sections; track t.id) { <option [value]="t.id" [selected]="t.id === section()">{{ t.label }}</option> }
+              @for (t of sections(); track t.id) { <option [value]="t.id" [selected]="t.id === section()">{{ t.label }}</option> }
             </select>
           </div>
           <div class="nav__tabs" role="tablist" aria-label="Secciones de la historia clínica">
-            @for (t of sections; track t.id; let i = $index) {
+            @for (t of sections(); track t.id; let i = $index) {
               <button type="button" role="tab" class="nav__tab" [id]="'tab-' + t.id"
                 [attr.aria-selected]="section() === t.id" [attr.aria-controls]="'panel-' + t.id"
                 [attr.tabindex]="section() === t.id ? 0 : -1"
@@ -92,6 +92,9 @@
             }
             @case ('plan') {
               <sn-plans-section [patientId]="id()" [openEncounterId]="openEncounterId()" [canWrite]="canWrite()" (changed)="refresh()" />
+            }
+            @case ('documentos') {
+              <sn-linked-documents [patientId]="id()" mode="history" />
             }
             @case ('linea') {
               <sn-timeline-section [patientId]="id()" />

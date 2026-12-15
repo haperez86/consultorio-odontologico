@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { signInWith } from '../../../core/auth/testing';
 import { PlansSectionComponent } from './plans-section.component';
 import { PlanDetail, PlanItem, PlanSummary } from './plans.models';
 
@@ -55,9 +57,12 @@ function detail(overrides: Partial<PlanDetail> = {}): PlanDetail {
 describe('PlansSectionComponent', () => {
   let http: HttpTestingController;
 
-  function setup(inputs: { openEncounterId?: string | null; canWrite?: boolean } = {}) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  function setup(inputs: { openEncounterId?: string | null; canWrite?: boolean; permissions?: string[] } = {}) {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
+    if (inputs.permissions) {
+      signInWith(inputs.permissions);
+    }
     const fixture = TestBed.createComponent(PlansSectionComponent);
     fixture.componentRef.setInput('patientId', 'p1');
     fixture.componentRef.setInput('openEncounterId', inputs.openEncounterId ?? null);
@@ -181,6 +186,7 @@ describe('PlansSectionComponent', () => {
     const { el, fixture, button, type, openDetail, changes } = setup({ openEncounterId: 'e1', canWrite: true });
     openDetail();
     button('Agregar ítem').click();
+    fixture.detectChanges();
     http.expectOne((r) => r.url === '/api/services').flush([
       { id: 's1', name: 'Resinas', active: true, referencePrice: null },
     ]);
@@ -205,6 +211,7 @@ describe('PlansSectionComponent', () => {
     expect([...el.querySelectorAll('button')].filter((b) => b.textContent?.includes('Editar') && !b.textContent.includes('plan'))).toHaveLength(1);
     expect([...el.querySelectorAll('button')].filter((b) => b.textContent?.includes('Cancelar ítem'))).toHaveLength(2);
     button('Editar ítem').click();
+    fixture.detectChanges();
     http.expectOne((r) => r.url === '/api/services').flush([]);
     fixture.detectChanges();
     type('#it-desc', 'Limpieza editada');
@@ -268,5 +275,47 @@ describe('PlansSectionComponent', () => {
     openDetail(detail({ status: 'COMPLETADO' }));
     expect(el.textContent).not.toContain('Editar plan');
     expect(el.textContent).not.toContain('Agregar ítem');
+  });
+
+  describe('documentos del procedimiento (V23)', () => {
+    const doc = {
+      id: 'd1', status: 'FIRMADO', templateCode: 'X', templateName: 'Formato sintetico', versionNo: 2,
+      createdAt: '2026-12-10T10:00:00Z', issuedAt: '2026-12-10T11:00:00Z', completedAt: '2026-12-10T12:00:00Z', documentSetId: null,
+      treatmentItemId: 'i1', classification: 'TREATMENT_ITEM', linkScope: 'TREATMENT_ITEM',
+      unsignedPdfSha256: 'b'.repeat(64), finalPdfSha256: 'a'.repeat(64), participants: [],
+    };
+
+    it('sin permisos de documentos no muestra el bloque', () => {
+      const { el, openDetail } = setup({ permissions: ['clinical:read'] });
+      openDetail();
+      expect(el.textContent).not.toContain('Documentos');
+    });
+
+    it('el bloque se carga al expandir, muestra el mismo documento/SHA-256 y ofrece emitir solo con document:issue', () => {
+      const { el, fixture, button, openDetail } = setup({ permissions: ['clinical:read', 'document:issue'] });
+      openDetail();
+      http.expectNone((r) => r.url === '/api/patient-documents');
+      button('Documentos').click();
+      fixture.detectChanges();
+      const req = http.expectOne((r) => r.url === '/api/patient-documents');
+      expect(req.request.params.get('treatmentItemId')).toBe('i1');
+      req.flush([doc]);
+      fixture.detectChanges();
+      expect(el.querySelector('.ld__sha')!.getAttribute('title')).toBe(doc.finalPdfSha256);
+      const issue = el.querySelector<HTMLAnchorElement>('a[href*="/documentos/nuevo"]')!;
+      expect(issue.getAttribute('href')).toContain('treatmentItemId=i1');
+      expect(issue.textContent).toContain('Emitir documento');
+    });
+
+    it('con solo document:read consulta pero no ofrece emitir', () => {
+      const { el, fixture, button, openDetail } = setup({ permissions: ['clinical:read', 'document:read'] });
+      openDetail();
+      button('Documentos').click();
+      fixture.detectChanges();
+      http.expectOne((r) => r.url === '/api/patient-documents').flush([doc]);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Formato sintetico');
+      expect(el.querySelector('a[href*="/documentos/nuevo"]')).toBeNull();
+    });
   });
 });

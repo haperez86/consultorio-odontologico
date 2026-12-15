@@ -9,6 +9,9 @@ import { formatDate } from '../../../shared/util/format';
 import { errorMessage } from '../../../shared/util/http-errors';
 import { ClinicalRecordApi } from '../../clinical/clinical-record.api';
 import { LinkableItem, PlanDetailRef } from '../../clinical/clinical-record.models';
+import { writeErrorMessage } from '../../clinical/diagnoses/clinical-errors';
+import { PlanItemFormComponent, PlanItemFormValue } from '../../clinical/plans/plan-item-form.component';
+import { PlansApi } from '../../clinical/plans/plans.api';
 import { PatientResponse, RepresentativeResponse } from '../../patients/patient.models';
 import { PatientsApi } from '../../patients/patients-api.service';
 import { ServiceResponse } from '../../services/service.models';
@@ -38,7 +41,7 @@ const LEVEL_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-new-document-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [RouterLink, PlanItemFormComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   template: `
     <p><a [routerLink]="['/pacientes', id(), 'documentos']">← Volver a los documentos</a></p>
     <div class="sn-page-head">
@@ -86,22 +89,40 @@ const LEVEL_LABEL: Record<string, string> = {
             </section>
           }
 
-          @if (planItems().length > 0) {
+          @if (planItems().length > 0 || itemRequired() || canRegister()) {
             <section class="sn-card sn-card--flat sn-section" aria-labelledby="item-title">
-              <h2 id="item-title">Procedimiento del plan de tratamiento (opcional)</h2>
-              <p class="sn-hint">
-                Si lo vinculas, el formato podrá sugerir la arcada según el diente del procedimiento. La sugerencia nunca se marca sola:
-                el odontólogo debe confirmarla.
-              </p>
-              <label class="sn-field">
-                <span>Procedimiento</span>
-                <select data-testid="plan-item" [value]="treatmentItemId() ?? ''" (change)="selectItem($any($event.target).value)">
-                  <option value="">Sin vincular</option>
-                  @for (i of planItems(); track i.id) {
-                    <option [value]="i.id">{{ i.label }}</option>
-                  }
-                </select>
-              </label>
+              <h2 id="item-title">Procedimiento del plan de tratamiento{{ itemRequired() ? '' : ' (opcional)' }}</h2>
+              @if (itemRequired()) {
+                <p class="sn-notice" role="status" data-testid="item-required">Este formato requiere un procedimiento del plan de tratamiento.</p>
+              } @else {
+                <p class="sn-hint">
+                  Si lo vinculas, el formato podrá sugerir la arcada según el diente del procedimiento. La sugerencia nunca se marca sola:
+                  el odontólogo debe confirmarla.
+                </p>
+              }
+              @if (planItems().length > 0) {
+                <label class="sn-field">
+                  <span>Procedimiento{{ itemRequired() ? ' (obligatorio)' : '' }}</span>
+                  <select
+                    data-testid="plan-item"
+                    [attr.aria-required]="itemRequired()"
+                    [value]="selectedItemId() ?? ''"
+                    (change)="selectItem($any($event.target).value)"
+                  >
+                    <option value="">{{ itemRequired() ? 'Selecciona un procedimiento…' : 'Sin vincular' }}</option>
+                    @for (i of planItems(); track i.id) {
+                      <option [value]="i.id" [selected]="i.id === selectedItemId()">{{ i.label }}</option>
+                    }
+                  </select>
+                </label>
+              } @else if (plansLoaded()) {
+                <p class="sn-hint" data-testid="no-items">El paciente no tiene procedimientos abiertos en un plan de tratamiento.</p>
+              }
+              @if (canRegister()) {
+                <button type="button" class="sn-btn sn-btn--ghost" data-testid="register-item" (click)="openRegister()">Registrar procedimiento</button>
+              } @else if (itemRequired() && planItems().length === 0) {
+                <p class="sn-hint">Solo un odontólogo con acceso clínico puede registrar el procedimiento en el plan.</p>
+              }
             </section>
           }
 
@@ -250,6 +271,18 @@ const LEVEL_LABEL: Record<string, string> = {
             </button>
           </sn-sticky-actions>
         </form>
+
+        @if (registering()) {
+          <sn-plan-item-form
+            heading="Registrar procedimiento"
+            submitLabel="Guardar procedimiento"
+            [planTitleRequired]="!openPlanId()"
+            [saving]="registerBusy()"
+            [error]="registerError()"
+            (save)="registerItem($event)"
+            (closed)="registering.set(false)"
+          />
+        }
       }
     }
   `,
@@ -277,8 +310,11 @@ export class NewDocumentPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly clinicalApi = inject(ClinicalRecordApi);
+  private readonly plansApi = inject(PlansApi);
 
   readonly id = input.required<string>();
+  /** Query param opcional: procedimiento del plan a preseleccionar (desde el bloque «Documentos» del Plan). */
+  readonly treatmentItemId = input<string | undefined>(undefined);
 
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
@@ -292,7 +328,14 @@ export class NewDocumentPage implements OnInit {
   protected readonly serviceIds = signal<string[]>([]);
   /** Open plan items of the patient (empty when the user cannot read the clinical record). */
   protected readonly planItems = signal<LinkableItem[]>([]);
-  protected readonly treatmentItemId = signal<string | null>(null);
+  protected readonly selectedItemId = signal<string | null>(null);
+  /** True once the patient's plans were read; without it we cannot know whether a plan already exists. */
+  protected readonly plansLoaded = signal(false);
+  /** Plan PROPUESTO/EN_CURSO donde se agrega el procedimiento nuevo; null = habrá que crear uno. */
+  protected readonly openPlanId = signal<string | null>(null);
+  protected readonly registering = signal(false);
+  protected readonly registerBusy = signal(false);
+  protected readonly registerError = signal<string | null>(null);
   protected readonly set = signal<DocumentSet | null>(null);
   protected readonly templateId = signal<string | null>(null);
   protected readonly signers = signal<TemplateSignerView[]>([]);
@@ -337,6 +380,7 @@ export class NewDocumentPage implements OnInit {
   protected readonly offered = computed<
     (Pick<SetItem, 'templateId' | 'name' | 'docClass' | 'currentVersionNo' | 'issuable' | 'blockedReason' | 'needsConfirmation'> & {
       level: string | null;
+      itemRequired?: boolean;
     })[]
   >(() => {
     const ds = this.set();
@@ -354,13 +398,30 @@ export class NewDocumentPage implements OnInit {
         blockedReason: null,
         needsConfirmation: false,
         level: null,
+        linkScope: t.linkScope,
+        itemRequired: t.itemRequired === true,
       }));
   });
 
   protected readonly professional = signal<ProfessionalStatus | null>(null);
 
+  /** The chosen template type requires a treatment plan item (the backend decides and validates it again). */
+  protected readonly itemRequired = computed(() => {
+    const id = this.templateId();
+    return !!id && this.offered().some((t) => t.templateId === id && t.itemRequired === true);
+  });
+
+  /** UX only: registering a procedure is a plan write (dentist); the backend enforces it. */
+  protected readonly canRegister = computed(() => {
+    this.session.user();
+    return this.plansLoaded() && this.session.hasPermission('clinical:write');
+  });
+
   protected readonly canSubmit = computed(() => {
     if (!this.templateId() || this.signersStatus() !== 'ready') {
+      return false;
+    }
+    if (this.itemRequired() && !this.selectedItemId()) {
       return false;
     }
     const needsWitness = this.signers().find((s) => s.role === 'WITNESS');
@@ -416,33 +477,99 @@ export class NewDocumentPage implements OnInit {
     });
   }
 
-  /** Optional: a user without clinical access simply gets no selector; the backend validates the item belongs to the patient. */
-  private loadPlanItems(): void {
-    this.clinicalApi
-      .plans(this.id())
-      .pipe(catchError(() => of([])))
-      .subscribe((plans) => {
-        const open = plans.filter((p) => p.status !== 'CANCELADO' && p.status !== 'COMPLETADO');
+  /** Plans where a new procedure can be added or linked: PROPUESTO or EN_CURSO (same rule as the backend). */
+  private static readonly PLAN_OPEN = ['PROPUESTO', 'EN_CURSO'];
+  private static readonly ITEM_OPEN = ['PENDIENTE', 'EN_CURSO'];
+
+  /**
+   * Optional: a user without clinical access simply gets no selector; the backend validates the item belongs to the patient.
+   * Eligible items need an open item (PENDIENTE/EN_CURSO) AND an open plan (PROPUESTO/EN_CURSO).
+   */
+  private loadPlanItems(done?: (items: LinkableItem[]) => void): void {
+    this.clinicalApi.plans(this.id()).subscribe({
+      error: () => {
+        this.plansLoaded.set(false);
+        done?.([]);
+      },
+      next: (plans) => {
+        const open = plans.filter((p) => NewDocumentPage.PLAN_OPEN.includes(p.status));
+        this.plansLoaded.set(true);
+        this.openPlanId.set((open.find((p) => p.status === 'EN_CURSO') ?? open[0])?.id ?? null);
         if (open.length === 0) {
+          this.planItems.set([]);
+          this.applyPreselection();
+          done?.([]);
           return;
         }
         forkJoin(open.map((p) => this.clinicalApi.plan(this.id(), p.id).pipe(catchError(() => of(null))))).subscribe((details) => {
           const items: LinkableItem[] = [];
           for (const plan of details.filter((d): d is PlanDetailRef => d !== null)) {
+            if (!NewDocumentPage.PLAN_OPEN.includes(plan.status)) {
+              continue;
+            }
             for (const item of plan.items) {
-              if (item.status === 'PENDIENTE' || item.status === 'EN_CURSO') {
+              if (NewDocumentPage.ITEM_OPEN.includes(item.status)) {
                 const tooth = item.toothCode ? ` (diente ${item.toothCode})` : '';
                 items.push({ id: item.id, label: `${plan.title} · ${item.seq}. ${item.description}${tooth}` });
               }
             }
           }
           this.planItems.set(items);
+          this.applyPreselection();
+          done?.(items);
         });
-      });
+      },
+    });
+  }
+
+  /** Preselects the item from the query param only when it is still eligible; never invents a link. */
+  private applyPreselection(): void {
+    const wanted = this.treatmentItemId();
+    if (wanted && this.selectedItemId() === null && this.planItems().some((i) => i.id === wanted)) {
+      this.selectedItemId.set(wanted);
+    }
   }
 
   protected selectItem(itemId: string): void {
-    this.treatmentItemId.set(itemId || null);
+    this.selectedItemId.set(itemId || null);
+  }
+
+  protected openRegister(): void {
+    this.registerError.set(null);
+    this.registering.set(true);
+  }
+
+  /**
+   * Registers a procedure using the plan's own form and API. With an open plan the item is added to it; otherwise the user's
+   * plan name creates the plan together with the item. Nothing is created automatically.
+   */
+  protected registerItem(value: PlanItemFormValue): void {
+    if (this.registerBusy()) {
+      return;
+    }
+    const before = new Set(this.planItems().map((i) => i.id));
+    const planId = this.openPlanId();
+    const request = planId
+      ? this.plansApi.addItem(this.id(), planId, value.body)
+      : this.plansApi.create(this.id(), { title: value.planTitle ?? '', items: [value.body] });
+    this.registerBusy.set(true);
+    this.registerError.set(null);
+    request.subscribe({
+      next: () => {
+        this.registerBusy.set(false);
+        this.registering.set(false);
+        this.loadPlanItems((items) => {
+          const added = items.find((i) => !before.has(i.id));
+          if (added) {
+            this.selectedItemId.set(added.id);
+          }
+        });
+      },
+      error: (err) => {
+        this.registerBusy.set(false);
+        this.registerError.set(writeErrorMessage(err, 'No se pudo registrar el procedimiento. Inténtalo de nuevo.'));
+      },
+    });
   }
 
   protected toggleService(serviceId: string): void {
@@ -528,7 +655,7 @@ export class NewDocumentPage implements OnInit {
         patientId: this.id(),
         templateId: tpl,
         serviceIds: this.serviceIds().length > 0 ? this.serviceIds() : null,
-        treatmentItemId: this.treatmentItemId(),
+        treatmentItemId: this.selectedItemId(),
         documentSetId: null,
         participants,
       })

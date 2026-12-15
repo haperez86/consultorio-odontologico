@@ -118,7 +118,13 @@ public class DocumentService {
 	}
 
 	public record SummaryView(UUID id, String status, String templateCode, String templateName, int versionNo,
-			java.time.Instant createdAt, java.time.Instant issuedAt, java.time.Instant completedAt, UUID documentSetId) {
+			java.time.Instant createdAt, java.time.Instant issuedAt, java.time.Instant completedAt, UUID documentSetId,
+			UUID recordId, UUID encounterId, UUID treatmentItemId, String linkScope, String classification,
+			String unsignedPdfSha256, String finalPdfSha256, java.time.Instant annulledAt, List<ParticipantSummary> participants) {
+	}
+
+	/** Who must sign and where each one stands; no identity numbers. */
+	public record ParticipantSummary(String role, String fullName, boolean required, String status, java.time.Instant decidedAt) {
 	}
 
 	private final DocumentRepository repository;
@@ -175,10 +181,24 @@ public class DocumentService {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La atención no pertenece al paciente.");
 		}
 		Set<UUID> serviceIds = new LinkedHashSet<>(req.serviceIds() == null ? List.of() : req.serviceIds());
+		DocumentLinkPolicy.Rule linkRule = DocumentLinkPolicy.ruleFor(version.templateCode(), repository.templateDocClass(req.templateId()));
 		if (req.treatmentItemId() != null) {
-			Optional<UUID> service = repository.treatmentItemService(req.treatmentItemId(), recordId)
-					.orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "El procedimiento no pertenece al paciente."));
+			var itemStatus = repository.itemStatus(req.treatmentItemId(), recordId);
+			if (itemStatus.isEmpty()) {
+				throw rejectLink(actor, patient.id(), req, version, linkRule, "ITEM_NOT_OF_PATIENT",
+						"El procedimiento no pertenece al paciente.");
+			}
+			if (!DocumentLinkPolicy.eligible(itemStatus.get().item(), itemStatus.get().plan())) {
+				throw rejectLink(actor, patient.id(), req, version, linkRule, "ITEM_NOT_ELIGIBLE",
+						"El procedimiento no admite documentos nuevos: debe estar pendiente o en curso, dentro de un plan "
+								+ "propuesto o en curso.");
+			}
+			Optional<UUID> service = repository.treatmentItemService(req.treatmentItemId(), recordId).orElseThrow();
 			service.ifPresent(serviceIds::add);
+		} else if (linkRule.itemRequired()) {
+			throw rejectLink(actor, patient.id(), req, version, linkRule, "ITEM_REQUIRED",
+					"El formato " + version.templateName() + " requiere un procedimiento del plan de tratamiento: seleccione "
+							+ "uno o registre uno nuevo.");
 		}
 		// RF-057/058: when the services are known, the template must be part of the document set they require.
 		if (!serviceIds.isEmpty()) {
@@ -218,8 +238,34 @@ public class DocumentService {
 			repository.insertEvent(id, null, "CREATED", actor.id(), "{}");
 			audit.record(AuditEventType.DOCUMENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 					Map.of("documentId", id, "templateVersionId", versionId, "participants", participants.size()));
+			if (recordId != null) {
+				// V23: every relation the document gets is on the trail (ids only, no clinical content).
+				Map<String, Object> link = new java.util.LinkedHashMap<>();
+				link.put("documentId", id);
+				link.put("patientId", patient.id());
+				link.put("recordId", recordId);
+				link.put("treatmentItemId", req.treatmentItemId());
+				link.put("encounterId", req.encounterId());
+				link.put("templateCode", version.templateCode());
+				link.put("linkScope", linkRule.scope().name());
+				link.put("classification", DocumentLinkPolicy.classification(recordId, req.treatmentItemId()));
+				audit.record(AuditEventType.DOCUMENT_LINKED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, link);
+			}
 		});
 		return view(actor, id);
+	}
+
+	/** A refused relation is audited (who, which item, why) and reported as a 422; nothing is created. */
+	private ApiException rejectLink(SonrisaUserDetails actor, UUID patientId, CreateRequest req, VersionInfo version,
+			DocumentLinkPolicy.Rule rule, String reason, String message) {
+		Map<String, Object> d = new java.util.LinkedHashMap<>();
+		d.put("patientId", patientId);
+		d.put("templateCode", version.templateCode());
+		d.put("treatmentItemId", req.treatmentItemId());
+		d.put("linkScope", rule.scope().name());
+		d.put("reason", reason);
+		tx.executeWithoutResult(s -> audit.record(AuditEventType.DOCUMENT_LINK_REJECTED, AuditOutcome.FAILURE, actor.id(), actor.email(), null, d));
+		return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, message);
 	}
 
 	private record ResolvedParticipant(String role, String fullName, String documentType, String documentNumber,
@@ -770,12 +816,35 @@ public class DocumentService {
 	}
 
 	public List<SummaryView> listForPatient(SonrisaUserDetails actor, UUID patientId) {
+		return listForPatient(actor, patientId, null);
+	}
+
+	/**
+	 * The documents of a patient, optionally only those of one treatment item (V23). The same official document shows up in the
+	 * history and in the plan: both read this list, so there is one file and one SHA-256 whichever screen asks.
+	 */
+	public List<SummaryView> listForPatient(SonrisaUserDetails actor, UUID patientId, UUID treatmentItemId) {
 		requireAny(actor, READ, ISSUE);
-		return repository.listByPatient(patientId).stream().map(d -> {
-			VersionInfo v = repository.version(d.templateVersionId()).orElseThrow();
-			return new SummaryView(d.id(), d.status(), v.templateCode(), v.templateName(), v.versionNo(), d.createdAt().toInstant(),
-					instant(d.issuedAt()), instant(d.completedAt()), d.documentSetId());
-		}).toList();
+		if (treatmentItemId != null) {
+			UUID recordId = repository.recordOf(patientId).orElse(null);
+			if (recordId == null || repository.itemStatus(treatmentItemId, recordId).isEmpty()) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "El procedimiento no pertenece al paciente.");
+			}
+		}
+		return repository.listByPatient(patientId).stream()
+				.filter(d -> treatmentItemId == null || treatmentItemId.equals(d.treatmentItemId()))
+				.map(d -> {
+					VersionInfo v = repository.version(d.templateVersionId()).orElseThrow();
+					var rule = DocumentLinkPolicy.ruleFor(v.templateCode(), repository.templateDocClass(v.templateId()));
+					List<ParticipantSummary> people = repository.participants(d.id()).stream()
+							.map(p -> new ParticipantSummary(p.role(), p.fullName(), p.required(), p.status(), instant(p.decidedAt())))
+							.toList();
+					return new SummaryView(d.id(), d.status(), v.templateCode(), v.templateName(), v.versionNo(),
+							d.createdAt().toInstant(), instant(d.issuedAt()), instant(d.completedAt()), d.documentSetId(),
+							d.recordId(), d.encounterId(), d.treatmentItemId(), rule.scope().name(),
+							DocumentLinkPolicy.classification(d.recordId(), d.treatmentItemId()), d.unsignedSha(),
+							d.finalSha(), instant(d.annulledAt()), people);
+				}).toList();
 	}
 
 	// ---- helpers ---------------------------------------------------------------------------------------------------

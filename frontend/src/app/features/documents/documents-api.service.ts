@@ -135,8 +135,13 @@ export class DocumentsApi {
 
   // ---- documentos del paciente ---------------------------------------------------------------------------------------
 
-  listForPatient(patientId: string): Observable<DocumentSummary[]> {
-    return this.http.get<DocumentSummary[]>(this.docs, { params: { patientId } });
+  /** Documentos del paciente; con `treatmentItemId` solo los asociados a ese procedimiento (el mismo documento oficial). */
+  listForPatient(patientId: string, treatmentItemId?: string): Observable<DocumentSummary[]> {
+    let params = new HttpParams().set('patientId', patientId);
+    if (treatmentItemId) {
+      params = params.set('treatmentItemId', treatmentItemId);
+    }
+    return this.http.get<DocumentSummary[]>(this.docs, { params });
   }
 
   get(id: string): Observable<PatientDocument> {

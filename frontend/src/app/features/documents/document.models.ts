@@ -23,6 +23,8 @@ export interface TemplateCatalogEntry {
   latestVersionId: string | null;
   latestVersionNo: number | null;
   latestStatus: string | null;
+  linkScope?: LinkScope;
+  itemRequired?: boolean;
 }
 
 export interface VersionSummary {
@@ -173,6 +175,10 @@ export interface SetItem {
   blockedReason: string | null;
   needsConfirmation: boolean;
   reasons: SetReason[];
+  /** Configuración del tipo documental (PATIENT, HISTORY o TREATMENT_ITEM); no la edita el usuario. */
+  linkScope?: LinkScope;
+  /** El tipo exige un procedimiento del plan para emisiones nuevas (el backend lo valida). */
+  itemRequired?: boolean;
 }
 
 export interface DocumentSet {
@@ -199,6 +205,18 @@ export type DocumentStatus =
 
 export type ParticipantStatus = 'PENDING' | 'SIGNED' | 'REJECTED';
 
+export type LinkScope = 'PATIENT' | 'HISTORY' | 'TREATMENT_ITEM';
+/** Dónde cuelga realmente el documento; UNLINKED = histórico sin asociación. */
+export type LinkClassification = 'TREATMENT_ITEM' | 'HISTORY' | 'UNLINKED';
+
+export interface ParticipantSummary {
+  role: string;
+  fullName: string;
+  required: boolean;
+  status: ParticipantStatus;
+  decidedAt: string | null;
+}
+
 export interface DocumentSummary {
   id: string;
   status: DocumentStatus;
@@ -209,6 +227,15 @@ export interface DocumentSummary {
   issuedAt: string | null;
   completedAt: string | null;
   documentSetId: string | null;
+  recordId?: string | null;
+  encounterId?: string | null;
+  treatmentItemId?: string | null;
+  linkScope?: LinkScope;
+  classification?: LinkClassification;
+  unsignedPdfSha256?: string | null;
+  finalPdfSha256?: string | null;
+  annulledAt?: string | null;
+  participants?: ParticipantSummary[];
 }
 
 export type RepresentationState = 'VIGENTE' | 'NO_VIGENTE_AUN' | 'VENCIDA' | 'INACTIVA';

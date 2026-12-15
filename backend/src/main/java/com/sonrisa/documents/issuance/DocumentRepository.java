@@ -295,6 +295,24 @@ class DocumentRepository {
 				.param("r", recordId).query((rs, n) -> Optional.ofNullable(rs.getObject("service_id", UUID.class))).optional();
 	}
 
+	/** Status of a treatment item and of its plan, empty when the item is not part of the given record (V23). */
+	record ItemStatus(String item, String plan) {
+	}
+
+	Optional<ItemStatus> itemStatus(UUID itemId, UUID recordId) {
+		return jdbc.sql("""
+				SELECT ti.status AS item_status, tp.status AS plan_status
+				  FROM treatment_item ti JOIN treatment_plan tp ON tp.id = ti.plan_id AND tp.record_id = ti.record_id
+				 WHERE ti.id = :i AND ti.record_id = :r
+				""").param("i", itemId).param("r", recordId)
+				.query((rs, n) -> new ItemStatus(rs.getString("item_status"), rs.getString("plan_status"))).optional();
+	}
+
+	String templateDocClass(UUID templateId) {
+		return jdbc.sql("SELECT doc_class FROM document_template WHERE id = :t").param("t", templateId).query(String.class).optional()
+				.orElse(null);
+	}
+
 	// ---- clinical data that can be suggested (never written automatically) -----------------------------------------
 
 	record ItemContext(String description, Short toothCode, String surface, String planTitle, String objective) {

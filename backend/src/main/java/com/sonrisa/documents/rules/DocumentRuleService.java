@@ -54,7 +54,8 @@ public class DocumentRuleService {
 	}
 
 	public record SetItem(UUID templateId, String code, String name, String docClass, String level, UUID currentVersionId,
-			Integer currentVersionNo, boolean issuable, String blockedReason, boolean needsConfirmation, List<Reason> reasons) {
+			Integer currentVersionNo, boolean issuable, String blockedReason, boolean needsConfirmation, List<Reason> reasons,
+			String linkScope, boolean itemRequired) {
 	}
 
 	public record DocumentSet(UUID patientId, List<UUID> serviceIds, boolean minor, String systemicCondition,
@@ -192,10 +193,12 @@ public class DocumentRuleService {
 					: first.validUntil() != null && today.isAfter(first.validUntil()) ? "La vigencia de la versión terminó."
 					: null;
 			boolean issuable = blocked == null;
+			var linkRule = com.sonrisa.documents.issuance.DocumentLinkPolicy.ruleFor(first.templateCode(), first.docClass());
 			items.add(new SetItem(first.templateId(), first.templateCode(), first.templateName(), first.docClass(), level,
 					first.currentVersionId(), first.currentVersionNo(), issuable,
 					blocked, unconfirmed,
-					rules.stream().map(r -> new Reason(r.ruleId(), r.serviceId(), r.level(), r.condition())).toList()));
+					rules.stream().map(r -> new Reason(r.ruleId(), r.serviceId(), r.level(), r.condition())).toList(),
+					linkRule.scope().name(), linkRule.itemRequired()));
 		}
 		items.sort((a, b) -> {
 			int byLevel = LEVEL_ORDER.indexOf(a.level()) - LEVEL_ORDER.indexOf(b.level());

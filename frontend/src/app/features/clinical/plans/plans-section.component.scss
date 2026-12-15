@@ -12,3 +12,5 @@
 .psec__itemshead { margin-top: 1.25rem; }
 .psec__log { margin: 1.5rem 0 0.5rem; font-size: 1.05rem; }
 .psec__events { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; li { padding: 0.5rem 0.75rem; border-left: 3px solid var(--sn-gold); background: var(--sn-surface); border-radius: 0 var(--sn-radius) var(--sn-radius) 0; } p { margin: 0; } }
+.psec__docs { margin-top: 0.75rem; display: grid; gap: 0.5rem; .sn-btn { min-height: 44px; justify-self: start; } }
+.psec__docs-body { display: grid; gap: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--sn-border); }

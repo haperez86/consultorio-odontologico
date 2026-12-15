@@ -256,6 +256,174 @@ describe('Documentos del paciente', () => {
     });
   });
 
+  describe('procedimiento obligatorio y registro desde el consentimiento (V23)', () => {
+    const CATALOG = [
+      { id: 't1', code: 'CONDUCTOS', name: 'Formato sintetico', docClass: 'PROCEDURE_CONSENT', active: true, currentVersionId: 'v1', currentVersionNo: 1, approvedAt: null, latestVersionId: 'v1', latestVersionNo: 1, latestStatus: 'CURRENT' },
+    ];
+    const PLANS = '/api/patients/p1/clinical-record/treatment-plans';
+    const item = (id: string, seq: number, status = 'PENDIENTE') => ({ id, seq, description: `Procedimiento ${seq}`, status, toothCode: null });
+
+    function open(opts: { plans: { id: string; title: string; status: string; items: object[] }[]; permissions?: string[]; query?: string }) {
+      setup(opts.permissions ?? ['document:issue', 'document:sign', 'document:read', 'patient:read', 'service:read', 'clinical:write']);
+      const fixture = TestBed.createComponent(NewDocumentPage);
+      fixture.componentRef.setInput('id', 'p1');
+      if (opts.query) {
+        fixture.componentRef.setInput('treatmentItemId', opts.query);
+      }
+      fixture.detectChanges();
+      http.expectOne('/api/patients/p1').flush({ ...PATIENT, minor: false });
+      http.expectOne('/api/document-templates').flush(CATALOG);
+      http.expectOne((r) => r.url === '/api/services').flush([{ id: 's1', name: 'Conductos', active: true, referencePrice: null }]);
+      http.expectOne('/api/patients/p1/representatives').flush([]);
+      flushPlans(opts.plans);
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    function flushPlans(plans: { id: string; title: string; status: string; items: object[] }[]) {
+      http.expectOne(PLANS).flush(plans.map((p) => ({ id: p.id, title: p.title, status: p.status })));
+      for (const p of plans.filter((x) => x.status === 'PROPUESTO' || x.status === 'EN_CURSO')) {
+        http.expectOne(`${PLANS}/${p.id}`).flush(p);
+      }
+    }
+
+    /** Chooses the service and the (itemRequired) template through the rule set, like the real flow. */
+    function chooseRequiredTemplate(fixture: ReturnType<typeof open>['fixture'], el: HTMLElement, itemRequired = true) {
+      el.querySelector<HTMLInputElement>('.sn-chips input[type="checkbox"]')!.click();
+      http.expectOne((r) => r.url === '/api/document-rules/resolve').flush({
+        patientId: 'p1', serviceIds: ['s1'], minor: false, systemicCondition: null,
+        items: [{
+          templateId: 't1', code: 'CONDUCTOS', name: 'Formato sintetico', docClass: 'PROCEDURE_CONSENT', level: 'REQUIRED',
+          currentVersionId: 'v1', currentVersionNo: 1, issuable: true, blockedReason: null, needsConfirmation: false, reasons: [],
+          linkScope: 'TREATMENT_ITEM', itemRequired,
+        }],
+      });
+      fixture.detectChanges();
+      el.querySelector<HTMLInputElement>('input[type="radio"][name="template"]')!.click();
+      fixture.detectChanges();
+      http.expectOne('/api/document-templates/t1/versions/v1').flush({
+        templateId: 't1', templateCode: 'CONDUCTOS', templateName: 'Formato sintetico', version: {}, contentIntact: true,
+        hasSessionControls: false, fields: [], signers: [{ role: 'PATIENT', required: true, position: 1 }], suggestedSigners: [],
+      });
+      fixture.detectChanges();
+    }
+
+    const submitBtn = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const typeIn = (el: HTMLElement, selector: string, value: string) => {
+      const f = el.querySelector<HTMLInputElement>(selector)!;
+      f.value = value;
+      f.dispatchEvent(new Event('input'));
+    };
+
+    it('con itemRequired el procedimiento es obligatorio y bloquea Crear hasta elegirlo', () => {
+      const { fixture, el } = open({ plans: [{ id: 'pl1', title: 'Plan sintetico', status: 'EN_CURSO', items: [item('i1', 1)] }] });
+      chooseRequiredTemplate(fixture, el);
+      expect(el.querySelector('[data-testid="item-required"]')!.textContent).toContain('Este formato requiere un procedimiento del plan de tratamiento.');
+      expect(submitBtn(el).disabled).toBe(true);
+      const select = el.querySelector<HTMLSelectElement>('[data-testid="plan-item"]')!;
+      expect([...select.options].map((o) => o.textContent?.trim())[0]).toBe('Selecciona un procedimiento…');
+      select.value = 'i1';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(submitBtn(el).disabled).toBe(false);
+      submitBtn(el).click();
+      const req = http.expectOne('/api/patient-documents');
+      expect(req.request.body.treatmentItemId).toBe('i1');
+      req.flush(document());
+    });
+
+    it('sin itemRequired el procedimiento sigue siendo opcional', () => {
+      const { fixture, el } = open({ plans: [{ id: 'pl1', title: 'Plan sintetico', status: 'EN_CURSO', items: [item('i1', 1)] }] });
+      chooseRequiredTemplate(fixture, el, false);
+      expect(el.querySelector('[data-testid="item-required"]')).toBeNull();
+      expect(submitBtn(el).disabled).toBe(false);
+    });
+
+    it('solo ofrece ítems PENDIENTE/EN_CURSO de planes PROPUESTO/EN_CURSO', () => {
+      const { el } = open({
+        plans: [
+          { id: 'pl1', title: 'Plan abierto', status: 'PROPUESTO', items: [item('i1', 1), item('i2', 2, 'REALIZADO'), item('i3', 3, 'EN_CURSO')] },
+          { id: 'pl2', title: 'Plan completado', status: 'COMPLETADO', items: [item('i4', 1)] },
+          { id: 'pl3', title: 'Plan cancelado', status: 'CANCELADO', items: [item('i5', 1)] },
+        ],
+      });
+      const labels = [...el.querySelectorAll<HTMLOptionElement>('[data-testid="plan-item"] option')].map((o) => o.textContent?.trim());
+      expect(labels).toEqual(['Sin vincular', 'Plan abierto · 1. Procedimiento 1', 'Plan abierto · 3. Procedimiento 3']);
+    });
+
+    it('preselecciona el procedimiento del query param solo si es elegible', () => {
+      const { fixture, el } = open({ plans: [{ id: 'pl1', title: 'Plan', status: 'EN_CURSO', items: [item('i1', 1)] }], query: 'i1' });
+      expect(el.querySelector<HTMLSelectElement>('[data-testid="plan-item"]')!.value).toBe('i1');
+      expect(fixture).toBeDefined();
+    });
+
+    it('ignora un query param ajeno o no elegible', () => {
+      const { el } = open({ plans: [{ id: 'pl1', title: 'Plan', status: 'EN_CURSO', items: [item('i1', 1)] }], query: 'otro' });
+      expect(el.querySelector<HTMLSelectElement>('[data-testid="plan-item"]')!.value).toBe('');
+    });
+
+    it('registra un procedimiento en el plan abierto con el formulario del plan y lo preselecciona', () => {
+      const { fixture, el } = open({ plans: [{ id: 'pl1', title: 'Plan sintetico', status: 'PROPUESTO', items: [item('i1', 1)] }] });
+      el.querySelector<HTMLButtonElement>('[data-testid="register-item"]')!.click();
+      fixture.detectChanges();
+      http.expectOne((r) => r.url === '/api/services').flush([]);
+      fixture.detectChanges();
+      expect(el.querySelector('#it-plan-title')).toBeNull();
+      typeIn(el, '#it-desc', 'Procedimiento nuevo');
+      el.querySelector('sn-plan-item-form form')!.dispatchEvent(new Event('submit'));
+      const post = http.expectOne(`${PLANS}/pl1/items`);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ description: 'Procedimiento nuevo', plannedSessions: 1 });
+      post.flush({});
+      flushPlans([{ id: 'pl1', title: 'Plan sintetico', status: 'PROPUESTO', items: [item('i1', 1), item('i9', 2)] }]);
+      fixture.detectChanges();
+      expect(el.querySelector('sn-plan-item-form')).toBeNull();
+      expect(el.querySelector<HTMLSelectElement>('[data-testid="plan-item"]')!.value).toBe('i9');
+    });
+
+    it('sin plan abierto pide el nombre del plan (obligatorio) y crea plan e ítem juntos, sin inventar títulos', () => {
+      const { fixture, el } = open({ plans: [] });
+      expect(el.querySelector('[data-testid="no-items"]')).not.toBeNull();
+      el.querySelector<HTMLButtonElement>('[data-testid="register-item"]')!.click();
+      fixture.detectChanges();
+      http.expectOne((r) => r.url === '/api/services').flush([]);
+      fixture.detectChanges();
+      typeIn(el, '#it-desc', 'Procedimiento nuevo');
+      el.querySelector('sn-plan-item-form form')!.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+      http.expectNone(PLANS);
+      expect(el.querySelector('#it-plan-title-err')).not.toBeNull();
+      typeIn(el, '#it-plan-title', 'Plan escrito por el usuario');
+      el.querySelector('sn-plan-item-form form')!.dispatchEvent(new Event('submit'));
+      const post = http.expectOne((r) => r.url === PLANS && r.method === 'POST');
+      expect(post.request.body).toEqual({ title: 'Plan escrito por el usuario', items: [{ description: 'Procedimiento nuevo', plannedSessions: 1 }] });
+      post.flush({ id: 'pl-new' });
+      flushPlans([{ id: 'pl-new', title: 'Plan escrito por el usuario', status: 'PROPUESTO', items: [item('i-new', 1)] }]);
+      fixture.detectChanges();
+      expect(el.querySelector<HTMLSelectElement>('[data-testid="plan-item"]')!.value).toBe('i-new');
+    });
+
+    it('un error del plan se muestra en la hoja sin cerrarla ni crear nada más', () => {
+      const { fixture, el } = open({ plans: [{ id: 'pl1', title: 'Plan', status: 'EN_CURSO', items: [] }] });
+      el.querySelector<HTMLButtonElement>('[data-testid="register-item"]')!.click();
+      fixture.detectChanges();
+      http.expectOne((r) => r.url === '/api/services').flush([]);
+      fixture.detectChanges();
+      typeIn(el, '#it-desc', 'Procedimiento nuevo');
+      el.querySelector('sn-plan-item-form form')!.dispatchEvent(new Event('submit'));
+      http.expectOne(`${PLANS}/pl1/items`).flush({ detail: 'El plan ya no admite ítems.' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+      expect(el.querySelector('sn-plan-item-form [role="alert"]')!.textContent).toContain('El plan ya no admite ítems.');
+    });
+
+    it('sin clinical:write no ofrece registrar procedimientos', () => {
+      const { fixture, el } = open({ plans: [], permissions: ['document:issue', 'document:sign', 'document:read', 'patient:read', 'service:read'] });
+      chooseRequiredTemplate(fixture, el);
+      expect(el.querySelector('[data-testid="register-item"]')).toBeNull();
+      expect(submitBtn(el).disabled).toBe(true);
+    });
+  });
+
   describe('hoja de firma', () => {
     function mount(role: ParticipantView['role'], questions: { key: string; label: string }[]) {
       TestBed.configureTestingModule({ providers: [provideRouter([])] });

@@ -91,6 +91,32 @@ describe('ClinicalRecordPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Acceso denegado a la historia.');
   });
 
+  it('la pestaña Documentos solo aparece con document:read o document:issue', () => {
+    const a = setup(['clinical:read']);
+    a.flushSummary(summary());
+    expect(a.el.querySelector('#tab-documentos')).toBeNull();
+    expect([...a.el.querySelectorAll('#section-select option')].map((o) => o.textContent)).not.toContain('Documentos');
+  });
+
+  it('la pestaña Documentos muestra los documentos de la historia (mismo SHA-256 oficial)', () => {
+    const { fixture, el, flushSummary } = setup(['clinical:read', 'document:read']);
+    flushSummary(summary());
+    el.querySelector<HTMLButtonElement>('#tab-documentos')!.click();
+    fixture.detectChanges();
+    const req = http.expectOne((r) => r.url === '/api/patient-documents');
+    expect(req.request.params.get('patientId')).toBe('p1');
+    req.flush([
+      {
+        id: 'd1', status: 'FIRMADO', templateCode: 'X', templateName: 'Formato sintetico', versionNo: 1,
+        createdAt: '2026-12-10T10:00:00Z', issuedAt: null, completedAt: null, documentSetId: null,
+        classification: 'HISTORY', linkScope: 'HISTORY', finalPdfSha256: 'c'.repeat(64), unsignedPdfSha256: null, participants: [],
+      },
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelector('sn-linked-documents')!.textContent).toContain('Formato sintetico');
+    expect(el.querySelector('.ld__sha')!.getAttribute('title')).toBe('c'.repeat(64));
+  });
+
   it('pasa la atención abierta del autor a las secciones de otro bloque', () => {
     const { fixture, el, flushSummary } = setup(['clinical:read', 'clinical:write']);
     flushSummary(summary({ openEncounter: OPEN_ENCOUNTER }));

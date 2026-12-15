@@ -81,8 +81,9 @@ class PatientDocumentController {
 
 	@GetMapping
 	@PreAuthorize(READ)
-	List<SummaryView> byPatient(@AuthenticationPrincipal SonrisaUserDetails actor, @RequestParam UUID patientId) {
-		return documents.listForPatient(actor, patientId);
+	List<SummaryView> byPatient(@AuthenticationPrincipal SonrisaUserDetails actor, @RequestParam UUID patientId,
+			@RequestParam(required = false) UUID treatmentItemId) {
+		return documents.listForPatient(actor, patientId, treatmentItemId);
 	}
 
 	record ProfessionalStatusView(String status, boolean verified, String message) {

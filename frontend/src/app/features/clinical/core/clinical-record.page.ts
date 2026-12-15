@@ -8,6 +8,7 @@ import { PatientResponse } from '../../patients/patient.models';
 import { PatientsApi } from '../../patients/patients-api.service';
 import { DiagnosesSectionComponent } from '../diagnoses/diagnoses-section.component';
 import { OdontogramSectionComponent } from '../odontogram/odontogram-section.component';
+import { LinkedDocumentsComponent } from '../../documents/patient/linked-documents.component';
 import { PlansSectionComponent } from '../plans/plans-section.component';
 import { ClinicalRecordApi } from '../clinical-record.api';
 import { ClinicalSummary, ClinicalSummaryResponse } from '../clinical-record.models';
@@ -18,7 +19,7 @@ import { EncountersSectionComponent } from './encounters-section.component';
 import { SummarySectionComponent } from './summary-section.component';
 import { TimelineSectionComponent } from './timeline-section.component';
 
-export type ClinicalSection = 'resumen' | 'anamnesis' | 'atenciones' | 'odontograma' | 'diagnosticos' | 'plan' | 'linea';
+export type ClinicalSection = 'resumen' | 'anamnesis' | 'atenciones' | 'odontograma' | 'diagnosticos' | 'plan' | 'documentos' | 'linea';
 
 export const SECTIONS: { id: ClinicalSection; label: string }[] = [
   { id: 'resumen', label: 'Resumen' },
@@ -27,6 +28,7 @@ export const SECTIONS: { id: ClinicalSection; label: string }[] = [
   { id: 'odontograma', label: 'Odontograma' },
   { id: 'diagnosticos', label: 'Diagnósticos' },
   { id: 'plan', label: 'Plan' },
+  { id: 'documentos', label: 'Documentos' },
   { id: 'linea', label: 'Línea de tiempo' },
 ];
 
@@ -49,6 +51,7 @@ export const SECTIONS: { id: ClinicalSection; label: string }[] = [
     OdontogramSectionComponent,
     DiagnosesSectionComponent,
     PlansSectionComponent,
+    LinkedDocumentsComponent,
   ],
   templateUrl: './clinical-record.page.html',
   styleUrl: './clinical-record.page.scss',
@@ -61,7 +64,12 @@ export class ClinicalRecordPage implements OnInit {
   /** Route parameter :id (the patient). */
   readonly id = input.required<string>();
 
-  protected readonly sections = SECTIONS;
+  /** La pestaña Documentos solo se ofrece a quien puede consultar o emitir documentos (el backend vuelve a validar). */
+  protected readonly sections = computed(() => {
+    this.session.user();
+    const canDocs = this.session.hasPermission('document:read') || this.session.hasPermission('document:issue');
+    return SECTIONS.filter((s) => s.id !== 'documentos' || canDocs);
+  });
   protected readonly formatDate = formatDate;
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
@@ -145,7 +153,7 @@ export class ClinicalRecordPage implements OnInit {
   }
 
   protected select(id: string): void {
-    if (SECTIONS.some((s) => s.id === id)) {
+    if (this.sections().some((s) => s.id === id)) {
       this.section.set(id as ClinicalSection);
     }
   }
@@ -156,7 +164,8 @@ export class ClinicalRecordPage implements OnInit {
       return;
     }
     event.preventDefault();
-    const next = SECTIONS[(index + step + SECTIONS.length) % SECTIONS.length];
+    const tabs = this.sections();
+    const next = tabs[(index + step + tabs.length) % tabs.length];
     this.section.set(next.id);
     queueMicrotask(() => document.getElementById('tab-' + next.id)?.focus());
   }

@@ -1,0 +1,91 @@
+<sn-sheet [heading]="heading()" (closed)="closed.emit()">
+  <form [formGroup]="itemForm" (ngSubmit)="submit()" novalidate>
+    @if (planTitleRequired()) {
+      <div class="sn-field">
+        <label for="it-plan-title">Nombre del plan</label>
+        <input
+          id="it-plan-title"
+          type="text"
+          [formControl]="planTitle"
+          maxlength="150"
+          autocomplete="off"
+          [attr.aria-invalid]="planTitle.touched && planTitle.invalid"
+          aria-describedby="it-plan-title-err"
+        />
+        <p class="sn-hint">El paciente no tiene un plan abierto: se creará uno con este nombre para guardar el procedimiento.</p>
+        @if (planTitle.touched && planTitle.invalid) {
+          <p class="sn-error" id="it-plan-title-err">Escribe el nombre del plan (máximo 150 caracteres).</p>
+        }
+      </div>
+    }
+    <div class="sn-field">
+      <label for="it-desc">Descripción del procedimiento</label>
+      <input
+        id="it-desc"
+        type="text"
+        formControlName="description"
+        maxlength="300"
+        [attr.aria-invalid]="itemForm.controls.description.touched && itemForm.controls.description.invalid"
+        aria-describedby="it-desc-err"
+      />
+      @if (itemForm.controls.description.touched && itemForm.controls.description.invalid) {
+        <p class="sn-error" id="it-desc-err">Escribe la descripción (máximo 300 caracteres).</p>
+      }
+    </div>
+    <div class="sn-field">
+      <label for="it-service">Servicio (opcional)</label>
+      <select id="it-service" formControlName="serviceId">
+        <option value="">Sin servicio</option>
+        @for (s of services() ?? []; track s.id) {
+          <option [value]="s.id">{{ s.name }}</option>
+        }
+      </select>
+      @if (servicesFailed()) {
+        <p class="sn-hint">No se pudo cargar el catálogo de servicios.</p>
+      }
+    </div>
+    <div class="sn-form-grid">
+      <div class="sn-field">
+        <label for="it-tooth">Pieza (opcional)</label>
+        <select id="it-tooth" formControlName="toothCode" (change)="onToothChange()">
+          <option value="">Sin pieza</option>
+          @for (t of teeth; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+      </div>
+      <div class="sn-field">
+        <label for="it-surface">Superficie (opcional)</label>
+        <select id="it-surface" formControlName="surface" [attr.disabled]="itemForm.controls.toothCode.value ? null : ''">
+          <option value="">Pieza completa</option>
+          @for (s of surfaces; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="sn-field">
+      <label for="it-sessions">Sesiones previstas</label>
+      <input
+        id="it-sessions"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        max="50"
+        formControlName="plannedSessions"
+        [attr.aria-invalid]="itemForm.controls.plannedSessions.invalid"
+        aria-describedby="it-sessions-err"
+      />
+      @if (itemForm.controls.plannedSessions.invalid) {
+        <p class="sn-error" id="it-sessions-err">Indica entre 1 y 50 sesiones.</p>
+      }
+    </div>
+    @if (error()) {
+      <p class="sn-alert" role="alert">{{ error() }}</p>
+    }
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="closed.emit()">Cancelar</button>
+      <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : submitLabel() }}</button>
+    </sn-sticky-actions>
+  </form>
+</sn-sheet>

@@ -131,6 +131,33 @@
                       </button>
                     </div>
                   }
+                  @if (docPerms().read) {
+                    <div class="psec__docs">
+                      <button
+                        type="button"
+                        class="sn-btn sn-btn--ghost sn-btn--sm"
+                        [attr.aria-expanded]="docsOpen().has(it.id)"
+                        [attr.aria-controls]="'docs-' + it.id"
+                        (click)="toggleDocs(it.id)"
+                      >
+                        Documentos<span class="sn-visually-hidden"> del ítem {{ it.seq }}</span>
+                      </button>
+                      @if (docsOpen().has(it.id)) {
+                        <div class="psec__docs-body" [id]="'docs-' + it.id">
+                          @if (canIssueFor(it)) {
+                            <a
+                              class="sn-btn sn-btn--gold sn-btn--sm"
+                              [routerLink]="['/pacientes', patientId(), 'documentos', 'nuevo']"
+                              [queryParams]="{ treatmentItemId: it.id }"
+                            >
+                              Emitir documento<span class="sn-visually-hidden"> para el ítem {{ it.seq }}</span>
+                            </a>
+                          }
+                          <sn-linked-documents [patientId]="patientId()" [treatmentItemId]="it.id" mode="item" />
+                        </div>
+                      }
+                    </div>
+                  }
                 </li>
               }
             </ul>
@@ -200,79 +227,14 @@
   }
 
   @if (itemSheet(); as sheet) {
-    <sn-sheet [heading]="sheet.kind === 'add' ? 'Agregar ítem' : 'Editar ítem'" (closed)="itemSheet.set(null)">
-      <form [formGroup]="itemForm" (ngSubmit)="submitItem()" novalidate>
-        <div class="sn-field">
-          <label for="it-desc">Descripción del procedimiento</label>
-          <input
-            id="it-desc"
-            type="text"
-            formControlName="description"
-            maxlength="300"
-            [attr.aria-invalid]="itemForm.controls.description.touched && itemForm.controls.description.invalid"
-            aria-describedby="it-desc-err"
-          />
-          @if (itemForm.controls.description.touched && itemForm.controls.description.invalid) {
-            <p class="sn-error" id="it-desc-err">Escribe la descripción (máximo 300 caracteres).</p>
-          }
-        </div>
-        <div class="sn-field">
-          <label for="it-service">Servicio (opcional)</label>
-          <select id="it-service" formControlName="serviceId">
-            <option value="">Sin servicio</option>
-            @for (s of services() ?? []; track s.id) {
-              <option [value]="s.id">{{ s.name }}</option>
-            }
-          </select>
-          @if (servicesFailed()) {
-            <p class="sn-hint">No se pudo cargar el catálogo de servicios.</p>
-          }
-        </div>
-        <div class="sn-form-grid">
-          <div class="sn-field">
-            <label for="it-tooth">Pieza (opcional)</label>
-            <select id="it-tooth" formControlName="toothCode" (change)="onToothChange()">
-              <option value="">Sin pieza</option>
-              @for (t of teeth; track t) {
-                <option [value]="t">{{ t }}</option>
-              }
-            </select>
-          </div>
-          <div class="sn-field">
-            <label for="it-surface">Superficie (opcional)</label>
-            <select id="it-surface" formControlName="surface" [attr.disabled]="itemForm.controls.toothCode.value ? null : ''">
-              <option value="">Pieza completa</option>
-              @for (s of surfaces; track s) {
-                <option [value]="s">{{ s }}</option>
-              }
-            </select>
-          </div>
-        </div>
-        <div class="sn-field">
-          <label for="it-sessions">Sesiones previstas</label>
-          <input
-            id="it-sessions"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            max="50"
-            formControlName="plannedSessions"
-            [attr.aria-invalid]="itemForm.controls.plannedSessions.invalid"
-            aria-describedby="it-sessions-err"
-          />
-          @if (itemForm.controls.plannedSessions.invalid) {
-            <p class="sn-error" id="it-sessions-err">Indica entre 1 y 50 sesiones.</p>
-          }
-        </div>
-        @if (formError()) {
-          <p class="sn-alert" role="alert">{{ formError() }}</p>
-        }
-        <sn-sticky-actions>
-          <button type="button" class="sn-btn sn-btn--ghost" (click)="itemSheet.set(null)">Cancelar</button>
-          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar ítem' }}</button>
-        </sn-sticky-actions>
-      </form>
-    </sn-sheet>
+    <sn-plan-item-form
+      [heading]="sheet.kind === 'add' ? 'Agregar ítem' : 'Editar ítem'"
+      [item]="sheet.kind === 'edit' ? sheet.item : null"
+      [saving]="saving()"
+      [error]="formError()"
+      (save)="submitItem($event.body)"
+      (closed)="itemSheet.set(null)"
+    />
   }
 
   @if (confirm(); as c) {
