@@ -1,0 +1,70 @@
+@if (selections().length > 0) {
+  <section class="sel" aria-labelledby="sel-title">
+    <h2 id="sel-title">Selecciones clínicas del formato</h2>
+    @if (editable()) {
+      <p class="sn-hint">Ninguna opción viene marcada. Elige y confirma cada grupo: es una decisión del odontólogo.</p>
+    }
+    @for (g of selections(); track g.key) {
+      <fieldset class="sel__group" [attr.aria-describedby]="'sel-st-' + g.key">
+        <legend>{{ g.label }}@if (g.required) { <span aria-hidden="true"> *</span> }</legend>
+
+        @if (!editable()) {
+          @if (g.confirmed.length > 0) {
+            <ul class="sel__read">
+              @for (t of confirmedLabels(g); track t) { <li>{{ t }}</li> }
+            </ul>
+          } @else {
+            <p class="sn-hint">Sin selección confirmada.</p>
+          }
+        } @else {
+          @if (showSuggestion(g)) {
+            <div class="sel__suggest" role="status">
+              <span>Sugerido desde la historia clínica: <strong>{{ suggestionLabels(g) }}</strong> — confirmar</span>
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="useSuggestion(g)">Usar sugerencia</button>
+            </div>
+          }
+          <div class="sel__opts">
+            @for (o of g.options; track o.code) {
+              <label class="sel__opt">
+                @if (g.multiple) {
+                  <input type="checkbox" [checked]="isChecked(g, o)" (change)="toggle(g, o)" />
+                } @else {
+                  <input type="radio" [name]="'sel-' + g.key" [checked]="isChecked(g, o)" (change)="toggle(g, o)" />
+                }
+                <span>{{ o.label }}</span>
+              </label>
+              @if (o.otherText && isChecked(g, o)) {
+                <div class="sn-field sel__other">
+                  <label [for]="'sel-o-' + g.key">Describe «{{ o.label }}» <span aria-hidden="true">*</span></label>
+                  <input
+                    [id]="'sel-o-' + g.key"
+                    type="text"
+                    autocomplete="off"
+                    [attr.maxlength]="otherMax"
+                    [value]="draft(g).other"
+                    (input)="setOther(g, $any($event.target).value)"
+                  />
+                </div>
+              }
+            }
+          </div>
+          <div class="sel__bar">
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="!canConfirm(g)" (click)="confirm(g)">Confirmar selección</button>
+            <span class="sel__state" [id]="'sel-st-' + g.key" role="status">
+              @if (isDirty(g)) {
+                <sn-status-badge tone="warn" label="Cambios sin confirmar" />
+              } @else if (g.confirmed.length > 0) {
+                <sn-status-badge tone="ok" label="Confirmado" />
+              } @else if (g.required) {
+                <sn-status-badge tone="warn" label="Falta confirmar" />
+              }
+            </span>
+          </div>
+        }
+        @if (!editable() && g.required && g.confirmed.length === 0) {
+          <p class="sel__missing" role="status"><sn-status-badge tone="warn" label="Falta confirmar" /></p>
+        }
+      </fieldset>
+    }
+  </section>
+}

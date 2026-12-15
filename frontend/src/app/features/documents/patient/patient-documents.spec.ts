@@ -90,7 +90,7 @@ describe('Documentos del paciente', () => {
       { id: 't2', code: 'Y', name: 'Sin version vigente', docClass: 'OTHER', active: true, currentVersionId: null, currentVersionNo: null, approvedAt: null, latestVersionId: null, latestVersionNo: null, latestStatus: null },
     ];
 
-    function open(minor: boolean, representatives: object[]) {
+    function open(minor: boolean, representatives: object[], planItems: object[] = []) {
       setup(['document:issue', 'document:sign', 'document:read', 'template:manage', 'patient:read', 'service:read']);
       const fixture = TestBed.createComponent(NewDocumentPage);
       fixture.componentRef.setInput('id', 'p1');
@@ -99,6 +99,14 @@ describe('Documentos del paciente', () => {
       http.expectOne('/api/document-templates').flush(CATALOG);
       http.expectOne((r) => r.url === '/api/services').flush([]);
       http.expectOne('/api/patients/p1/representatives').flush(representatives);
+      http.expectOne('/api/patients/p1/clinical-record/treatment-plans').flush(
+        planItems.length > 0 ? [{ id: 'pl1', title: 'Plan sintetico', status: 'PROPUESTO' }] : [],
+      );
+      if (planItems.length > 0) {
+        http.expectOne('/api/patients/p1/clinical-record/treatment-plans/pl1').flush({
+          id: 'pl1', title: 'Plan sintetico', status: 'PROPUESTO', items: planItems,
+        });
+      }
       fixture.detectChanges();
       return { fixture, el: fixture.nativeElement as HTMLElement };
     }
@@ -146,6 +154,32 @@ describe('Documentos del paciente', () => {
       expect(req.request.method).toBe('POST');
       expect(req.request.body.participants.map((p: { role: string }) => p.role)).toEqual(['PATIENT', 'DENTIST', 'LEGAL_REPRESENTATIVE']);
       expect(req.request.body.participants[2].representativeId).toBe('r1');
+      req.flush(document());
+    });
+
+    it('sin plan de tratamiento no ofrece vincular y no envía treatmentItemId', () => {
+      const { fixture, el } = open(false, []);
+      expect(el.querySelector('[data-testid="plan-item"]')).toBeNull();
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }, { role: 'DENTIST', required: true, position: 2 }]);
+      el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      const req = http.expectOne('/api/patient-documents');
+      expect(req.request.body.treatmentItemId).toBeNull();
+      req.flush(document());
+    });
+
+    it('vincula el procedimiento elegido del plan de tratamiento y solo ofrece los abiertos', () => {
+      const { fixture, el } = open(false, [], [
+        { id: 'i1', seq: 1, description: 'Conducto sintetico', status: 'PENDIENTE', toothCode: 36 },
+        { id: 'i2', seq: 2, description: 'Hecho', status: 'REALIZADO', toothCode: 16 },
+      ]);
+      const select = el.querySelector<HTMLSelectElement>('[data-testid="plan-item"]')!;
+      expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['Sin vincular', 'Plan sintetico · 1. Conducto sintetico (diente 36)']);
+      select.value = 'i1';
+      select.dispatchEvent(new Event('change'));
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }, { role: 'DENTIST', required: true, position: 2 }]);
+      el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      const req = http.expectOne('/api/patient-documents');
+      expect(req.request.body.treatmentItemId).toBe('i1');
       req.flush(document());
     });
 
@@ -222,6 +256,30 @@ describe('Documentos del paciente', () => {
       expect(el.querySelectorAll('input[type="checkbox"]').length).toBe(2);
       expect(el.textContent).toContain('con tu sesión');
     });
+
+    it('el profesional puede firmar con su sesión sin trazo: la solicitud no lleva identityChecked ni trazo, y conserva las declaraciones', () => {
+      const { fixture, el, sent } = mount('ORTHODONTIST', []);
+      const sign = () => el.querySelector<HTMLButtonElement>('sn-sticky-actions .sn-btn--gold')!;
+      expect(sign().disabled).toBe(true);   // las declaraciones siguen siendo obligatorias
+      el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((b) => b.click());
+      fixture.detectChanges();
+      expect(sign().disabled).toBe(false);
+      expect(el.textContent).toContain('Firma electrónica autenticada');
+      expect(el.textContent).toContain('(opcional)');
+      sign().click();
+      expect(sent).toHaveLength(1);
+      expect(sent[0].identityChecked).toBeUndefined();
+      expect(sent[0].strokePng ?? null).toBeNull();
+      expect(sent[0].acceptedStatements).toEqual(['READ_COMPLETE', 'EXPRESS_ACCEPTANCE']);
+    });
+
+    it('quien no es profesional sigue necesitando identidad y trazo', () => {
+      const { fixture, el } = mount('WITNESS', []);
+      const sign = () => el.querySelector<HTMLButtonElement>('sn-sticky-actions .sn-btn--gold')!;
+      el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((b) => b.click());
+      fixture.detectChanges();
+      expect(sign().disabled).toBe(true);   // falta el trazo
+    });
   });
 
   describe('detalle', () => {
@@ -243,6 +301,30 @@ describe('Documentos del paciente', () => {
       expect(el.textContent).toContain('las responde quien firma');
       const emit = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes('Emitir documento'))!;
       expect(emit.disabled).toBe(true);
+    });
+
+    it('guarda solo los campos manuales: los del perfil profesional se muestran de solo lectura y no se reenvían', () => {
+      const doc = document({
+        fieldValues: { obs: '', prof: 'Dra. Sintetica' },
+        fields: [
+          { key: 'prof', label: 'Odontólogo responsable', type: 'TEXT', required: true, source: 'PROFESSIONAL', options: null },
+          { key: 'obs', label: 'Observaciones', type: 'TEXT', required: true, source: 'MANUAL', options: null },
+        ],
+      });
+      const { fixture, el } = open(['document:issue', 'document:read'], doc);
+      const prof = el.querySelector<HTMLInputElement>('#f-prof')!;
+      expect(prof.readOnly).toBe(true);
+      expect(prof.value).toBe('Dra. Sintetica');
+      const obs = el.querySelector<HTMLInputElement>('#f-obs')!;
+      obs.value = 'Texto sintetico';
+      obs.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes('Guardar borrador'))!.click();
+      const req = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/patient-documents/d1/fields');
+      expect(JSON.stringify(req.request.body)).toContain('Texto sintetico');
+      expect(JSON.stringify(req.request.body)).not.toContain('prof');
+      expect(JSON.stringify(req.request.body)).not.toContain('Sintetica');
+      req.flush(doc);
     });
 
     it('un documento abierto ofrece firmar solo con document:sign', () => {
@@ -278,6 +360,31 @@ describe('Documentos del paciente', () => {
       expect(el.textContent).toContain('El PDF firmado fue alterado');
     });
 
+    it('la copia diligenciada solo se ofrece con filledCopySha256', () => {
+      const none = open(['document:read', 'document:sign'], document({ status: 'FIRMADO', finalPdfSha256: 'a'.repeat(64) }));
+      expect(none.el.textContent).not.toContain('Descargar copia diligenciada');
+    });
+
+    it('la copia diligenciada se descarga con ?file=filled y la verificación explica su fallo', () => {
+      const filled = document({ status: 'FIRMADO', finalPdfSha256: 'a'.repeat(64), filledCopySha256: 'c'.repeat(64) });
+      const { fixture, el } = open(['document:read', 'document:sign'], filled);
+      expect(el.textContent).toContain('Copia diligenciada · SHA-256 cccccccccccc…');
+      const btn = (t: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes(t))!;
+      btn('Descargar copia diligenciada').click();
+      http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf' && r.params.get('file') === 'filled').flush(new Blob(['x']));
+
+      btn('Verificar integridad').click();
+      http.expectOne('/api/patient-documents/d1/verify').flush({
+        documentId: 'd1', status: 'FIRMADO', templateVersionId: 'v', versionNo: 1, templateOriginalSha256: 'a', templateContentSha256: 'b',
+        issuedPdf: null, finalPdf: null, evidence: [], valid: false, problems: ['FILLED_COPY_NOT_THE_ISSUED_PDF'], checkedAt: '2026-12-12T12:00:00Z',
+        filledCopy: { kind: 'FILLED_COPY', documentSha256: 'c', registrySha256: 'c', actualStatus: 'OK', valid: false },
+      });
+      http.expectOne('/api/patient-documents/d1').flush(filled);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('La copia diligenciada no es el mismo PDF que se emitió.');
+      expect(el.textContent).toContain('no coincide con lo registrado');
+    });
+
     it('con las firmas obligatorias completas, el participante opcional sin firmar figura «No requerida»', () => {
       const d = document({
         status: 'PARCIALMENTE_FIRMADO',
@@ -291,7 +398,19 @@ describe('Documentos del paciente', () => {
       expect(el.textContent).not.toContain('Pendiente');
     });
 
-    it('si falta una firma obligatoria el opcional sigue «Pendiente»', () => {
+    it('si falta una firma obligatoria el testigo opcional sigue «Pendiente»', () => {
+      const d = document({
+        status: 'PENDIENTE_FIRMA',
+        participants: [
+          participant({ id: 'a', role: 'PATIENT', required: true, status: 'PENDING' }),
+          participant({ id: 'w', role: 'WITNESS', required: false, status: 'PENDING' }),
+        ],
+      });
+      const { el } = open(['document:read'], d);
+      expect(el.textContent).not.toContain('No requerida');
+    });
+
+    it('menor: el espacio del paciente figura «No requerida» desde el inicio y no ofrece acciones de firma', () => {
       const d = document({
         status: 'PENDIENTE_FIRMA',
         participants: [
@@ -299,8 +418,20 @@ describe('Documentos del paciente', () => {
           participant({ id: 'b', role: 'LEGAL_REPRESENTATIVE', required: true, status: 'PENDING' }),
         ],
       });
-      const { el } = open(['document:read'], d);
-      expect(el.textContent).not.toContain('No requerida');
+      const { el } = open(['document:read', 'document:sign'], d);
+      const items = Array.from(el.querySelectorAll<HTMLElement>('.parts li'));
+      const child = items.find((li) => li.textContent?.includes('Paciente:'))!;
+      const rep = items.find((li) => li.textContent?.includes('Representante legal:'))!;
+      expect(child.textContent).toContain('No requerida');
+      expect(child.querySelectorAll('button').length).toBe(0);
+      expect(rep.textContent).toContain('Pendiente');
+      expect(Array.from(rep.querySelectorAll('button')).some((b) => b.textContent?.includes('Firmar en persona'))).toBe(true);
+    });
+
+    it('un adulto sin representante conserva sus acciones de firma', () => {
+      const d = document({ status: 'PENDIENTE_FIRMA', participants: [participant({ id: 'a', role: 'PATIENT', required: true, status: 'PENDING' })] });
+      const { el } = open(['document:read', 'document:sign'], d);
+      expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.includes('Firmar en persona'))).toBe(true);
     });
 
     it('anular exige motivo antes de habilitar el botón', () => {

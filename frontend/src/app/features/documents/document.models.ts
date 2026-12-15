@@ -70,6 +70,35 @@ export interface SuggestedSigner {
   places: number;
 }
 
+export type FidelityState = 'NONE' | 'PERSISTED' | 'LEGACY';
+
+/** Immutable assets of a template version: reviewed field map + base PDF generated from the DOCX. */
+export interface FidelityInfo {
+  state: FidelityState;
+  fieldmapSha256: string | null;
+  basePdfSha256: string | null;
+  basePdfSize: number | null;
+  originalSha256: string | null;
+  converter: string | null;
+  attachedAt: string | null;
+  attachedByName: string | null;
+  frozen: boolean;
+  fields: number;
+  signatures: number;
+  selections: number;
+}
+
+export interface FidelityCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface FidelityVerification {
+  ok: boolean;
+  checks: FidelityCheck[];
+}
+
 export interface VersionDetail {
   templateId: string;
   templateCode: string;
@@ -80,6 +109,7 @@ export interface VersionDetail {
   fields: TemplateFieldView[];
   signers: TemplateSignerView[];
   suggestedSigners: SuggestedSigner[];
+  fidelity: FidelityInfo;
 }
 
 export interface FieldInput {
@@ -230,6 +260,33 @@ export interface DocumentFieldView {
   options: string[] | null;
 }
 
+export interface SelectionOptionView {
+  code: string;
+  label: string;
+  exclusive: boolean;
+  otherText: boolean;
+}
+
+export interface SelectionView {
+  key: string;
+  label: string;
+  required: boolean;
+  multiple: boolean;
+  options: SelectionOptionView[];
+  /** Codes already confirmed by the dentist. */
+  confirmed: string[];
+  otherText: string | null;
+  /** Suggestion only (e.g. arch deduced from the plan's tooth); never confirmed. */
+  suggested: string[];
+  suggestionSource: string | null;
+}
+
+export interface SelectionConfirm {
+  key: string;
+  codes: string[];
+  other: string | null;
+}
+
 export interface PatientDocument {
   id: string;
   patientId: string;
@@ -245,6 +302,7 @@ export interface PatientDocument {
   issuedAt: string | null;
   unsignedPdfSha256: string | null;
   finalPdfSha256: string | null;
+  filledCopySha256?: string | null;
   completedAt: string | null;
   annulledAt: string | null;
   annulReason: string | null;
@@ -254,6 +312,8 @@ export interface PatientDocument {
   decisions: DecisionView[];
   sessionEntries: SessionEntryView[];
   fields: DocumentFieldView[];
+  /** Clinical selections of the format; empty (or absent) when the format has none. */
+  selections?: SelectionView[];
 }
 
 export interface ParticipantInput {
@@ -342,6 +402,7 @@ export interface Verification {
   templateContentSha256: string;
   issuedPdf: FileCheck | null;
   finalPdf: FileCheck | null;
+  filledCopy?: FileCheck | null;
   evidence: EvidenceCheck[];
   valid: boolean;
   problems: string[];

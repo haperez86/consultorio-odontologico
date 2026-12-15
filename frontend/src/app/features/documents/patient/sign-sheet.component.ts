@@ -69,7 +69,17 @@ export interface DecisionQuestion {
         </fieldset>
       }
 
-      <sn-signature-pad [label]="'Firma de ' + participant().fullName" (strokeChange)="stroke.set($event)" />
+      @if (isProfessional()) {
+        <p class="sn-hint" id="pro-sign-hint">
+          Firmas con tu sesión iniciada: el documento mostrará «Firma electrónica autenticada» con la fecha y la hora, y la
+          evidencia queda registrada con tu identidad profesional verificada. Si lo deseas, puedes añadir además tu trazo
+          manuscrito.
+        </p>
+      }
+      <sn-signature-pad
+        [label]="isProfessional() ? 'Trazo manuscrito de ' + participant().fullName + ' (opcional)' : 'Firma de ' + participant().fullName"
+        (strokeChange)="stroke.set($event)"
+      />
 
       <sn-sticky-actions>
         <button type="button" class="sn-btn sn-btn--ghost" (click)="closed.emit()">Cancelar</button>
@@ -113,7 +123,8 @@ export class SignSheetComponent {
       this.readComplete() &&
       this.accepted() &&
       this.questions().every((q) => this.answers()[q.key] !== undefined) &&
-      this.stroke() !== null,
+      // The professional signs with the authenticated session (backend method AUTHENTICATED_USER): the stroke is optional.
+      (this.isProfessional() || this.stroke() !== null),
   );
 
   protected answer(key: string, value: 'AUTHORIZE' | 'DENY'): void {

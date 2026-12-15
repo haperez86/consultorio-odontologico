@@ -3,12 +3,24 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { signInWith } from '../../../core/auth/testing';
-import { VersionDetail } from '../document.models';
+import { FidelityInfo, VersionDetail } from '../document.models';
 import { VersionReviewPage } from './version-review.page';
 
 const URL = '/api/document-templates/t1/versions/v1';
 
-function detail(o: { status?: string; intact?: boolean; approvedAt?: string | null; signers?: VersionDetail['signers'] } = {}): VersionDetail {
+function fidelity(o: Partial<FidelityInfo> = {}): FidelityInfo {
+  return {
+    state: 'NONE', fieldmapSha256: null, basePdfSha256: null, basePdfSize: null, originalSha256: null, converter: null,
+    attachedAt: null, attachedByName: null, frozen: false, fields: 0, signatures: 0, selections: 0, ...o,
+  };
+}
+
+const PERSISTED = fidelity({
+  state: 'PERSISTED', fieldmapSha256: 'c'.repeat(64), basePdfSha256: 'd'.repeat(64), basePdfSize: 1234, originalSha256: 'e'.repeat(64),
+  converter: 'LibreOffice 24.2', attachedAt: '2026-03-02T10:00:00Z', attachedByName: 'Ana Gestora', fields: 12, signatures: 2, selections: 5,
+});
+
+function detail(o: { status?: string; intact?: boolean; approvedAt?: string | null; signers?: VersionDetail['signers']; fidelity?: FidelityInfo } = {}): VersionDetail {
   return {
     templateId: 't1',
     templateCode: 'CONS-001',
@@ -36,6 +48,7 @@ function detail(o: { status?: string; intact?: boolean; approvedAt?: string | nu
       { role: 'PATIENT', caption: 'Firma del paciente', places: 1 },
       { role: 'WITNESS', caption: 'Testigo', places: 1 },
     ],
+    fidelity: o.fidelity ?? fidelity(),
   };
 }
 
@@ -277,6 +290,110 @@ describe('VersionReviewPage', () => {
     http.expectOne(`${URL}/deactivate`).flush({ detail: 'Estado inválido.' }, { status: 409, statusText: 'x' });
     fixture.detectChanges();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Estado inválido.');
+  });
+
+  describe('Mapa de campos y PDF base', () => {
+    async function pick(fixture: { detectChanges(): void }, el: HTMLElement, content: string) {
+      const input = el.querySelector<HTMLInputElement>('#fieldmap-file')!;
+      const file = new File([content], 'mapa.json', { type: 'application/json' });
+      Object.defineProperty(input, 'files', { value: { 0: file, length: 1, item: (i: number) => (i === 0 ? file : null) }, configurable: true });
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+    const flushAsync = () => new Promise((r) => setTimeout(r, 50));
+    const attach = (b: (t: string) => HTMLButtonElement | undefined) => b('Adjuntar mapa y generar PDF base')!;
+
+    it('muestra los datos de un mapa persistido con huellas cortas', () => {
+      const { el } = setup(['template:manage'], detail({ fidelity: PERSISTED }));
+      const panel = el.querySelector('.fidelity')!;
+      expect(panel.textContent).toContain('Mapa de campos y PDF base');
+      expect(panel.textContent).toContain('Persistido en esta versión');
+      expect(panel.textContent).toContain('LibreOffice 24.2');
+      expect(panel.textContent).toContain('Ana Gestora');
+      const codes = Array.from(panel.querySelectorAll('code'));
+      expect(codes.map((c) => c.textContent?.trim())).toEqual(['e'.repeat(12), 'd'.repeat(12), 'c'.repeat(12)]);
+      expect(codes[1].getAttribute('title')).toBe('d'.repeat(64));
+      expect(panel.textContent).toContain('DOCX original');
+      expect(panel.textContent).toContain('PDF base');
+      expect(panel.querySelectorAll('a[download]').length).toBe(2);
+    });
+
+    it('estado NONE y LEGACY', () => {
+      const none = setup(['template:manage']);
+      expect(none.el.querySelector('.fidelity')!.textContent).toContain('Sin mapa (formato estructurado)');
+      expect(none.el.querySelector('.fidelity code')).toBeNull();
+      TestBed.resetTestingModule();
+      const legacy = setup(['template:manage'], detail({ fidelity: fidelity({ state: 'LEGACY', fields: 3 }) }));
+      expect(legacy.el.querySelector('.fidelity')!.textContent).toContain('no es autónomo');
+    });
+
+    it('adjunta el mapa con PUT del JSON parseado y refresca', async () => {
+      const { el, fixture, button } = setup(['template:manage']);
+      await pick(fixture, el, '{"fields":[{"key":"a"}]}');
+      attach(button).click();
+      await flushAsync();
+      const req = http.expectOne(`${URL}/fieldmap`);
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ fields: [{ key: 'a' }] });
+      req.flush(detail({ fidelity: PERSISTED }));
+      fixture.detectChanges();
+      expect(el.querySelector('.fidelity [role="status"]')?.textContent).toContain('Mapa y PDF base guardados en esta versión.');
+      expect(el.querySelector('.fidelity')!.textContent).toContain('Persistido en esta versión');
+    });
+
+    it('rechaza un archivo que no es JSON sin enviar nada', async () => {
+      const { el, fixture, button } = setup(['template:manage']);
+      await pick(fixture, el, 'no es json {');
+      attach(button).click();
+      await flushAsync();
+      fixture.detectChanges();
+      http.expectNone(`${URL}/fieldmap`);
+      expect(el.querySelector('.fidelity [role="alert"]')?.textContent).toContain('El archivo no es un JSON válido.');
+    });
+
+    it('muestra el detalle del servidor si falla el adjunto', async () => {
+      const { el, fixture, button } = setup(['template:manage']);
+      await pick(fixture, el, '{}');
+      attach(button).click();
+      await flushAsync();
+      http.expectOne(`${URL}/fieldmap`).flush({ detail: 'La versión ya fue aprobada.' }, { status: 409, statusText: 'x' });
+      fixture.detectChanges();
+      expect(el.querySelector('.fidelity [role="alert"]')?.textContent).toContain('La versión ya fue aprobada.');
+    });
+
+    it('versión fijada: sin selector de archivo y con aviso', () => {
+      const { el } = setup(['template:manage', 'template:approve'], detail({ status: 'CURRENT', approvedAt: '2026-04-01T10:00:00Z', fidelity: { ...PERSISTED, frozen: true } }));
+      expect(el.querySelector('#fieldmap-file')).toBeNull();
+      expect(el.querySelector('.fidelity')!.textContent).toContain('Fijados: esta versión ya fue aprobada. Para cambiar el mapa suba una versión nueva.');
+    });
+
+    it('verificar integridad lista los controles y marca los fallos', () => {
+      const { el, fixture, button } = setup(['template:manage'], detail({ fidelity: PERSISTED }));
+      button('Verificar integridad')!.click();
+      const req = http.expectOne(`${URL}/fidelity/verify`);
+      expect(req.request.method).toBe('GET');
+      req.flush({ ok: false, checks: [{ name: 'PDF base', ok: true, detail: 'coincide' }, { name: 'Mapa', ok: false, detail: 'huella distinta' }] });
+      fixture.detectChanges();
+      const items = el.querySelectorAll('.fidelity__checks li');
+      expect(items.length).toBe(2);
+      expect(items[1].textContent).toContain('Falla');
+      expect(items[1].textContent).toContain('huella distinta');
+      expect(el.querySelector('.fidelity [role="alert"]')).not.toBeNull();
+    });
+
+    it('aprobar con activos que no verifican muestra el 409 del servidor', () => {
+      const { el, fixture, button } = setup(['template:manage', 'template:approve'], detail({ status: 'IN_REVIEW', fidelity: PERSISTED }));
+      button('Aprobar')!.click();
+      fixture.detectChanges();
+      const box = el.querySelector<HTMLInputElement>('#confirm-signers')!;
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) => b.textContent?.trim() === 'Aprobar')!.click();
+      http.expectOne(`${URL}/approve`).flush({ detail: 'El PDF base no coincide con su huella.' }, { status: 409, statusText: 'x' });
+      fixture.detectChanges();
+      expect(el.textContent).toContain('El PDF base no coincide con su huella.');
+    });
   });
 
   it('error de carga ofrece reintentar', () => {

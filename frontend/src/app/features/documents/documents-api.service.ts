@@ -6,6 +6,7 @@ import {
   CreateDocumentRequest,
   DocumentSet,
   DocumentSummary,
+  FidelityVerification,
   FieldInput,
   LinkIssued,
   PatientDocument,
@@ -86,6 +87,24 @@ export class DocumentsApi {
     return `${this.templates}/${templateId}/versions/${versionId}/original`;
   }
 
+  /** Attaches the reviewed field map; the backend generates and stores the base PDF with the version. */
+  attachFieldMap(templateId: string, versionId: string, fieldMap: unknown): Observable<VersionDetail> {
+    return this.http.put<VersionDetail>(`${this.templates}/${templateId}/versions/${versionId}/fieldmap`, fieldMap);
+  }
+
+  verifyFidelity(templateId: string, versionId: string): Observable<FidelityVerification> {
+    return this.http.get<FidelityVerification>(`${this.templates}/${templateId}/versions/${versionId}/fidelity/verify`);
+  }
+
+  /** Download URLs (session cookie), same pattern as the original DOCX. */
+  fieldMapUrl(templateId: string, versionId: string): string {
+    return `${this.templates}/${templateId}/versions/${versionId}/fieldmap`;
+  }
+
+  basePdfUrl(templateId: string, versionId: string): string {
+    return `${this.templates}/${templateId}/versions/${versionId}/base-pdf`;
+  }
+
   // ---- reglas por servicio -------------------------------------------------------------------------------------------
 
   listRules(): Observable<RuleView[]> {
@@ -131,6 +150,10 @@ export class DocumentsApi {
     return this.http.post<PatientDocument>(this.docs, request);
   }
 
+  saveSelections(id: string, selections: Record<string, { codes: string[]; other: string | null }>): Observable<PatientDocument> {
+    return this.http.put<PatientDocument>(`${this.docs}/${id}/selections`, { selections });
+  }
+
   saveFieldValues(id: string, values: Record<string, unknown>): Observable<PatientDocument> {
     return this.http.put<PatientDocument>(`${this.docs}/${id}/fields`, { values });
   }
@@ -139,7 +162,7 @@ export class DocumentsApi {
     return this.http.get(`${this.docs}/${id}/preview`, { responseType: 'blob' });
   }
 
-  pdf(id: string, file: 'final' | 'issued'): Observable<Blob> {
+  pdf(id: string, file: 'final' | 'issued' | 'filled'): Observable<Blob> {
     return this.http.get(`${this.docs}/${id}/pdf`, { params: { file }, responseType: 'blob' });
   }
 

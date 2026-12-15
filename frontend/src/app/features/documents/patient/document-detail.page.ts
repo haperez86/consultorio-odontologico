@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { SessionService } from '../../../core/auth/session.service';
@@ -14,12 +14,14 @@ import {
   ParticipantView,
   PatientDocument,
   ROLE_LABEL,
+  SelectionConfirm,
   SessionInput,
   SignRequest,
   STATUS_LABEL,
   Verification,
 } from '../document.models';
 import { DocumentsApi } from '../documents-api.service';
+import { DocumentSelectionsComponent } from './document-selections.component';
 import { EVENT_LABEL, OPEN_STATUSES, statusTone } from './document-status';
 import { DecisionQuestion, SignSheetComponent } from './sign-sheet.component';
 
@@ -32,12 +34,13 @@ type Dialog = 'issue' | 'annul' | 'expire' | 'reject' | 'revoke-decision' | 'ses
 @Component({
   selector: 'app-document-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SheetComponent, SignSheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [RouterLink, DocumentSelectionsComponent, SheetComponent, SignSheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './document-detail.page.html',
   styleUrl: './document-detail.page.scss',
 })
 export class DocumentDetailPage implements OnInit, OnDestroy {
   private readonly api = inject(DocumentsApi);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly session = inject(SessionService);
 
   /** Parámetros de ruta (withComponentInputBinding): paciente y documento. */
@@ -88,11 +91,19 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
       this.perms().sign
     );
   });
-  protected readonly editableFields = computed(() => (this.doc()?.fields ?? []).filter((f) => f.type !== 'DECISION'));
+  // Fields that come from the verified professional profile are shown read-only and never sent back to the API.
+  protected readonly professionalFields = computed(() =>
+    (this.doc()?.fields ?? []).filter((f) => f.type !== 'DECISION' && f.source === 'PROFESSIONAL'),
+  );
+  protected readonly editableFields = computed(() =>
+    (this.doc()?.fields ?? []).filter((f) => f.type !== 'DECISION' && f.source !== 'PROFESSIONAL'),
+  );
   protected readonly decisionFields = computed(() => (this.doc()?.fields ?? []).filter((f) => f.type === 'DECISION'));
   protected readonly requiredMissing = computed(() =>
     this.editableFields().some((f) => f.required && this.isEmpty(this.values()[f.key])),
   );
+  protected readonly selections = computed(() => this.doc()?.selections ?? []);
+  protected readonly selectionsPending = computed(() => this.selections().some((g) => g.required && g.confirmed.length === 0));
 
   /** Quien responde las autorizaciones: el representante si el documento lo tiene, si no el paciente. */
   protected readonly decider = computed(() => {
@@ -140,6 +151,12 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
       ISSUED_PDF_HASH_DIFFERS_FROM_DOCUMENT: 'La huella del PDF emitido no coincide con la registrada en el documento.',
       FINAL_PDF_MISSING: 'Falta el PDF firmado.',
       EVIDENCE_DOES_NOT_MATCH_ISSUED_PDF: 'Una evidencia de firma no corresponde al PDF emitido.',
+      FILLED_COPY_MISSING_FROM_REGISTRY: 'La copia diligenciada no figura en el registro del documento.',
+      FILLED_COPY_HASH_DIFFERS_FROM_DOCUMENT: 'La huella de la copia diligenciada no coincide con la registrada en el documento.',
+      FILLED_COPY_BYTES_ALTERED_OR_MISSING: 'La copia diligenciada fue alterada o no está en el almacenamiento.',
+      FILLED_COPY_WRONG_TEMPLATE_VERSION: 'La copia diligenciada pertenece a otra versión del formato.',
+      FILLED_COPY_NOT_THE_ISSUED_PDF: 'La copia diligenciada no es el mismo PDF que se emitió.',
+      FILLED_COPY_ASSETS_DIFFER_FROM_DOCUMENT: 'Los recursos de la copia diligenciada no coinciden con los del documento.',
       EVIDENCE_MISSING_OR_UNEXPECTED: 'Falta la evidencia de una firma o sobra una.',
     };
     return map[base] ?? 'Problema de integridad no reconocido.';
@@ -156,7 +173,20 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
   protected notRequired(p: ParticipantView): boolean {
     const all = this.doc()?.participants ?? [];
     return (
+      this.representativeActs(p) ||
       p.status === 'PENDING' && !p.required && all.filter((x) => x.required).every((x) => x.status === 'SIGNED')
+    );
+  }
+
+  /**
+   * A minor's own slot: the legal representative acts and signs for them, so the backend rejects a signature in the
+   * patient's name. The screen shows «No requerida» from the start and offers no signing action.
+   */
+  protected representativeActs(p: ParticipantView): boolean {
+    return (
+      p.role === 'PATIENT' &&
+      p.status === 'PENDING' &&
+      (this.doc()?.participants ?? []).some((x) => x.role === 'LEGAL_REPRESENTATIVE')
     );
   }
 
@@ -243,6 +273,18 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
       }
     }
     return out;
+  }
+
+  /** Saves one confirmed group. Only the document is refreshed so unsaved field edits are not lost. */
+  protected confirmSelection(c: SelectionConfirm): void {
+    this.run(
+      this.api.saveSelections(this.docId(), { [c.key]: { codes: c.codes, other: c.other } }),
+      (d) => {
+        this.doc.set(d);
+        this.notice.set('Selección confirmada.');
+      },
+      'No se pudo confirmar la selección.',
+    );
   }
 
   protected openPreview(): void {
@@ -379,8 +421,9 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
 
   // ---- PDF, verificación, sesiones ------------------------------------------------------------------------------------
 
-  protected download(file: 'final' | 'issued'): void {
-    this.run(this.api.pdf(this.docId(), file), (blob) => this.saveBlob(blob, `documento-${file === 'final' ? 'firmado' : 'emitido'}.pdf`), 'No se pudo descargar el PDF.', false);
+  protected download(file: 'final' | 'issued' | 'filled'): void {
+    const label = { final: 'firmado', issued: 'emitido', filled: 'copia-diligenciada' }[file];
+    this.run(this.api.pdf(this.docId(), file), (blob) => this.saveBlob(blob, `documento-${label}.pdf`), 'No se pudo descargar el PDF.', false);
   }
 
   protected verify(): void {
@@ -443,7 +486,18 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
       error: (err) => {
         this.busy.set(false);
         this.actionError.set(errorMessage(err, fallback));
+        this.revealActionError();
       },
+    });
+  }
+
+  /** The alert sits at the top of a long page: bring it into view so a refusal is never missed (WCAG: status must be perceivable). */
+  private revealActionError(): void {
+    setTimeout(() => {
+      const alert = this.host.nativeElement.querySelector('.sn-page-head ~ .sn-alert[role="alert"]') as HTMLElement | null;
+      alert?.setAttribute('tabindex', '-1');
+      alert?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      alert?.focus?.({ preventScroll: true });
     });
   }
 

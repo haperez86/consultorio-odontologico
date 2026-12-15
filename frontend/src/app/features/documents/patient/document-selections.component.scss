@@ -1,0 +1,84 @@
+.sel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sel__group {
+  border: 1px solid var(--sn-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin: 0;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sel__group legend {
+  font-weight: 600;
+  padding-inline: 0.25rem;
+}
+
+.sel__opts {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sel__opt {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-block-size: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.sel__opt input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+}
+
+.sel__opt input:focus-visible,
+.sel__other input:focus-visible {
+  outline: 2px solid var(--sn-gold);
+  outline-offset: 2px;
+}
+
+.sel__other {
+  margin-inline-start: 1.75rem;
+}
+
+.sel__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--sn-gold);
+  border-radius: 0.5rem;
+}
+
+.sel__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.sel__read {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.sel__missing {
+  margin: 0;
+}
+
+/* Touch target of at least 44 px on every viewport (the shared ghost button is 41 px on desktop). */
+.sel__bar .sn-btn,
+.sel .sn-btn,
+.sel input:not([type='radio']):not([type='checkbox']),
+.sel textarea,
+.sel select {
+  min-height: 44px;
+}

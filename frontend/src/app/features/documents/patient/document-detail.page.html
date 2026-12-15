@@ -38,6 +38,17 @@
         <section class="sn-card sn-card--flat sn-section" aria-labelledby="fields-title">
           <h2 id="fields-title">Datos del documento</h2>
           <p class="sn-hint">Mientras es borrador puedes completarlo. Al emitirlo queda fijo.</p>
+          @if (professionalFields().length > 0) {
+            <div class="sn-form-page" role="group" aria-label="Datos del perfil profesional verificado">
+              <p class="sn-hint">Estos datos salen del perfil profesional verificado y no se editan aquí.</p>
+              @for (f of professionalFields(); track f.key) {
+                <div class="sn-field">
+                  <label [for]="'f-' + f.key">{{ f.label }}</label>
+                  <input [id]="'f-' + f.key" type="text" readonly [value]="str(values()[f.key])" />
+                </div>
+              }
+            </div>
+          }
           <form class="sn-form-page" (submit)="$event.preventDefault(); saveFields()" novalidate>
             @for (f of editableFields(); track f.key) {
               <div class="sn-field">
@@ -89,6 +100,17 @@
         </section>
       }
 
+      @if (selections().length > 0) {
+        <section class="sn-card sn-card--flat sn-section">
+          <app-document-selections
+            [selections]="selections()"
+            [editable]="isDraft() && perms().issue"
+            [busy]="busy()"
+            (confirmed)="confirmSelection($event)"
+          />
+        </section>
+      }
+
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="part-title">
         <h2 id="part-title">Participantes y firmas</h2>
         <ul class="parts">
@@ -101,7 +123,7 @@
                 @if (p.decidedAt) { · {{ formatDateTime(p.decidedAt) }} }
               </p>
               <p><sn-status-badge [label]="participantLabel(p)" [tone]="participantTone(p)" /></p>
-              @if (isOpen() && p.status === 'PENDING' && perms().sign) {
+              @if (isOpen() && p.status === 'PENDING' && perms().sign && !representativeActs(p)) {
                 <div class="sn-row-actions">
                   @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST' || p.userId === session.user()?.id) {
                     <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="startSigning(p)">Firmar en persona</button>
@@ -140,7 +162,7 @@
         </section>
       }
 
-      @if (isSigned() || d.finalPdfSha256) {
+      @if (isSigned() || d.finalPdfSha256 || d.filledCopySha256) {
         <section class="sn-card sn-card--flat sn-section" aria-labelledby="pdf-title">
           <h2 id="pdf-title">PDF e integridad</h2>
           <div class="sn-row-actions">
@@ -150,14 +172,26 @@
             @if (perms().read || perms().sign) {
               <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('issued')">Descargar PDF emitido</button>
             }
+            @if (d.filledCopySha256 && (perms().read || perms().sign)) {
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('filled')">Descargar copia diligenciada</button>
+            }
             @if (perms().read) {
               <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="verify()">Verificar integridad</button>
             }
           </div>
+          @if (d.filledCopySha256; as fh) {
+            <p class="sn-hint filled-hint" [title]="fh">Copia diligenciada · SHA-256 {{ fh.slice(0, 12) }}…</p>
+          }
           @if (verification(); as v) {
             <div [class]="v.valid ? 'sn-notice sn-notice--ok' : 'sn-alert'" [attr.role]="v.valid ? 'status' : 'alert'">
               <strong>{{ v.valid ? 'Integridad verificada' : 'Se encontraron problemas de integridad' }}</strong>
               <span> · {{ formatDateTime(v.checkedAt) }}</span>
+              @if (v.filledCopy; as fc) {
+                <p class="sn-hint" [attr.data-testid]="'filled-copy-check'">
+                  <span aria-hidden="true">{{ fc.valid ? '✔' : '✖' }}</span>
+                  Copia diligenciada: {{ fc.valid ? 'coincide con lo registrado' : 'no coincide con lo registrado' }}
+                </p>
+              }
               @if (v.problems.length > 0) {
                 <ul>@for (p of v.problems; track p) { <li>{{ problemText(p) }}</li> }</ul>
               } @else {
@@ -201,7 +235,10 @@
 
       <div class="sn-row-actions bar">
         @if (isDraft() && perms().issue) {
-          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing()" (click)="dialog.set('issue')">Emitir documento</button>
+          @if (selectionsPending()) {
+            <p class="sn-alert" role="alert">Faltan selecciones clínicas por confirmar para poder emitir.</p>
+          }
+          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing() || selectionsPending()" (click)="dialog.set('issue')">Emitir documento</button>
         }
         @if (canComplete()) {
           <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="complete()">Cerrar como firmado</button>

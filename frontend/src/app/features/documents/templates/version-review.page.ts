@@ -8,6 +8,8 @@ import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.compon
 import { formatDate, formatDateTime } from '../../../shared/util/format';
 import { errorMessage } from '../../../shared/util/http-errors';
 import {
+  FidelityCheck,
+  FidelityState,
   FieldInput,
   FieldType,
   ROLE_LABEL,
@@ -44,6 +46,12 @@ export interface SignerRow {
   /** Vacío = el revisor aún no decidió. Nunca se preselecciona por defecto. */
   decision: SignerDecision;
 }
+
+export const FIDELITY_STATE_VIEW: Record<FidelityState, { label: string; icon: string; tone: 'ok' | 'warn' | 'neutral' }> = {
+  PERSISTED: { label: 'Persistido en esta versión', icon: '✔', tone: 'ok' },
+  LEGACY: { label: 'Solo en directorio transitorio — no es autónomo', icon: '⚠', tone: 'warn' },
+  NONE: { label: 'Sin mapa (formato estructurado)', icon: '○', tone: 'neutral' },
+};
 
 const CHOICE_TYPES: FieldType[] = ['SINGLE_CHOICE', 'MULTI_CHOICE'];
 
@@ -103,6 +111,16 @@ export class VersionReviewPage implements OnInit {
   protected readonly signersConfirmed = signal(false);
   protected readonly validFrom = signal('');
   protected readonly validUntil = signal('');
+
+  // ---- field map and base PDF panel ----
+  protected readonly fidelityView = FIDELITY_STATE_VIEW;
+  protected readonly fidelityBusy = signal(false);
+  protected readonly fidelityMessage = signal<string | null>(null);
+  protected readonly fidelityError = signal<string | null>(null);
+  protected readonly fidelityChecks = signal<FidelityCheck[] | null>(null);
+  protected readonly fieldMapFile = signal<File | null>(null);
+  protected readonly fieldMapLink = computed(() => this.api.fieldMapUrl(this.templateId, this.versionId));
+  protected readonly basePdfLink = computed(() => this.api.basePdfUrl(this.templateId, this.versionId));
 
   protected readonly status = computed(() => this.detail()?.version.status ?? '');
   protected readonly editable = computed(() => this.status() === 'DRAFT' && this.canManage());
@@ -167,6 +185,76 @@ export class VersionReviewPage implements OnInit {
 
   private decisionOf(required: boolean | undefined): SignerDecision {
     return required === undefined ? '' : required ? 'required' : 'optional';
+  }
+
+  // ---- field map and base PDF ----------------------------------------------------------------------------------------
+
+  protected pickFieldMap(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.fieldMapFile.set(input.files?.item(0) ?? null);
+    this.fidelityError.set(null);
+    this.fidelityMessage.set(null);
+  }
+
+  protected async attachFieldMap(): Promise<void> {
+    const file = this.fieldMapFile();
+    if (!file || this.fidelityBusy() || this.detail()?.fidelity?.frozen || !this.canManage()) {
+      return;
+    }
+    this.fidelityError.set(null);
+    this.fidelityMessage.set(null);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await this.readText(file));
+    } catch {
+      this.fidelityError.set('El archivo no es un JSON válido.');
+      return;
+    }
+    this.fidelityBusy.set(true);
+    this.api.attachFieldMap(this.templateId, this.versionId, parsed).subscribe({
+      next: (d) => {
+        this.fidelityBusy.set(false);
+        this.apply(d);
+        this.fieldMapFile.set(null);
+        this.fidelityChecks.set(null);
+        this.fidelityMessage.set('Mapa y PDF base guardados en esta versión.');
+      },
+      error: (e) => {
+        this.fidelityBusy.set(false);
+        this.fidelityError.set(errorMessage(e, 'No se pudo adjuntar el mapa de campos.'));
+      },
+    });
+  }
+
+  protected verifyFidelity(): void {
+    if (this.fidelityBusy()) {
+      return;
+    }
+    this.fidelityBusy.set(true);
+    this.fidelityError.set(null);
+    this.fidelityMessage.set(null);
+    this.api.verifyFidelity(this.templateId, this.versionId).subscribe({
+      next: (r) => {
+        this.fidelityBusy.set(false);
+        this.fidelityChecks.set(r.checks);
+        if (!r.ok) {
+          this.fidelityError.set('La verificación de integridad encontró diferencias. Revisa los controles marcados.');
+        }
+      },
+      error: (e) => {
+        this.fidelityBusy.set(false);
+        this.fidelityError.set(errorMessage(e, 'No se pudo verificar la integridad.'));
+      },
+    });
+  }
+
+  private readText(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(file);
+    });
   }
 
   // ---- editores -----------------------------------------------------------------------------------------------------

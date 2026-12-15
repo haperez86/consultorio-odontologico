@@ -44,6 +44,75 @@
         <div class="sn-alert" role="alert">{{ text }}</div>
       }
 
+      <section class="fidelity" aria-labelledby="fidelity-title">
+        <h2 id="fidelity-title">Mapa de campos y PDF base</h2>
+        @if (d.fidelity; as fi) {
+          <p [class]="'fidelity__state fidelity__state--' + fidelityView[fi.state].tone">
+            <span aria-hidden="true">{{ fidelityView[fi.state].icon }}</span> {{ fidelityView[fi.state].label }}
+          </p>
+          @if (fi.state === 'LEGACY') {
+            <p class="sn-hint">Esta versión no es autónoma: su mapa solo existe en un directorio transitorio del servidor. Adjunta el mapa para guardarlo con la versión.</p>
+          }
+          @if (fi.state !== 'NONE') {
+            <dl class="fidelity__facts">
+              <div><dt>Conversor</dt><dd>{{ fi.converter ?? '—' }}</dd></div>
+              <div><dt>Adjuntado</dt><dd>{{ formatDateTime(fi.attachedAt) }}</dd></div>
+              <div><dt>Adjuntado por</dt><dd>{{ fi.attachedByName ?? '—' }}</dd></div>
+              <div><dt>Campos</dt><dd>{{ fi.fields }}</dd></div>
+              <div><dt>Firmas</dt><dd>{{ fi.signatures }}</dd></div>
+              <div><dt>Selecciones</dt><dd>{{ fi.selections }}</dd></div>
+              <div><dt>DOCX original</dt><dd><code [title]="fi.originalSha256 ?? ''">{{ shortHash(fi.originalSha256) }}</code></dd></div>
+              <div><dt>PDF base</dt><dd><code [title]="fi.basePdfSha256 ?? ''">{{ shortHash(fi.basePdfSha256) }}</code></dd></div>
+              <div><dt>Mapa</dt><dd><code [title]="fi.fieldmapSha256 ?? ''">{{ shortHash(fi.fieldmapSha256) }}</code></dd></div>
+            </dl>
+          }
+
+          @if (fi.frozen) {
+            <p class="sn-hint"><strong>Fijados:</strong> esta versión ya fue aprobada. Para cambiar el mapa suba una versión nueva.</p>
+          } @else if (canManage()) {
+            <div class="sn-field">
+              <label for="fieldmap-file">Seleccionar mapa .json</label>
+              <input id="fieldmap-file" type="file" accept=".json,application/json" [disabled]="fidelityBusy()" (change)="pickFieldMap($event)" />
+            </div>
+            <p class="sn-hint">Después de aprobar la versión, el mapa y el PDF base quedan fijos; cualquier cambio exige subir una versión nueva.</p>
+            <div class="section-actions">
+              <button type="button" class="sn-btn sn-btn--gold" [disabled]="fidelityBusy() || !fieldMapFile()" (click)="attachFieldMap()">
+                {{ fidelityBusy() ? 'Procesando…' : 'Adjuntar mapa y generar PDF base' }}
+              </button>
+            </div>
+          }
+
+          @if (canManage()) {
+            <div class="section-actions">
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="fidelityBusy()" (click)="verifyFidelity()">Verificar integridad</button>
+              @if (fi.state === 'PERSISTED') {
+                <a class="sn-btn sn-btn--ghost" [href]="fieldMapLink()" download>Descargar mapa (.json)</a>
+                <a class="sn-btn sn-btn--ghost" [href]="basePdfLink()" download>Descargar PDF base</a>
+              }
+            </div>
+          }
+        }
+
+        <div aria-live="polite">
+          @if (fidelityMessage(); as text) {
+            <div class="sn-notice" role="status">{{ text }}</div>
+          }
+        </div>
+        @if (fidelityError(); as text) {
+          <div class="sn-alert" role="alert">{{ text }}</div>
+        }
+        @if (fidelityChecks(); as checks) {
+          <ul class="fidelity__checks">
+            @for (c of checks; track c.name) {
+              <li [class.fail]="!c.ok">
+                <span aria-hidden="true">{{ c.ok ? '✔' : '✖' }}</span>
+                <strong>{{ c.name }}</strong>: {{ c.ok ? 'Correcto' : 'Falla' }} — {{ c.detail }}
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
       @if (!editable()) {
         <p class="sn-hint">
           @if (status() === 'DRAFT') { No tienes permiso para editar esta versión. }

@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { SessionService } from '../../../core/auth/session.service';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
 import { errorMessage } from '../../../shared/util/http-errors';
+import { ClinicalRecordApi } from '../../clinical/clinical-record.api';
+import { LinkableItem, PlanDetailRef } from '../../clinical/clinical-record.models';
 import { PatientResponse, RepresentativeResponse } from '../../patients/patient.models';
 import { PatientsApi } from '../../patients/patients-api.service';
 import { ServiceResponse } from '../../services/service.models';
@@ -80,6 +82,25 @@ const LEVEL_LABEL: Record<string, string> = {
                   <p class="sn-notice">Condición sistémica registrada: {{ ds.systemicCondition }}.</p>
                 }
               }
+            </section>
+          }
+
+          @if (planItems().length > 0) {
+            <section class="sn-card sn-card--flat sn-section" aria-labelledby="item-title">
+              <h2 id="item-title">Procedimiento del plan de tratamiento (opcional)</h2>
+              <p class="sn-hint">
+                Si lo vinculas, el formato podrá sugerir la arcada según el diente del procedimiento. La sugerencia nunca se marca sola:
+                el odontólogo debe confirmarla.
+              </p>
+              <label class="sn-field">
+                <span>Procedimiento</span>
+                <select data-testid="plan-item" [value]="treatmentItemId() ?? ''" (change)="selectItem($any($event.target).value)">
+                  <option value="">Sin vincular</option>
+                  @for (i of planItems(); track i.id) {
+                    <option [value]="i.id">{{ i.label }}</option>
+                  }
+                </select>
+              </label>
             </section>
           }
 
@@ -228,6 +249,7 @@ export class NewDocumentPage implements OnInit {
   private readonly servicesApi = inject(ServicesApi);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly clinicalApi = inject(ClinicalRecordApi);
 
   readonly id = input.required<string>();
 
@@ -241,6 +263,9 @@ export class NewDocumentPage implements OnInit {
   protected readonly services = signal<ServiceResponse[]>([]);
   protected readonly representatives = signal<RepresentativeResponse[]>([]);
   protected readonly serviceIds = signal<string[]>([]);
+  /** Open plan items of the patient (empty when the user cannot read the clinical record). */
+  protected readonly planItems = signal<LinkableItem[]>([]);
+  protected readonly treatmentItemId = signal<string | null>(null);
   protected readonly set = signal<DocumentSet | null>(null);
   protected readonly templateId = signal<string | null>(null);
   protected readonly signers = signal<TemplateSignerView[]>([]);
@@ -329,12 +354,42 @@ export class NewDocumentPage implements OnInit {
         this.services.set(services);
         this.representatives.set(representatives.filter((r) => r.active));
         this.status.set('ready');
+        this.loadPlanItems();
       },
       error: (err) => {
         this.loadError.set(errorMessage(err, 'No se pudo preparar el nuevo documento.'));
         this.status.set('error');
       },
     });
+  }
+
+  /** Optional: a user without clinical access simply gets no selector; the backend validates the item belongs to the patient. */
+  private loadPlanItems(): void {
+    this.clinicalApi
+      .plans(this.id())
+      .pipe(catchError(() => of([])))
+      .subscribe((plans) => {
+        const open = plans.filter((p) => p.status !== 'CANCELADO' && p.status !== 'COMPLETADO');
+        if (open.length === 0) {
+          return;
+        }
+        forkJoin(open.map((p) => this.clinicalApi.plan(this.id(), p.id).pipe(catchError(() => of(null))))).subscribe((details) => {
+          const items: LinkableItem[] = [];
+          for (const plan of details.filter((d): d is PlanDetailRef => d !== null)) {
+            for (const item of plan.items) {
+              if (item.status === 'PENDIENTE' || item.status === 'EN_CURSO') {
+                const tooth = item.toothCode ? ` (diente ${item.toothCode})` : '';
+                items.push({ id: item.id, label: `${plan.title} · ${item.seq}. ${item.description}${tooth}` });
+              }
+            }
+          }
+          this.planItems.set(items);
+        });
+      });
+  }
+
+  protected selectItem(itemId: string): void {
+    this.treatmentItemId.set(itemId || null);
   }
 
   protected toggleService(serviceId: string): void {
@@ -420,6 +475,7 @@ export class NewDocumentPage implements OnInit {
         patientId: this.id(),
         templateId: tpl,
         serviceIds: this.serviceIds().length > 0 ? this.serviceIds() : null,
+        treatmentItemId: this.treatmentItemId(),
         documentSetId: null,
         participants,
       })
