@@ -40,7 +40,7 @@ class FilledCopyV19MigrationTest extends AbstractIntegrationTest {
 	private UUID document;
 
 	private void migrate() {
-		Flyway.configure().configuration(flyway.getConfiguration()).target(MigrationVersion.LATEST).load().migrate();
+		Flyway.configure().configuration(flyway.getConfiguration()).target(MigrationVersion.fromVersion("19")).load().migrate();
 	}
 
 	private String appliedVersion() {
