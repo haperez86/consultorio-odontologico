@@ -300,7 +300,23 @@ describe('VersionReviewPage', () => {
       input.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     }
-    const flushAsync = () => new Promise((r) => setTimeout(r, 50));
+    // Deterministic: waits for the real FileReader to finish (its own loadend event), never for a fixed delay.
+    // A timer raced the file IO and failed whenever the full suite loaded the machine.
+    let reads: Promise<void>[] = [];
+    beforeEach(() => {
+      reads = [];
+      const readAsText = FileReader.prototype.readAsText;
+      vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(function (this: FileReader, blob: Blob) {
+        reads.push(new Promise<void>((done) => this.addEventListener('loadend', () => done(), { once: true })));
+        return readAsText.call(this, blob);
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+    const flushAsync = async () => {
+      await Promise.all(reads);
+      await Promise.resolve(); // the component's continuation after its awaited read
+      await Promise.resolve();
+    };
     const attach = (b: (t: string) => HTMLButtonElement | undefined) => b('Adjuntar mapa y generar PDF base')!;
 
     it('muestra los datos de un mapa persistido con huellas cortas', () => {
