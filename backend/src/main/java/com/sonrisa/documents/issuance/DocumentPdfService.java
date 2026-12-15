@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import com.sonrisa.documents.core.DocumentContent;
+import com.sonrisa.documents.fidelity.TemplateFidelityService;
 import com.sonrisa.documents.core.DocumentContent.SignerRole;
 import com.sonrisa.documents.issuance.DocumentRepository.DocRow;
 import com.sonrisa.documents.issuance.DocumentRepository.EvidenceRow;
@@ -27,6 +28,8 @@ import com.sonrisa.documents.render.PdfDocumentRenderer;
 import com.sonrisa.documents.render.PdfDocumentRenderer.RenderContext;
 import com.sonrisa.documents.render.PdfDocumentRenderer.SessionRow;
 import com.sonrisa.documents.render.PdfDocumentRenderer.SignatureView;
+import com.sonrisa.documents.professional.VerifiedProfessional;
+import com.sonrisa.documents.templates.SignatureAreaPolicy;
 import com.sonrisa.documents.templates.StoredTemplateContent;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.shared.web.ApiException;
@@ -50,8 +53,10 @@ class DocumentPdfService {
 	private final FileService files;
 	private final JsonMapper json;
 	private final FidelityPdfService fidelity;
+	private final TemplateFidelityService assets;
 
-	DocumentPdfService(FileService files, JsonMapper json, FidelityPdfService fidelity) {
+	DocumentPdfService(FileService files, JsonMapper json, FidelityPdfService fidelity, TemplateFidelityService assets) {
+		this.assets = assets;
 		this.files = files;
 		this.json = json;
 		this.fidelity = fidelity;
@@ -68,7 +73,24 @@ class DocumentPdfService {
 		if (version.originalFileId() == null || doc.unsignedFileId() == null) {
 			return;
 		}
-		fidelity.mapOf(version.templateCode()).ifPresent(config -> fidelity.assertSameMap(config, read(doc.unsignedFileId(), actor)));
+		mapOf(version).ifPresent(config -> {
+			byte[] issued = read(doc.unsignedFileId(), actor);
+			fidelity.assertSameMap(config, issued);
+			// the base PDF the document was issued on must still be the one persisted with this version
+			assets.persistedBaseSha(version.id()).ifPresent(sha -> {
+				String issuedOn = FidelityPdfService.provenance(issued).get(FidelityPdfService.BASE_KEY);
+				if (issuedOn != null && !issuedOn.equals(sha)) {
+					throw new ApiException(HttpStatus.CONFLICT,
+							"El PDF base del formato no es el usado al emitir este documento. Anule el borrador y emita uno nuevo.");
+				}
+			});
+		});
+	}
+
+	/** Roles that have a signature area in this version: from its field map when it is a clinic format, else from its printed places. */
+	Set<String> rolesWithArea(VersionInfo version) {
+		var map = mapOf(version);
+		return SignatureAreaPolicy.rolesWithArea(parse(version).content(), map);
 	}
 
 	StoredTemplateContent parse(VersionInfo version) {
@@ -89,6 +111,32 @@ class DocumentPdfService {
 		catch (IOException ex) {
 			throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "No fue posible leer un archivo del documento.");
 		}
+	}
+
+	/** The reviewed map of this very version (persisted, hash-checked), else the transitional one; empty for structured formats. */
+	java.util.Optional<com.sonrisa.documents.overlay.FieldMapConfig> mapOf(VersionInfo version) {
+		return version.originalFileId() == null ? java.util.Optional.empty()
+				: assets.mapOf(version.id(), version.templateCode(), true);
+	}
+
+	/** Whether the format prints the clinical record number ({@code record.number} in its map) and whether it is mandatory. */
+	enum RecordNumberUse { NONE, OPTIONAL, REQUIRED }
+
+	RecordNumberUse recordNumberUse(VersionInfo version, List<DocumentRepository.FieldDef> fields) {
+		RecordNumberUse use = RecordNumberUse.NONE;
+		if (version.originalFileId() != null) {
+			var spec = mapOf(version).flatMap(c -> c.fields().stream()
+					.filter(f -> "record.number".equals(f.key())).findFirst());
+			if (spec.isPresent()) {
+				use = spec.get().required() ? RecordNumberUse.REQUIRED : RecordNumberUse.OPTIONAL;
+			}
+		}
+		for (var f : fields) {
+			if ("record_number".equals(f.key())) {
+				use = f.required() ? RecordNumberUse.REQUIRED : (use == RecordNumberUse.NONE ? RecordNumberUse.OPTIONAL : use);
+			}
+		}
+		return use;
 	}
 
 	/** Field values as the text the PDF prints; lists are joined. */
@@ -115,18 +163,25 @@ class DocumentPdfService {
 	 */
 	byte[] render(DocRow doc, VersionInfo version, String traceability, List<ParticipantRow> participants,
 			List<EvidenceRow> evidence, List<SessionRowData> sessions, SonrisaUserDetails actor) {
-		return render(doc, version, traceability, participants, evidence, sessions, actor, false);
+		return render(doc, version, traceability, participants, evidence, sessions, actor, false, null);
+	}
+
+	/** Issuing: {@code professional} is the verified identity that the same transaction freezes in the document's snapshot. */
+	byte[] renderIssued(DocRow doc, VersionInfo version, String traceability, List<ParticipantRow> participants,
+			VerifiedProfessional professional, SonrisaUserDetails actor) {
+		return render(doc, version, traceability, participants, List.of(), List.of(), actor, false, professional);
 	}
 
 	/** Preview of a draft: same path as the issued document, with a notice in the margin and tolerant of missing data. */
-	byte[] renderPreview(DocRow doc, VersionInfo version, List<ParticipantRow> participants, SonrisaUserDetails actor) {
-		return render(doc, version, "VISTA PREVIA - no es el documento emitido", participants, List.of(), List.of(), actor, true);
+	byte[] renderPreview(DocRow doc, VersionInfo version, List<ParticipantRow> participants, VerifiedProfessional professional,
+			SonrisaUserDetails actor) {
+		return render(doc, version, "VISTA PREVIA - no es el documento emitido", participants, List.of(), List.of(), actor, true, professional);
 	}
 
 	private byte[] render(DocRow doc, VersionInfo version, String traceability, List<ParticipantRow> participants,
-			List<EvidenceRow> evidence, List<SessionRowData> sessions, SonrisaUserDetails actor, boolean preview) {
-		var fidelityMap = version.originalFileId() == null ? java.util.Optional.<com.sonrisa.documents.overlay.FieldMapConfig>empty()
-				: fidelity.mapOf(version.templateCode());
+			List<EvidenceRow> evidence, List<SessionRowData> sessions, SonrisaUserDetails actor, boolean preview,
+			VerifiedProfessional professional) {
+		var fidelityMap = mapOf(version);
 		if (fidelityMap.isPresent()) {
 			if (!evidence.isEmpty() && doc.unsignedFileId() != null) {
 				byte[] issued = read(doc.unsignedFileId(), actor);
@@ -135,7 +190,9 @@ class DocumentPdfService {
 				}
 			}
 			else if (evidence.isEmpty()) {
-				return fidelity.issued(fidelityMap.get(), read(version.originalFileId(), actor), printable(doc.fieldValuesJson()),
+				var base = assets.assetsOf(version.id(), version.templateCode(), version.originalFileId(), fileId -> read(fileId, actor))
+						.orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "El formato no tiene mapa ni PDF base."));
+				return fidelity.issued(base.config(), base.originalSha256(), base.basePdf(), printable(doc.fieldValuesJson()), professional,
 						participants, preview ? DocumentService.trace(doc, version) : traceability, preview);
 			}
 		}
@@ -145,12 +202,22 @@ class DocumentPdfService {
 		Map<UUID, ParticipantRow> byId = new HashMap<>();
 		participants.forEach(p -> byId.put(p.id(), p));
 		Map<SignerRole, SignatureView> signatures = new EnumMap<>(SignerRole.class);
-		for (EvidenceRow e : evidence) {
+		Set<SignerRole> places = SignatureAreaPolicy.printedPlaces(stored.content());
+		List<EvidenceRow> ordered = new java.util.ArrayList<>(evidence);
+		// a minor's area is signed by the legal representative, never by the child: the representative is placed first
+		ordered.sort(java.util.Comparator.comparingInt(e -> byId.get(e.participantId()) != null
+				&& "LEGAL_REPRESENTATIVE".equals(byId.get(e.participantId()).role()) ? 0 : 1));
+		for (EvidenceRow e : ordered) {
 			ParticipantRow p = byId.get(e.participantId());
 			if (p == null) {
 				continue;
 			}
-			SignerRole role = SignerRole.valueOf(p.role());
+			// the signature goes to the area of its own participant (the representative uses the patient's area when the
+			// format prints none for them); with no area at all it is not drawn in another participant's space
+			SignerRole role = SignatureAreaPolicy.placeFor(SignerRole.valueOf(p.role()), places).orElse(null);
+			if (role == null) {
+				continue;
+			}
 			String documentText = p.documentNumber() == null ? null
 					: (p.documentType() == null ? "" : p.documentType() + " ") + p.documentNumber();
 			byte[] stroke = e.strokeFileId() == null ? null : read(e.strokeFileId(), actor);

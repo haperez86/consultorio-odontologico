@@ -29,6 +29,7 @@ import com.sonrisa.documents.issuance.DocumentRepository.ParticipantRow;
 import com.sonrisa.documents.overlay.FieldFiller;
 import com.sonrisa.documents.overlay.FieldLocationException;
 import com.sonrisa.documents.overlay.FieldMapConfig;
+import com.sonrisa.documents.professional.VerifiedProfessional;
 import com.sonrisa.documents.overlay.FieldMapConfig.FieldSpec;
 import com.sonrisa.documents.overlay.FieldValueException;
 import com.sonrisa.shared.web.ApiException;
@@ -123,15 +124,22 @@ class FidelityPdfService {
 	 * The document ready to be read and signed: every automatic and professional-confirmed blank filled, signature areas
 	 * still empty. A preview tolerates missing values; issuing does not.
 	 */
-	byte[] issued(FieldMapConfig config, byte[] originalDocx, Map<String, String> snapshot, List<ParticipantRow> participants,
+	byte[] issued(FieldMapConfig config, byte[] originalDocx, Map<String, String> snapshot, VerifiedProfessional professional,
+			List<ParticipantRow> participants,
 			String traceability, boolean preview) {
-		byte[] base = basePdfs.basePdf(originalDocx);
-		Map<String, String> values = new LinkedHashMap<>(automaticValues(config, snapshot, participants));
+		return issued(config, com.sonrisa.documents.importer.DocxPackageValidator.sha256(originalDocx), basePdfs.basePdf(originalDocx),
+				snapshot, professional, participants, traceability, preview);
+	}
+
+	/** V18: draws on a base PDF that already exists (the one persisted with the template version); nothing is converted here. */
+	byte[] issued(FieldMapConfig config, String originalSha256, byte[] base, Map<String, String> snapshot,
+			VerifiedProfessional professional, List<ParticipantRow> participants, String traceability, boolean preview) {
+		Map<String, String> values = new LinkedHashMap<>(automaticValues(config, snapshot, professional, participants));
 		FieldMapConfig effective = preview ? relaxed(config) : config;
 		try {
 			filler.locateSignatures(base, config); // refuse early when a signature area cannot hold a signature
-			byte[] filled = filler.fill(base, effective, values).pdf();
-			return mark(filled, traceability, preview, Map.of(ORIGINAL_KEY, com.sonrisa.documents.importer.DocxPackageValidator.sha256(originalDocx),
+			byte[] filled = filler.fill(base, effective, values, SelectionRules.confirmed(config, snapshot)).pdf();
+			return mark(filled, traceability, preview, Map.of(ORIGINAL_KEY, originalSha256,
 					BASE_KEY, com.sonrisa.documents.importer.DocxPackageValidator.sha256(base), MAP_KEY, mapHash(config)));
 		}
 		catch (FieldValueException ex) {
@@ -151,9 +159,10 @@ class FidelityPdfService {
 	}
 
 	/** Values the system provides: patient and professional data from the frozen snapshot, signers from the participants. */
-	Map<String, String> automaticValues(FieldMapConfig config, Map<String, String> snapshot, List<ParticipantRow> participants) {
+	Map<String, String> automaticValues(FieldMapConfig config, Map<String, String> snapshot, VerifiedProfessional professional,
+			List<ParticipantRow> participants) {
 		ParticipantRow patientSlot = slot(participants, "patient");
-		ParticipantRow professional = slot(participants, "professional");
+		ParticipantRow professionalSlot = slot(participants, "professional");
 		ParticipantRow witness = slot(participants, "witness");
 		Map<String, String> out = new LinkedHashMap<>();
 		for (FieldSpec f : config.fields()) {
@@ -163,16 +172,25 @@ class FidelityPdfService {
 				case "patient.document" -> snapshot.get("patient_document");
 				case "patient.age" -> snapshot.get("patient_age");
 				case "patient.phone" -> snapshot.get("patient_phone");
-				case "professional.name" -> snapshot.get("dentist_name");
-				case "professional.registry" -> snapshot.get("dentist_license");
-				case "professional.specialty" -> snapshot.get("professional_specialty");
+				// The professional's identity is never typed or read from a draft value: it is the verified profile that the
+				// issuing freezes in the document's professional snapshot (same source, same transaction).
+				case "professional.name", "sign.professional.name" -> professional == null ? null : professional.fullName();
+				case "professional.registry", "sign.professional.registry" -> professional == null ? null : professional.licenseNumber();
+				case "professional.specialty" -> professional == null ? null : professional.specialty();
+				case "professional.title" -> professional == null ? null : professional.title();
+				// The declaration «Yo, …, identificado(a) con documento de identidad N.° …» is made by whoever signs on the patient's
+				// side: the patient when an adult, the registered legal representative when a minor. Verified participant records only.
+				case "declarant.name" -> patientSlot == null ? null : patientSlot.fullName();
+				case "declarant.document" -> patientSlot == null || patientSlot.documentNumber() == null || patientSlot.documentNumber().isBlank()
+						? null : patientSlot.documentNumber();
 				case "sign.patient.name" -> patientSlot == null ? null : patientSlot.fullName();
 				case "sign.patient.document" -> patientSlot == null ? null : documentOf(patientSlot);
-				case "sign.professional.name" -> professional == null ? null : professional.fullName();
-				case "sign.professional.registry" -> professional == null ? null : snapshot.get("dentist_license");
 				case "sign.witness.name" -> witness == null ? null : witness.fullName();
 				case "sign.witness.document" -> witness == null ? null : documentOf(witness);
-				default -> key.startsWith("sign.") && key.endsWith(".date") ? null : snapshot.get(key.replace('.', '_'));
+				// the free text of an "other" option is what the dentist typed and confirmed (stored under its dotted key)
+				case "record.number" -> snapshot.get("record_number");
+				default -> key.startsWith(SelectionRules.PREFIX) ? snapshot.get(key)
+						: key.startsWith("sign.") && key.endsWith(".date") ? null : snapshot.get(key.replace('.', '_'));
 			};
 			if (value != null && !value.isBlank()) {
 				out.put(key, value);
@@ -211,7 +229,7 @@ class FidelityPdfService {
 	private static FieldMapConfig relaxed(FieldMapConfig c) {
 		List<FieldSpec> fields = c.fields().stream().map(f -> new FieldSpec(f.key(), f.label(), f.section(), f.column(),
 				f.occurrence(), f.participant(), f.source(), false)).toList();
-		return new FieldMapConfig(c.sections(), c.columns(), fields, c.signatures());
+		return new FieldMapConfig(c.sections(), c.columns(), fields, c.signatures(), c.selections());
 	}
 
 	// ---- signed ----------------------------------------------------------------------------------------------------

@@ -626,13 +626,53 @@ public class SigningService {
 		try {
 			String clean = base64.startsWith("data:") ? base64.substring(base64.indexOf(',') + 1) : base64;
 			byte[] bytes = Base64.getDecoder().decode(clean.strip());
-			if (bytes.length == 0 || bytes.length > MAX_STROKE_BYTES) {
+			if (bytes.length == 0 || bytes.length > MAX_STROKE_BYTES || !isDecodablePng(bytes)) {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La imagen de la firma no es válida.");
 			}
 			return bytes;
 		}
 		catch (IllegalArgumentException ex) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La imagen de la firma no es válida.");
+		}
+	}
+
+	private static final byte[] PNG_MAGIC = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+	private static final int MAX_STROKE_SIDE = 4000;
+
+	/**
+	 * A signature image is accepted only if it really is a PNG that can be decoded completely (signature bytes, CRCs, pixel data),
+	 * so a corrupt image is refused here, before anything is stored or drawn, and never half-signs a document.
+	 */
+	static boolean isDecodablePng(byte[] bytes) {
+		if (bytes.length < PNG_MAGIC.length) {
+			return false;
+		}
+		for (int i = 0; i < PNG_MAGIC.length; i++) {
+			if (bytes[i] != PNG_MAGIC[i]) {
+				return false;
+			}
+		}
+		try (var in = javax.imageio.ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+			var readers = javax.imageio.ImageIO.getImageReadersByFormatName("png");
+			if (in == null || !readers.hasNext()) {
+				return false;
+			}
+			var reader = readers.next();
+			try {
+				reader.setInput(in, true, true);
+				int w = reader.getWidth(0);
+				int h = reader.getHeight(0);
+				if (w < 1 || h < 1 || w > MAX_STROKE_SIDE || h > MAX_STROKE_SIDE) {
+					return false;
+				}
+				return reader.read(0) != null;
+			}
+			finally {
+				reader.dispose();
+			}
+		}
+		catch (java.io.IOException | RuntimeException ex) {
+			return false;
 		}
 	}
 

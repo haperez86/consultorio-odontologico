@@ -19,6 +19,12 @@ class DocumentRepository {
 			UUID documentSetId, String status, String fieldValuesJson, UUID createdBy, OffsetDateTime createdAt, UUID issuedBy,
 			OffsetDateTime issuedAt, UUID unsignedFileId, String unsignedSha, UUID finalFileId, String finalSha,
 			OffsetDateTime completedAt, OffsetDateTime annulledAt, String annulReason) {
+
+		DocRow withFieldValuesJson(String json) {
+			return new DocRow(id, patientId, recordId, encounterId, treatmentItemId, templateVersionId, documentSetId, status, json,
+					createdBy, createdAt, issuedBy, issuedAt, unsignedFileId, unsignedSha, finalFileId, finalSha, completedAt, annulledAt,
+					annulReason);
+		}
 	}
 
 	record VersionInfo(UUID id, UUID templateId, String templateCode, String templateName, boolean templateActive, int versionNo,
@@ -150,11 +156,40 @@ class DocumentRepository {
 				.param("v", json).param("id", id).update();
 	}
 
-	void issue(UUID id, UUID by, UUID pdfFileId, String pdfSha) {
+	void issue(UUID id, UUID by, UUID pdfFileId, String pdfSha, String fieldmapSha, String basePdfSha) {
 		jdbc.sql("""
 				UPDATE patient_document SET status = 'PENDIENTE_FIRMA', issued_by = :by, issued_at = now(),
-				       unsigned_pdf_file_id = :f, unsigned_pdf_sha256 = :h, version = version + 1 WHERE id = :id
-				""").param("by", by).param("f", pdfFileId).param("h", pdfSha).param("id", id).update();
+				       unsigned_pdf_file_id = :f, unsigned_pdf_sha256 = :h, fieldmap_sha256 = :m, base_pdf_sha256 = :b,
+				       version = version + 1 WHERE id = :id
+				""").param("by", by).param("f", pdfFileId).param("h", pdfSha).param("m", fieldmapSha).param("b", basePdfSha)
+				.param("id", id).update();
+	}
+
+	/** The registered filled copy of a document (V19); absent for documents issued before V19 and for structured formats. */
+	record FilledCopy(UUID documentId, UUID templateVersionId, UUID fileId, String sha256, String fieldmapSha256, String basePdfSha256) {
+	}
+
+	void insertFilledCopy(UUID documentId, UUID versionId, UUID fileId, String sha, String fieldmapSha, String basePdfSha, UUID by) {
+		jdbc.sql("""
+				INSERT INTO document_filled_copy (document_id, template_version_id, file_id, sha256, fieldmap_sha256, base_pdf_sha256, created_by)
+				VALUES (:d, :v, :f, :h, :m, :b, :u)
+				""").param("d", documentId).param("v", versionId).param("f", fileId).param("h", sha).param("m", fieldmapSha).param("b", basePdfSha)
+				.param("u", by).update();
+	}
+
+	Optional<FilledCopy> filledCopy(UUID documentId) {
+		return jdbc.sql("SELECT document_id, template_version_id, file_id, sha256, fieldmap_sha256, base_pdf_sha256 FROM document_filled_copy WHERE document_id = :d")
+				.param("d", documentId).query((rs, n) -> new FilledCopy(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class),
+						rs.getString(4), rs.getString(5), rs.getString(6))).optional();
+	}
+
+	/** What the document was issued with (V18); both null for documents issued before it and for structured formats. */
+	record FrozenAssets(String fieldmapSha256, String basePdfSha256) {
+	}
+
+	FrozenAssets frozenAssets(UUID id) {
+		return jdbc.sql("SELECT fieldmap_sha256, base_pdf_sha256 FROM patient_document WHERE id = :id").param("id", id)
+				.query((rs, n) -> new FrozenAssets(rs.getString(1), rs.getString(2))).optional().orElse(new FrozenAssets(null, null));
 	}
 
 	void setStatus(UUID id, String status) {
@@ -240,6 +275,12 @@ class DocumentRepository {
 
 	Optional<UUID> recordOf(UUID patientId) {
 		return jdbc.sql("SELECT id FROM clinical_record WHERE patient_id = :p").param("p", patientId).query(UUID.class).optional();
+	}
+
+	/** The permanent number of the patient's clinical record; empty when there is no record or it has no number yet. */
+	Optional<String> recordNumberOf(UUID patientId) {
+		return jdbc.sql("SELECT record_number FROM clinical_record WHERE patient_id = :p AND record_number IS NOT NULL")
+				.param("p", patientId).query(String.class).optional();
 	}
 
 	boolean encounterBelongsTo(UUID encounterId, UUID recordId) {

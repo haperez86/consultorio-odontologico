@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DocumentDeliveryService {
 
 	public static final String ISSUED = "issued";
+	public static final String FILLED = "filled";
 	public static final String FINAL = "final";
 	/** The untouched DOCX of the exact template version the document was issued from. */
 	public static final String ORIGINAL = "original";
@@ -54,7 +55,7 @@ public class DocumentDeliveryService {
 
 	public record Verification(UUID documentId, String status, UUID templateVersionId, int versionNo, String templateOriginalSha256,
 			String templateContentSha256, FileCheck issuedPdf, FileCheck finalPdf, List<EvidenceCheck> evidence, boolean valid,
-			List<String> problems, Instant checkedAt, FileCheck originalDocx, int signatureImagesChecked) {
+			List<String> problems, Instant checkedAt, FileCheck originalDocx, int signatureImagesChecked, FileCheck filledCopy) {
 	}
 
 	private final DocumentRepository repository;
@@ -82,6 +83,9 @@ public class DocumentDeliveryService {
 		if (ORIGINAL.equals(kind)) {
 			return openOriginal(actor, documentId);
 		}
+		if (FILLED.equals(kind)) {
+			return openFilledCopy(actor, documentId);
+		}
 		boolean wantsFinal = !ISSUED.equals(kind);
 		if (wantsFinal) {
 			DocumentService.requirePermission(actor, DocumentService.READ);
@@ -96,6 +100,22 @@ public class DocumentDeliveryService {
 		}
 		VerifiedDownload stream = files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL);
 		return new Delivery(stream, wantsFinal ? FINAL : ISSUED, documentId);
+	}
+
+	/** The registered filled copy (V19): same readers as the issued PDF; its hash and its link to the document are checked before sending. */
+	private Delivery openFilledCopy(SonrisaUserDetails actor, UUID documentId) {
+		if (!DocumentService.has(actor, DocumentService.READ) && !DocumentService.has(actor, SigningService.SIGN)) {
+			throw new AccessDeniedException("Missing permission " + DocumentService.READ);
+		}
+		DocRow doc = repository.find(documentId).orElseThrow(DocumentService::notFound);
+		var copy = repository.filledCopy(documentId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+				"Este documento no tiene una copia diligenciada registrada."));
+		if (!copy.templateVersionId().equals(doc.templateVersionId()) || !copy.fileId().equals(doc.unsignedFileId())
+				|| !copy.sha256().equals(doc.unsignedSha())) {
+			throw new ApiException(HttpStatus.CONFLICT, "La copia diligenciada no coincide con el documento emitido. No se entrega.");
+		}
+		return new Delivery(files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), copy.fileId(), DocumentPdfService.INTERNAL),
+				FILLED, documentId);
 	}
 
 	/** The DOCX of the template version this document was issued from, checked against its recorded hash before sending. */
@@ -142,6 +162,32 @@ public class DocumentDeliveryService {
 			if (madeFrom != null && !madeFrom.equals(hashes.originalSha256())) {
 				problems.add("ISSUED_PDF_NOT_MADE_FROM_THIS_TEMPLATE_ORIGINAL");
 			}
+			// V18: the map and base PDF frozen with the document are the ones recorded inside its issued PDF
+			var frozen = repository.frozenAssets(documentId);
+			var made = FidelityPdfService.provenance(pdfs.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.email())));
+			if (frozen.fieldmapSha256() != null && !frozen.fieldmapSha256().equals(made.get(FidelityPdfService.MAP_KEY))) {
+				problems.add("ISSUED_PDF_NOT_MADE_WITH_FROZEN_FIELD_MAP");
+			}
+			if (frozen.basePdfSha256() != null && !frozen.basePdfSha256().equals(made.get(FidelityPdfService.BASE_KEY))) {
+				problems.add("ISSUED_PDF_NOT_MADE_WITH_FROZEN_BASE_PDF");
+			}
+		}
+
+		// V19: the registered filled copy is the issued PDF, made from this version's map and base PDF
+		FileCheck filled = null;
+		var copy = repository.filledCopy(documentId).orElse(null);
+		if (copy != null) {
+			filled = check(actor, FILLED, copy.fileId(), copy.sha256(), problems, "FILLED_COPY");
+			var frozen = repository.frozenAssets(documentId);
+			if (!copy.templateVersionId().equals(doc.templateVersionId())) {
+				problems.add("FILLED_COPY_WRONG_TEMPLATE_VERSION");
+			}
+			if (!copy.fileId().equals(doc.unsignedFileId()) || !copy.sha256().equals(doc.unsignedSha())) {
+				problems.add("FILLED_COPY_NOT_THE_ISSUED_PDF");
+			}
+			if (!copy.fieldmapSha256().equals(frozen.fieldmapSha256()) || !copy.basePdfSha256().equals(frozen.basePdfSha256())) {
+				problems.add("FILLED_COPY_ASSETS_DIFFER_FROM_DOCUMENT");
+			}
 		}
 
 		List<ParticipantRow> participants = repository.participants(documentId);
@@ -175,7 +221,7 @@ public class DocumentDeliveryService {
 
 		Verification result = new Verification(documentId, doc.status(), doc.templateVersionId(), version.versionNo(),
 				hashes.originalSha256(), hashes.contentSha256(), issued, fin, List.copyOf(evidence), valid, List.copyOf(problems), Instant.now(),
-				original, strokes);
+				original, strokes, filled);
 		tx.executeWithoutResult(status -> {
 			Map<String, Object> detail = new LinkedHashMap<>();
 			detail.put("valid", valid);

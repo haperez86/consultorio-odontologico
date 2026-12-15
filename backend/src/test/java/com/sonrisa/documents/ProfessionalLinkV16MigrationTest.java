@@ -42,7 +42,7 @@ class ProfessionalLinkV16MigrationTest extends AbstractIntegrationTest {
 	private UUID patient;
 
 	private void migrateToLatest() {
-		Flyway.configure().configuration(flyway.getConfiguration()).target(MigrationVersion.LATEST).load().migrate();
+		Flyway.configure().configuration(flyway.getConfiguration()).target(MigrationVersion.fromVersion("16")).load().migrate();
 	}
 
 	private String appliedVersion() {

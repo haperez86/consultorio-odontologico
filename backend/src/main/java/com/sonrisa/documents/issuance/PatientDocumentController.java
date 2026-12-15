@@ -111,6 +111,16 @@ class PatientDocumentController {
 		return documents.updateFields(actor, id, request.values());
 	}
 
+	record SelectionsRequest(java.util.Map<String, DocumentService.SelectionInput> selections) {
+	}
+
+	/** The dentist confirms the clinical selections (arch, treatment, extractions...) of the format; nothing is selected by default. */
+	@PutMapping("/{id}/selections")
+	@PreAuthorize(ISSUE)
+	DocumentView selections(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id, @RequestBody SelectionsRequest request) {
+		return documents.updateSelections(actor, id, request.selections());
+	}
+
 	@GetMapping("/{id}/preview")
 	@PreAuthorize(ISSUE)
 	ResponseEntity<byte[]> preview(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
@@ -185,14 +195,15 @@ class PatientDocumentController {
 		return signing.recordSession(actor, id, request);
 	}
 
-	/** The signed PDF ({@code file=final}, default) or the one issued for signing ({@code file=issued}); hash verified before sending. */
+	/** The signed PDF ({@code file=final}, default), the one issued for signing ({@code file=issued}) or the registered filled copy ({@code file=filled}, V19); hash verified before sending. */
 	@GetMapping("/{id}/pdf")
 	@PreAuthorize("hasAnyAuthority('document:read','document:sign')")
 	ResponseEntity<StreamingResponseBody> download(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
 			@RequestParam(name = "file", defaultValue = "final") String file) {
 		DocumentDeliveryService.Delivery opened = delivery.open(actor, id, file);
 		boolean original = DocumentDeliveryService.ORIGINAL.equals(opened.kind());
-		String suffix = original ? "-formato-original.docx" : (DocumentDeliveryService.ISSUED.equals(opened.kind()) ? "-emitido.pdf" : "-firmado.pdf");
+		String suffix = original ? "-formato-original.docx" : DocumentDeliveryService.FILLED.equals(opened.kind()) ? "-copia-diligenciada.pdf"
+				: (DocumentDeliveryService.ISSUED.equals(opened.kind()) ? "-emitido.pdf" : "-firmado.pdf");
 		ContentDisposition disposition = ContentDisposition.attachment().filename("documento-" + id + suffix, StandardCharsets.UTF_8).build();
 		StreamingResponseBody body = out -> {
 			VerifiedDownload stream = opened.stream();

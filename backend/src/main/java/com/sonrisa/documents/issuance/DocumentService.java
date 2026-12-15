@@ -34,6 +34,7 @@ import com.sonrisa.documents.professional.ProfessionalSnapshots;
 import com.sonrisa.documents.professional.VerifiedProfessional;
 import com.sonrisa.documents.issuance.DocumentRepository.RepresentativeInfo;
 import com.sonrisa.documents.issuance.DocumentRepository.RoleDef;
+import com.sonrisa.documents.templates.SignatureAreaPolicy;
 import com.sonrisa.documents.issuance.DocumentRepository.UserInfo;
 import com.sonrisa.documents.issuance.DocumentRepository.VersionInfo;
 import com.sonrisa.documents.rules.DocumentRuleService;
@@ -88,7 +89,19 @@ public class DocumentService {
 			java.time.Instant issuedAt, String unsignedPdfSha256, String finalPdfSha256, java.time.Instant completedAt,
 			java.time.Instant annulledAt, String annulReason, JsonNode fieldValues, List<ParticipantView> participants,
 			List<EventView> events, List<DecisionView> decisions, List<SessionEntryView> sessionEntries,
-			List<FieldView> fields) {
+			List<FieldView> fields, List<SelectionView> selections, String filledCopySha256) {
+	}
+
+	/** A clinical selection of the format as the dentist confirms it. {@code suggested} is only a hint: nothing is selected until confirmed. */
+	public record SelectionView(String key, String label, boolean required, boolean multiple, List<OptionView> options,
+			List<String> confirmed, String otherText, List<String> suggested, String suggestionSource) {
+	}
+
+	public record OptionView(String code, String label, boolean exclusive, boolean otherText) {
+	}
+
+	/** What the dentist confirms for one group. */
+	public record SelectionInput(List<String> codes, String other) {
 	}
 
 	/** A field of the template version the document was issued from, so a form can be drawn without reading the template. */
@@ -173,6 +186,7 @@ public class DocumentService {
 		VerifiedProfessional professional = needsProfessional(templateRoles, fields)
 				? requireVerified(professionalUserOf(req.participants(), actor.id())) : null;
 		List<ResolvedParticipant> participants = resolveParticipants(patient, templateRoles, req.participants());
+		requireSignerAreas(version, participants.stream().map(ResolvedParticipant::role).toList());
 		Map<String, Object> values = prefill(patient, professional, fields, participants);
 		mergeFieldValues(values, fields, req.fieldValues());
 
@@ -434,7 +448,10 @@ public class DocumentService {
 			}
 			return pdf.read(doc.finalFileId() != null ? doc.finalFileId() : doc.unsignedFileId(), system);
 		}
-		return pdf.renderPreview(doc, version, repository.participants(id), system);
+		// A draft has no snapshot yet: the preview shows the current verified profile of the person previewing, if any.
+		ProfessionalLookup current = professionals.lookup(actor.id());
+		doc = withRecordNumber(doc, version, repository.fields(doc.templateVersionId()), false);
+		return pdf.renderPreview(doc, version, repository.participants(id), current.isVerified() ? current.professional() : null, system);
 	}
 
 	public DocumentView issue(SonrisaUserDetails actor, UUID id) {
@@ -450,6 +467,7 @@ public class DocumentService {
 						"La versión de la plantilla ya no está vigente; anule este borrador y cree uno nuevo.");
 			}
 			requireIssuable(version);
+			requireSignerAreas(version, repository.participants(id).stream().map(DocumentRepository.ParticipantRow::role).toList());
 			List<FieldDef> fields = repository.fields(doc.templateVersionId());
 			VerifiedProfessional responsible = null;
 			if (needsProfessional(repository.roles(doc.templateVersionId()), fields)) {
@@ -459,6 +477,17 @@ public class DocumentService {
 				// Re-checked at issuing: account, role, link and profile may have changed since the draft.
 				responsible = requireVerified(actor.id());
 				requirePrintedProfessionalIsCurrent(json.readTree(doc.fieldValuesJson()), fields, responsible);
+			}
+			// The clinical record number comes from the record itself and is frozen in the document's values here, before
+			// the PDF is rendered: a later change in the record can never alter an issued document.
+			doc = withRecordNumber(doc, version, fields, true);
+			var selectionMap = selectionMap(version);
+			if (selectionMap.isPresent()) {
+				List<String> unconfirmed = SelectionRules.missing(selectionMap.get(), pdf.printable(doc.fieldValuesJson()));
+				if (!unconfirmed.isEmpty()) {
+					throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+							"El odontólogo debe confirmar estas selecciones antes de emitir: " + String.join(", ", unconfirmed) + ".");
+				}
 			}
 			JsonNode values = json.readTree(doc.fieldValuesJson());
 			List<String> missing = new ArrayList<>();
@@ -471,10 +500,18 @@ public class DocumentService {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Faltan campos obligatorios: " + String.join(", ", missing) + ".");
 			}
 			var system = DocumentPdfService.internalActor(actor.id(), actor.email());
-			byte[] bytes = pdf.render(doc, version, trace(doc, version), repository.participants(id), List.of(), List.of(), system);
+			byte[] bytes = pdf.renderIssued(doc, version, trace(doc, version), repository.participants(id), responsible, system);
 			var stored = files.store(system, "documento-" + id + ".pdf", "application/pdf", FileCategory.DOCUMENT,
 					new ByteArrayInputStream(bytes), DocumentPdfService.INTERNAL);
-			repository.issue(id, actor.id(), stored.id(), stored.sha256());
+			// what this document was made with is frozen with it (V18); structured-renderer PDFs carry no provenance
+			var made = FidelityPdfService.provenance(bytes);
+			repository.issue(id, actor.id(), stored.id(), stored.sha256(), made.get(FidelityPdfService.MAP_KEY),
+					made.get(FidelityPdfService.BASE_KEY));
+			if (made.get(FidelityPdfService.MAP_KEY) != null && made.get(FidelityPdfService.BASE_KEY) != null) {
+				// V19: the filled copy is registered as an artifact of its own, in the same transaction as the issuing
+				repository.insertFilledCopy(id, doc.templateVersionId(), stored.id(), stored.sha256(), made.get(FidelityPdfService.MAP_KEY),
+						made.get(FidelityPdfService.BASE_KEY), actor.id());
+			}
 			if (responsible != null) {
 				// After the issuing UPDATE and in the same transaction: if it fails, nothing is issued.
 				snapshots.record(id, actor.id(), responsible);
@@ -484,6 +521,45 @@ public class DocumentService {
 					Map.of("documentId", id, "pdfSha256", stored.sha256()));
 		});
 		return view(actor, id);
+	}
+
+	static final String NO_RECORD_NUMBER = "El paciente no tiene número de historia clínica. Un odontólogo debe asignarlo en su "
+			+ "historia clínica antes de emitir este formato.";
+
+	/**
+	 * Puts the patient's clinical record number (never a typed value) in the document's values when the format prints it.
+	 * A format that requires it cannot be issued without it; one that does not print it is not affected.
+	 *
+	 * @param persist whether the frozen value is stored in the draft (issuing) or only used for the preview
+	 */
+	private DocRow withRecordNumber(DocRow doc, VersionInfo version, List<FieldDef> fields, boolean persist) {
+		DocumentPdfService.RecordNumberUse use = pdf.recordNumberUse(version, fields);
+		if (use == DocumentPdfService.RecordNumberUse.NONE) {
+			return doc;
+		}
+		Optional<String> number = repository.recordNumberOf(doc.patientId());
+		if (number.isEmpty()) {
+			if (use == DocumentPdfService.RecordNumberUse.REQUIRED && persist) {
+				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_RECORD_NUMBER);
+			}
+			// no number: whatever was typed by hand is not the record's number
+			if (!json.readTree(doc.fieldValuesJson()).has("record_number")) {
+				return doc;
+			}
+		}
+		Map<String, Object> values = new LinkedHashMap<>();
+		json.readTree(doc.fieldValuesJson()).properties().forEach(e -> values.put(e.getKey(), plain(e.getValue())));
+		if (number.isPresent()) {
+			values.put("record_number", number.get());
+		}
+		else {
+			values.remove("record_number");
+		}
+		String updated = json.writeValueAsString(values);
+		if (persist) {
+			repository.updateFieldValues(doc.id(), updated);
+		}
+		return doc.withFieldValuesJson(updated);
 	}
 
 	static String trace(DocRow doc, VersionInfo version) {
@@ -558,7 +634,85 @@ public class DocumentService {
 				repository.sessionEntries(id).stream().map(s -> new SessionEntryView(s.id(), s.sessionDate(), s.procedure(),
 						s.toothCode(), s.wireText(), s.correctsId(), s.signatureFileId() != null)).toList(),
 				repository.fields(doc.templateVersionId()).stream().map(f -> new FieldView(f.key(), f.label(), f.type(), f.required(),
-						f.source(), f.optionsJson() == null ? null : json.readTree(f.optionsJson()))).toList());
+						f.source(), f.optionsJson() == null ? null : json.readTree(f.optionsJson()))).toList(),
+				selectionViews(doc, version), repository.filledCopy(id).map(c -> c.sha256()).orElse(null));
+	}
+
+	private Optional<com.sonrisa.documents.overlay.FieldMapConfig> selectionMap(VersionInfo version) {
+		return version.originalFileId() == null ? Optional.empty() : pdf.mapOf(version).filter(c -> !c.selections().isEmpty());
+	}
+
+	private List<SelectionView> selectionViews(DocRow doc, VersionInfo version) {
+		var map = selectionMap(version);
+		if (map.isEmpty()) {
+			return List.of();
+		}
+		Map<String, String> values = pdf.printable(doc.fieldValuesJson());
+		Map<String, java.util.Set<String>> confirmed = SelectionRules.confirmed(map.get(), values);
+		String arch = "BORRADOR".equals(doc.status()) ? archOfTreatedTooth(doc) : null;
+		List<SelectionView> out = new ArrayList<>();
+		for (var g : map.get().selections()) {
+			List<String> suggested = arch != null && "ARCH_OF_TOOTH".equals(g.suggest()) && g.options().stream().anyMatch(o -> o.code().equals(arch))
+					? List.of(arch) : List.of();
+			out.add(new SelectionView(g.key(), g.label(), g.required(), g.multiple(),
+					g.options().stream().map(o -> new OptionView(o.code(), o.label(), o.exclusive(), o.otherText())).toList(),
+					List.copyOf(confirmed.get(g.key())), values.get(SelectionRules.otherValueKey(g)), suggested,
+					suggested.isEmpty() ? null : "Diente del plan de tratamiento de la historia clínica"));
+		}
+		return out;
+	}
+
+	/** SUPERIOR or INFERIOR from the FDI code of the tooth of the linked treatment item, or null; only ever a suggestion. */
+	private String archOfTreatedTooth(DocRow doc) {
+		if (doc.recordId() == null || doc.treatmentItemId() == null) {
+			return null;
+		}
+		return repository.itemContext(doc.treatmentItemId(), doc.recordId()).map(ctx -> ctx.toothCode()).map(code -> {
+			int quadrant = code / 10;
+			return quadrant == 1 || quadrant == 2 || quadrant == 5 || quadrant == 6 ? "SUPERIOR"
+					: quadrant == 3 || quadrant == 4 || quadrant == 7 || quadrant == 8 ? "INFERIOR" : null;
+		}).orElse(null);
+	}
+
+	/**
+	 * The dentist confirms the clinical selections of the format. Only what is sent is stored; an empty list of codes clears
+	 * the group. The server never selects anything by itself.
+	 */
+	public DocumentView updateSelections(SonrisaUserDetails actor, UUID id, Map<String, SelectionInput> input) {
+		requirePermission(actor, ISSUE);
+		tx.executeWithoutResult(status -> {
+			DocRow doc = lockDocument(id);
+			if (!"BORRADOR".equals(doc.status())) {
+				throw new ApiException(HttpStatus.CONFLICT, "Un documento emitido no se puede modificar.");
+			}
+			VersionInfo version = repository.version(doc.templateVersionId()).orElseThrow();
+			var map = selectionMap(version).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Este formato no tiene selecciones clínicas."));
+			Map<String, Object> values = new LinkedHashMap<>();
+			json.readTree(doc.fieldValuesJson()).properties().forEach(e -> values.put(e.getKey(), plain(e.getValue())));
+			for (Map.Entry<String, SelectionInput> e : (input == null ? Map.<String, SelectionInput>of() : input).entrySet()) {
+				var group = map.selection(e.getKey())
+						.orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "La selección «" + e.getKey() + "» no existe en este formato."));
+				List<String> codes = e.getValue() == null || e.getValue().codes() == null ? List.of() : e.getValue().codes();
+				String other = e.getValue() == null ? null : e.getValue().other();
+				SelectionRules.validate(group, codes, other);
+				if (codes.isEmpty()) {
+					values.remove(SelectionRules.valueKey(group));
+				}
+				else {
+					values.put(SelectionRules.valueKey(group), new ArrayList<>(new java.util.LinkedHashSet<>(codes)));
+				}
+				if (other == null || other.isBlank()) {
+					values.remove(SelectionRules.otherValueKey(group));
+				}
+				else {
+					values.put(SelectionRules.otherValueKey(group), other.strip());
+				}
+			}
+			repository.updateFieldValues(id, json.writeValueAsString(values));
+			audit.record(AuditEventType.DOCUMENT_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("documentId", id, "selectionsChanged", input == null ? 0 : input.size()));
+		});
+		return view(actor, id);
 	}
 
 	public List<SummaryView> listForPatient(SonrisaUserDetails actor, UUID patientId) {
@@ -677,6 +831,14 @@ public class DocumentService {
 	public ProfessionalLookup professionalStatus(SonrisaUserDetails actor) {
 		requirePermission(actor, ISSUE);
 		return professionals.lookup(actor.id());
+	}
+
+	/** Every participant needs a signature area of their own in the format: a signature is never drawn in someone else's space. */
+	private void requireSignerAreas(VersionInfo version, List<String> participantRoles) {
+		List<String> missing = SignatureAreaPolicy.withoutArea(participantRoles, pdf.rolesWithArea(version));
+		if (!missing.isEmpty()) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, SignatureAreaPolicy.message(missing));
+		}
 	}
 
 	private static void requireIssuable(VersionInfo version) {

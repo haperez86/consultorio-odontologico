@@ -112,7 +112,8 @@ class ClinicFormatsSignedFlowTest {
 					people.add(witness);
 				}
 
-				byte[] issued = service.issued(config, docx, snapshot(sc.minor()), people, "trace", false);
+				byte[] issued = service.issued(config, docx, snapshot(sc.minor()),
+						new com.sonrisa.documents.professional.VerifiedProfessional(java.util.UUID.randomUUID(), "Odontologo Sintetico Ruiz", "RP-12345", "Endodoncia"), people, "trace", false);
 				String tag = name + "_" + sc.label();
 				try (PDDocument d = Loader.loadPDF(issued)) {
 					assertThat(d.getNumberOfPages()).as(tag + " pages").isEqualTo(basePages);
