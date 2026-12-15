@@ -70,7 +70,16 @@ public class DocumentService {
 	}
 
 	public record ParticipantView(UUID id, String role, String fullName, String documentType, String documentNumber,
-			String relationship, boolean required, int position, String status, java.time.Instant decidedAt, UUID userId) {
+			String relationship, boolean required, int position, String status, java.time.Instant decidedAt, UUID userId,
+			RepresentationView representation) {
+	}
+
+	/**
+	 * Validity of the legal representation behind a representative participant (V21). While the participant has not
+	 * signed it is evaluated live on every read; once signed it is the evidence kept at signing ({@code atSigning}).
+	 */
+	public record RepresentationView(String state, boolean valid, java.time.LocalDate validFrom, java.time.LocalDate validUntil,
+			boolean openEnded, java.time.LocalDate evaluatedOn, boolean atSigning, String message) {
 	}
 
 	public record EventView(String type, UUID participantId, java.time.Instant occurredAt) {
@@ -113,6 +122,7 @@ public class DocumentService {
 	}
 
 	private final DocumentRepository repository;
+	private final RepresentationGuard representation;
 	private final DocumentPdfService pdf;
 	private final FileService files;
 	private final DocumentRuleService rules;
@@ -125,7 +135,7 @@ public class DocumentService {
 
 	DocumentService(DocumentRepository repository, DocumentPdfService pdf, FileService files, DocumentRuleService rules,
 			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
-			ProfessionalProfileResolver professionals, ProfessionalSnapshots snapshots,
+			ProfessionalProfileResolver professionals, ProfessionalSnapshots snapshots, RepresentationGuard representation,
 			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
 		this.repository = repository;
 		this.pdf = pdf;
@@ -136,6 +146,7 @@ public class DocumentService {
 		this.tx = new TransactionTemplate(transactionManager);
 		this.professionals = professionals;
 		this.snapshots = snapshots;
+		this.representation = representation;
 		this.minorAgeYears = minorAgeYears;
 	}
 
@@ -185,7 +196,7 @@ public class DocumentService {
 				.map(ParticipantInput::userId).toList(), actor.id());
 		VerifiedProfessional professional = needsProfessional(templateRoles, fields)
 				? requireVerified(professionalUserOf(req.participants(), actor.id())) : null;
-		List<ResolvedParticipant> participants = resolveParticipants(patient, templateRoles, req.participants());
+		List<ResolvedParticipant> participants = resolveParticipants(actor, patient, templateRoles, req.participants());
 		requireSignerAreas(version, participants.stream().map(ResolvedParticipant::role).toList());
 		Map<String, Object> values = prefill(patient, professional, fields, participants);
 		mergeFieldValues(values, fields, req.fieldValues());
@@ -197,6 +208,9 @@ public class DocumentService {
 			for (ResolvedParticipant p : participants) {
 				repository.insertParticipant(UUID.randomUUID(), id, p.role(), p.fullName(), p.documentType(), p.documentNumber(),
 						p.relationship(), p.representativeId(), p.userId(), p.required(), p.position());
+				if (p.representation() != null) {
+					representation.recordValidated("CREATE", patient.id(), id, p.representativeId(), p.representation(), actor.id(), actor.email());
+				}
 			}
 			repository.insertEvent(id, null, "CREATED", actor.id(), "{}");
 			audit.record(AuditEventType.DOCUMENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
@@ -206,14 +220,15 @@ public class DocumentService {
 	}
 
 	private record ResolvedParticipant(String role, String fullName, String documentType, String documentNumber,
-			String relationship, UUID representativeId, UUID userId, boolean required, int position) {
+			String relationship, UUID representativeId, UUID userId, boolean required, int position,
+			RepresentationGuard.Check representation) {
 	}
 
 	/**
 	 * Builds the participants from what the template defines. A patient who is a minor signs through a legal
 	 * representative (CA-27); apart from that, nothing is required that the template does not name.
 	 */
-	private List<ResolvedParticipant> resolveParticipants(PatientInfo patient, List<RoleDef> templateRoles,
+	private List<ResolvedParticipant> resolveParticipants(SonrisaUserDetails actor, PatientInfo patient, List<RoleDef> templateRoles,
 			List<ParticipantInput> input) {
 		if (input == null || input.isEmpty()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique los participantes del documento.");
@@ -242,15 +257,14 @@ public class DocumentService {
 			int position = counters.merge(role, 1, Integer::sum) - 1;
 			out.add(switch (role) {
 				case "PATIENT" -> new ResolvedParticipant(role, patient.firstName() + " " + patient.lastName(), patient.documentType(),
-						patient.documentNumber(), null, null, null, required, position);
+						patient.documentNumber(), null, null, null, required, position, null);
 				case "LEGAL_REPRESENTATIVE" -> {
-					RepresentativeInfo rep = in.representativeId() == null ? null : repository.representative(in.representativeId()).orElse(null);
-					if (rep == null || !rep.patientId().equals(patient.id()) || !rep.active()) {
-						throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
-								"El representante legal debe ser uno registrado y activo del paciente.");
-					}
+					// V21: registered, the patient's own and currently valid (active, within its dates); read fresh from the database.
+					RepresentationGuard.Check check = representation.enforce("CREATE", patient.id(), null, in.representativeId(),
+							actor.id(), actor.email());
+					RepresentativeInfo rep = repository.representative(in.representativeId()).orElseThrow();
 					yield new ResolvedParticipant(role, rep.fullName(), rep.documentType(), rep.documentNumber(), rep.relationship(),
-							rep.id(), null, required, position);
+							rep.id(), null, required, position, check);
 				}
 				case "DENTIST", "ORTHODONTIST" -> {
 					UserInfo user = in.userId() == null ? null : repository.user(in.userId()).orElse(null);
@@ -259,14 +273,14 @@ public class DocumentService {
 								"El profesional debe ser un usuario activo con permiso para firmar documentos.");
 					}
 					// The printed identity is the official professional profile, not the account's display name.
-					yield new ResolvedParticipant(role, requireVerified(user.id()).fullName(), null, null, null, null, user.id(), required, position);
+					yield new ResolvedParticipant(role, requireVerified(user.id()).fullName(), null, null, null, null, user.id(), required, position, null);
 				}
 				default -> {
 					if (in.fullName() == null || in.fullName().isBlank() || in.fullName().length() > 150) {
 						throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el nombre del testigo.");
 					}
 					yield new ResolvedParticipant(role, in.fullName().strip(), blankToNull(in.documentType()),
-							blankToNull(in.documentNumber()), null, null, null, required, position);
+							blankToNull(in.documentNumber()), null, null, null, required, position, null);
 				}
 			});
 		}
@@ -457,6 +471,7 @@ public class DocumentService {
 	public DocumentView issue(SonrisaUserDetails actor, UUID id) {
 		requirePermission(actor, ISSUE);
 		tx.executeWithoutResult(status -> {
+			List<Map<String, Object>> issuedRepresentations = new ArrayList<>();
 			DocRow doc = lockDocument(id);
 			if (!"BORRADOR".equals(doc.status())) {
 				throw new ApiException(HttpStatus.CONFLICT, "El documento ya fue emitido.");
@@ -468,6 +483,13 @@ public class DocumentService {
 			}
 			requireIssuable(version);
 			requireSignerAreas(version, repository.participants(id).stream().map(DocumentRepository.ParticipantRow::role).toList());
+			// V21: the legal representation is checked again at issue; a representation that expired or was deactivated since the draft blocks it.
+			for (DocumentRepository.ParticipantRow rp : repository.participants(id)) {
+				if ("LEGAL_REPRESENTATIVE".equals(rp.role())) {
+					issuedRepresentations.add(representation.require("ISSUE", doc.patientId(), id, rp.representativeId(), actor.id(),
+							actor.email()).evidence(rp.representativeId()));
+				}
+			}
 			List<FieldDef> fields = repository.fields(doc.templateVersionId());
 			VerifiedProfessional responsible = null;
 			if (needsProfessional(repository.roles(doc.templateVersionId()), fields)) {
@@ -516,7 +538,8 @@ public class DocumentService {
 				// After the issuing UPDATE and in the same transaction: if it fails, nothing is issued.
 				snapshots.record(id, actor.id(), responsible);
 			}
-			repository.insertEvent(id, null, "ISSUED", actor.id(), "{}");
+			repository.insertEvent(id, null, "ISSUED", actor.id(),
+					issuedRepresentations.isEmpty() ? "{}" : json.writeValueAsString(Map.of("representations", issuedRepresentations)));
 			audit.record(AuditEventType.DOCUMENT_ISSUED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 					Map.of("documentId", id, "pdfSha256", stored.sha256()));
 		});
@@ -627,7 +650,7 @@ public class DocumentService {
 				instant(doc.annulledAt()), doc.annulReason(), json.readTree(doc.fieldValuesJson()),
 				repository.participants(id).stream().map(p -> new ParticipantView(p.id(), p.role(), p.fullName(), p.documentType(),
 						p.documentNumber(), p.relationship(), p.required(), p.position(), p.status(), instant(p.decidedAt()),
-						p.userId())).toList(),
+						p.userId(), representationView(doc, p))).toList(),
 				repository.events(id).stream().map(e -> new EventView(e.type(), e.participantId(), e.occurredAt().toInstant())).toList(),
 				decisions.stream().map(d -> new DecisionView(d.id(), d.participantId(), d.key(), d.decision(), d.decidedAt().toInstant(),
 						d.replacesId(), !replaced.contains(d.id()))).toList(),
@@ -636,6 +659,32 @@ public class DocumentService {
 				repository.fields(doc.templateVersionId()).stream().map(f -> new FieldView(f.key(), f.label(), f.type(), f.required(),
 						f.source(), f.optionsJson() == null ? null : json.readTree(f.optionsJson()))).toList(),
 				selectionViews(doc, version), repository.filledCopy(id).map(c -> c.sha256()).orElse(null));
+	}
+
+	/** Null unless the participant is a legal representative with a registered representation. */
+	private RepresentationView representationView(DocRow doc, DocumentRepository.ParticipantRow p) {
+		if (!"LEGAL_REPRESENTATIVE".equals(p.role()) || p.representativeId() == null) {
+			return null;
+		}
+		if ("SIGNED".equals(p.status())) {
+			// Evidence kept at signing; documents signed before V21 have none and show no validity (they are not re-judged).
+			return repository.signedRepresentation(p.id()).map(raw -> {
+				var n = json.readTree(raw);
+				var from = java.time.LocalDate.parse(n.get("validFrom").asText());
+				var until = n.hasNonNull("validUntil") ? java.time.LocalDate.parse(n.get("validUntil").asText()) : null;
+				var check = RepresentationGuard.evaluate(n.get("active").asBoolean(), from, until,
+						java.time.LocalDate.parse(n.get("evaluatedOn").asText()));
+				return toView(check, true);
+			}).orElse(null);
+		}
+		return repository.representative(p.representativeId())
+				.map(r -> toView(RepresentationGuard.evaluate(r.active(), r.validFrom(), r.validUntil(), representation.today()), false))
+				.orElse(null);
+	}
+
+	private static RepresentationView toView(RepresentationGuard.Check c, boolean atSigning) {
+		return new RepresentationView(c.state().name(), c.valid(), c.validFrom(), c.validUntil(), c.openEnded(), c.evaluatedOn(),
+				atSigning, c.message());
 	}
 
 	private Optional<com.sonrisa.documents.overlay.FieldMapConfig> selectionMap(VersionInfo version) {

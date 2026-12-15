@@ -100,6 +100,7 @@ public class SigningService {
 	private final DocumentPdfService pdf;
 	private final DocumentService documents;
 	private final ProfessionalSnapshots snapshots;
+	private final RepresentationGuard representation;
 	private final FileService files;
 	private final AuditService audit;
 	private final JsonMapper json;
@@ -111,7 +112,7 @@ public class SigningService {
 	private final boolean echoSecrets;
 
 	SigningService(DocumentRepository repository, DocumentPdfService pdf, DocumentService documents, ProfessionalSnapshots snapshots, FileService files,
-			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
+			RepresentationGuard representation, AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
 			@Value("${sonrisa.documents.signing-link-ttl-seconds:172800}") long linkTtlSeconds,
 			@Value("${sonrisa.documents.signing-link-max-attempts:5}") int maxAttempts,
 			@Value("${sonrisa.documents.simulated-delivery-echo:true}") boolean echoSecrets) {
@@ -119,6 +120,7 @@ public class SigningService {
 		this.pdf = pdf;
 		this.documents = documents;
 		this.snapshots = snapshots;
+		this.representation = representation;
 		this.files = files;
 		this.audit = audit;
 		this.json = json;
@@ -183,6 +185,9 @@ public class SigningService {
 			ParticipantRow p = openParticipant(doc, participantId);
 			if (isProfessional(p)) {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Los profesionales firman con su sesión, no con un enlace.");
+			}
+			if ("LEGAL_REPRESENTATIVE".equals(p.role()) && p.representativeId() != null) {
+				representation.require("LINK", doc.patientId(), documentId, p.representativeId(), actor.id(), actor.email());
 			}
 			repository.revokeActiveLinks(p.id());
 			String token = randomToken();
@@ -359,6 +364,11 @@ public class SigningService {
 	private SignResult record(DocRow doc, ParticipantRow p, String method, String verification, Map<String, Object> verificationDetail,
 			SignRequest req, UUID recordedBy, SonrisaUserDetails fileActor, ClientContext ctx, String actorEmail) {
 		pdf.assertSignable(doc, repository.version(doc.templateVersionId()).orElseThrow(), fileActor);
+		if ("LEGAL_REPRESENTATIVE".equals(p.role()) && p.representativeId() != null) {
+			// V21: validity is read again at the moment of signing (never from the draft, the link or the client); the evidence is kept.
+			verificationDetail.put("representation", representation
+					.require("SIGN", doc.patientId(), doc.id(), p.representativeId(), recordedBy, actorEmail).evidence(p.representativeId()));
+		}
 		if (!Boolean.TRUE.equals(req.readComplete())) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Debe confirmar la lectura completa del documento.");
 		}

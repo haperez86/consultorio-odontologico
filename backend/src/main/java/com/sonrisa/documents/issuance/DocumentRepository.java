@@ -42,7 +42,7 @@ class DocumentRepository {
 	}
 
 	record RepresentativeInfo(UUID id, UUID patientId, String fullName, String documentType, String documentNumber,
-			String relationship, boolean active) {
+			String relationship, boolean active, LocalDate validFrom, LocalDate validUntil) {
 	}
 
 	record UserInfo(UUID id, String email, String displayName, boolean enabled, boolean canSign) {
@@ -256,11 +256,12 @@ class DocumentRepository {
 
 	Optional<RepresentativeInfo> representative(UUID id) {
 		return jdbc.sql("""
-				SELECT id, patient_id, full_name, document_type, document_number, relationship, active
+				SELECT id, patient_id, full_name, document_type, document_number, relationship, active, valid_from, valid_until
 				  FROM patient_representative WHERE id = :id
 				""").param("id", id).query((rs, n) -> new RepresentativeInfo(rs.getObject("id", UUID.class),
 				rs.getObject("patient_id", UUID.class), rs.getString("full_name"), rs.getString("document_type"),
-				rs.getString("document_number"), rs.getString("relationship"), rs.getBoolean("active"))).optional();
+				rs.getString("document_number"), rs.getString("relationship"), rs.getBoolean("active"),
+				rs.getObject("valid_from", LocalDate.class), rs.getObject("valid_until", LocalDate.class))).optional();
 	}
 
 	Optional<UserInfo> user(UUID id) {
@@ -367,6 +368,12 @@ class DocumentRepository {
 				.param("dn", signerDocNumber, Types.VARCHAR).param("ver", verification).param("vd", verificationDetailJson)
 				.param("acc", acceptedStatementsJson).param("sha", documentSha).param("sf", strokeFileId, Types.OTHER)
 				.param("ss", strokeSha, Types.VARCHAR).param("by", recordedBy, Types.OTHER).param("ctx", clientContextJson).update();
+	}
+
+	/** The representation evidence kept when a representative signed (V21), as JSON; empty for signatures made before V21. */
+	Optional<String> signedRepresentation(UUID participantId) {
+		return jdbc.sql("SELECT verification_detail -> 'representation' AS r FROM signature_evidence WHERE participant_id = :p")
+				.param("p", participantId).query((rs, n) -> rs.getString("r")).optional().filter(r -> r != null);
 	}
 
 	List<EvidenceRow> evidence(UUID documentId) {
