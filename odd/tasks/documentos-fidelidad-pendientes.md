@@ -21,9 +21,9 @@ Estado tras B4. Ningún formato se declara «completamente funcional» mientras 
 
 Hecho sin cambios de esquema: la verificación de un documento comprueba también el DOCX original de la versión de plantilla usada y cada imagen de firma (registro, hash y bytes); cada PDF del camino de fidelidad registra los hashes del original, del PDF base y del mapa con que se hizo; la firma se rechaza si el mapa cambió desde la emisión; el DOCX original de la versión usada se descarga con `GET /api/patient-documents/{id}/pdf?file=original` (permiso `document:read`, hash verificado, evento y auditoría).
 
-Sigue bloqueado hasta V17: **conservar el PDF base como archivo propio relacionado con la versión** y **conservar el mapa por versión**. Mientras tanto el PDF base se identifica por su hash dentro de cada PDF y se puede regenerar del DOCX original.
+Sigue bloqueado hasta V18: **conservar el PDF base como archivo propio relacionado con la versión** y **conservar el mapa por versión**. Mientras tanto el PDF base se identifica por su hash dentro de cada PDF y se puede regenerar del DOCX original.
 
-## Dependencias de V17 (propuesta aparte: `V17__template_fidelity_assets.DRAFT_NO_APLICADO.sql`, fuera del repositorio)
+## Dependencias de V18 (propuesta aparte: `V18__template_fidelity_assets.DRAFT_NO_APLICADO.sql`, fuera del repositorio)
 
 - Guardar el mapa de campos y de áreas de firma por versión de plantilla (hoy se lee de archivos revisados: `sonrisa.documents.fidelity.fieldmaps-dir`, un `<CODIGO>.fieldmap.json` por plantilla, fuera del repositorio).
 - Guardar el PDF base de cada versión (hoy se reconvierte y se cachea en memoria por hash del DOCX).

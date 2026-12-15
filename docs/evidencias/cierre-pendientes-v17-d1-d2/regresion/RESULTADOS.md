@@ -1,0 +1,3 @@
+- Backend `clean verify` (BD aislada v16_lab, DOCX privados): 534 ejecutadas, 0 fallos, 0 errores, 8 omitidas, BUILD SUCCESS (incluye ArchSuggestionFromPlanItemTest 5/5 y ClinicFormatsD1D2Test).
+- Frontend `ng test`: 328/328 (41 archivos). `ng build`: OK (aviso previo de presupuesto en calendar-grid.component.scss).
+- Chrome: escenario 12 completo; HC (asignación/duplicado) y selecciones a 360/390/768/1366; documento sin ítem vinculado: sin sugerencia, 0 marcadas, Emitir bloqueado.
