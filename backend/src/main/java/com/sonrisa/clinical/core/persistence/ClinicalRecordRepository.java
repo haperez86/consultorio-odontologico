@@ -41,20 +41,41 @@ public class ClinicalRecordRepository {
 				.optional();
 	}
 
-	public record RecordRow(UUID id, Instant openedAt) {
+	public record RecordRow(UUID id, Instant openedAt, String number, String numberSource) {
 	}
 
 	public Optional<RecordRow> findRecord(UUID patientId) {
-		return jdbc.sql("SELECT id, opened_at FROM clinical_record WHERE patient_id = :p").param("p", patientId)
-				.query((rs, n) -> new RecordRow(Rows.uuid(rs, "id"), Rows.instant(rs, "opened_at"))).optional();
+		return jdbc.sql("SELECT id, opened_at, record_number, record_number_source FROM clinical_record WHERE patient_id = :p")
+				.param("p", patientId)
+				.query((rs, n) -> new RecordRow(Rows.uuid(rs, "id"), Rows.instant(rs, "opened_at"), rs.getString("record_number"),
+						rs.getString("record_number_source")))
+				.optional();
 	}
 
-	/** Inserts the record; returns false when it already existed (concurrent open). */
+	/**
+	 * Inserts the record with the next automatic number (HC-000001...); returns false when it already existed (concurrent
+	 * open). The database audits the assignment in the same statement.
+	 */
 	public boolean insertRecord(UUID id, UUID patientId, UUID openedBy) {
 		return jdbc.sql("""
-				INSERT INTO clinical_record (id, patient_id, opened_by) VALUES (:id, :p, :by)
+				INSERT INTO clinical_record (id, patient_id, opened_by, record_number, record_number_source, record_number_set_at,
+				                             record_number_set_by)
+				SELECT :id, :p, :by, next_clinical_record_number(), 'SEQUENCE', now(), :by
+				WHERE NOT EXISTS (SELECT 1 FROM clinical_record WHERE patient_id = :p)
 				ON CONFLICT (patient_id) DO NOTHING""")
 				.param("id", id).param("p", patientId).param("by", openedBy).update() == 1;
+	}
+
+	public String nextSequenceNumber() {
+		return jdbc.sql("SELECT next_clinical_record_number()").query(String.class).single();
+	}
+
+	/** The single permitted NULL to number transition; returns false when the record already has its number. */
+	public boolean assignNumber(UUID recordId, String number, String source, UUID by) {
+		return jdbc.sql("""
+				UPDATE clinical_record SET record_number = :n, record_number_source = :s, record_number_set_at = now(),
+				       record_number_set_by = :by WHERE id = :id AND record_number IS NULL""")
+				.param("n", number).param("s", source).param("by", by).param("id", recordId).update() == 1;
 	}
 
 	public Counts counts(UUID recordId) {

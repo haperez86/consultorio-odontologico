@@ -66,7 +66,8 @@
         <div role="tabpanel" [id]="'panel-' + section()" [attr.aria-labelledby]="'tab-' + section()" class="content">
           @switch (section()) {
             @case ('resumen') {
-              <sn-summary-section [summary]="s" (goEncounters)="section.set('atenciones')" />
+              <sn-summary-section [summary]="s" [patientId]="id()" [canAssignNumber]="canWrite()" (goEncounters)="section.set('atenciones')"
+                (numberAssigned)="summaryResponse.set($event)" />
             }
             @case ('anamnesis') {
               <sn-anamnesis-section [patientId]="id()" [canWrite]="canWrite()" (changed)="refresh()" />

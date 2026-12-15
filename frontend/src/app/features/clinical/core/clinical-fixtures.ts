@@ -26,6 +26,7 @@ export function summary(overrides: Partial<ClinicalSummary> = {}): ClinicalSumma
     },
     anamnesisVersion: 2, openEncounter: null, lastEncounterAt: null,
     counts: { encounters: 0, activeDiagnoses: 0, openTreatmentItems: 0 },
+    recordNumber: 'HC-000001', recordNumberSource: 'SEQUENCE',
     ...overrides,
   };
 }

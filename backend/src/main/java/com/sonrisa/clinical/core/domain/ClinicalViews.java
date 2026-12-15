@@ -66,6 +66,7 @@ public final class ClinicalViews {
 	}
 
 	public record ClinicalSummary(boolean opened, UUID recordId, Instant openedAt, Alerts alerts,
-			Integer anamnesisVersion, EncounterSummary openEncounter, Instant lastEncounterAt, Counts counts) {
+			Integer anamnesisVersion, EncounterSummary openEncounter, Instant lastEncounterAt, Counts counts,
+			String recordNumber, String recordNumberSource) {
 	}
 }

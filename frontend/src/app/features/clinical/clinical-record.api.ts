@@ -9,6 +9,7 @@ import {
   AnamnesisRequest,
   Anamnesis,
   AnamnesisResponse,
+  ClinicalSummary,
   ClinicalSummaryResponse,
   EncounterDetail,
   EncounterSummary,
@@ -42,6 +43,11 @@ export class ClinicalRecordApi {
 
   open(patientId: string): Observable<ClinicalSummaryResponse> {
     return this.http.post<ClinicalSummaryResponse>(`${this.base(patientId)}`, {});
+  }
+
+  /** One-time, permanent assignment of the clinical record number. `confirmed` must be true. */
+  assignNumber(patientId: string, mode: 'SEQUENCE' | 'PHYSICAL', number: string | null, confirmed: boolean): Observable<ClinicalSummary> {
+    return this.http.post<ClinicalSummary>(`${this.base(patientId)}/number`, { mode, number, confirmed });
   }
 
   anamnesis(patientId: string): Observable<AnamnesisResponse> {

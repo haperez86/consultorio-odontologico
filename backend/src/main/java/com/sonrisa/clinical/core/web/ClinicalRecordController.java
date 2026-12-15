@@ -77,6 +77,12 @@ class ClinicalRecordController {
 			@PlainText(allowLineBreaks = true) @Size(max = 500, message = "Las notas admiten hasta 500 caracteres.") String notes) {
 	}
 
+	record NumberRequest(
+			@NotBlank(message = "Indique si el número es automático (SEQUENCE) o físico (PHYSICAL).")
+			@Pattern(regexp = "SEQUENCE|PHYSICAL", message = "El modo debe ser SEQUENCE o PHYSICAL.") String mode,
+			@Size(max = 30, message = "El número no puede superar 30 caracteres.") String number, boolean confirmed) {
+	}
+
 	record EndRequest(
 			@NotBlank(message = "El motivo es obligatorio.") @PlainText
 			@Size(min = 5, max = 300, message = "El motivo debe tener entre 5 y 300 caracteres.") String reason) {
@@ -95,6 +101,14 @@ class ClinicalRecordController {
 			@PathVariable UUID patientId) {
 		ClinicalRecordService.OpenResult result = service.open(actor, patientId);
 		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.summary());
+	}
+
+	/** Assigns the permanent clinical record number (once). Only a user who can write clinical information may do it. */
+	@PostMapping("/number")
+	@PreAuthorize("hasAuthority('clinical:write')")
+	ClinicalSummary assignNumber(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
+			@Valid @RequestBody NumberRequest body) {
+		return service.assignNumber(actor, patientId, body.mode(), body.number(), body.confirmed());
 	}
 
 	@GetMapping("/anamnesis")

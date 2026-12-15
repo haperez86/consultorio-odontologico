@@ -54,6 +54,9 @@ export interface ClinicalSummary {
   openEncounter: EncounterSummary | null;
   lastEncounterAt: string | null;
   counts: { encounters: number; activeDiagnoses: number; openTreatmentItems: number };
+  /** Permanent number of the record; null while no one has assigned it (existing records are never numbered automatically). */
+  recordNumber: string | null;
+  recordNumberSource: 'SEQUENCE' | 'PHYSICAL' | null;
 }
 
 export type ClinicalSummaryResponse = ClinicalSummary | { opened: false };
@@ -248,6 +251,7 @@ export interface PlanItemRef {
   seq: number;
   description: string;
   status: string;
+  toothCode?: number | null;
 }
 
 export interface PlanDetailRef extends PlanSummaryRef {

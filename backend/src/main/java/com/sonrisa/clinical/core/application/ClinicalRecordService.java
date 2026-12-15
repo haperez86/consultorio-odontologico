@@ -50,7 +50,7 @@ public class ClinicalRecordService {
 		records.patientStatus(patientId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "El paciente no existe."));
 		RecordRow row = records.findRecord(patientId).orElse(null);
 		if (row == null) {
-			return new ClinicalSummary(false, null, null, null, null, null, null, null);
+			return new ClinicalSummary(false, null, null, null, null, null, null, null, null, null);
 		}
 		gateway.audit(AuditEventType.CLINICAL_RECORD_VIEWED, actor, patientId,
 				Map.of("kind", "RECORD", "recordId", row.id().toString()));
@@ -85,7 +85,54 @@ public class ClinicalRecordService {
 		return new ClinicalSummary(true, recordId, row.openedAt(),
 				new Alerts(allergies, medications, current == null ? List.of() : current.conditions()),
 				current == null ? null : current.version(), encounters.findOpen(recordId).orElse(null),
-				encounters.lastStartedAt(recordId).orElse(null), records.counts(recordId));
+				encounters.lastStartedAt(recordId).orElse(null), records.counts(recordId), row.number(), row.numberSource());
+	}
+
+	private static final java.util.regex.Pattern PHYSICAL_NUMBER = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9./_-]{0,29}$");
+	private static final java.util.regex.Pattern RESERVED_NUMBER = java.util.regex.Pattern.compile("^HC-[0-9]+$",
+			java.util.regex.Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * The one-time assignment of the clinical record number: the next automatic one (SEQUENCE) or the existing physical one
+	 * (PHYSICAL). It is permanent: nothing in the application changes it afterwards. The database writes its audit event in
+	 * the same statement. Existing records are never numbered automatically.
+	 */
+	@Transactional
+	public ClinicalSummary assignNumber(SonrisaUserDetails actor, UUID patientId, String mode, String physicalNumber, boolean confirmed) {
+		if (!confirmed) {
+			throw new ApiException(HttpStatus.BAD_REQUEST,
+					"Confirme la asignación: el número de historia clínica es permanente y no se puede modificar después.");
+		}
+		String source = "PHYSICAL".equals(mode) ? "PHYSICAL" : "SEQUENCE".equals(mode) ? "SEQUENCE" : null;
+		if (source == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique si el número es automático o el de la historia física.");
+		}
+		RecordRef ref = gateway.requireWritableRecord(patientId);
+		RecordRow row = records.findRecord(patientId).orElseThrow();
+		if (row.number() != null) {
+			throw new ApiException(HttpStatus.CONFLICT, "La historia clínica ya tiene su número asignado y no se puede modificar.");
+		}
+		String number;
+		if ("PHYSICAL".equals(source)) {
+			number = physicalNumber == null ? "" : physicalNumber;
+			if (!PHYSICAL_NUMBER.matcher(number).matches() || RESERVED_NUMBER.matcher(number).matches()) {
+				throw new ApiException(HttpStatus.BAD_REQUEST,
+						"El número de la historia física debe tener hasta 30 caracteres (letras, números, punto, guion, guion bajo o barra), "
+								+ "sin espacios, y no puede tener la forma HC-000000, reservada para la numeración automática.");
+			}
+		}
+		else {
+			number = records.nextSequenceNumber();
+		}
+		try {
+			if (!records.assignNumber(ref.id(), number, source, actor.id())) {
+				throw new ApiException(HttpStatus.CONFLICT, "La historia clínica ya tiene su número asignado y no se puede modificar.");
+			}
+		}
+		catch (DuplicateKeyException e) {
+			throw new ApiException(HttpStatus.CONFLICT, "Ese número ya pertenece a otra historia clínica.");
+		}
+		return buildSummary(records.findRecord(patientId).orElseThrow());
 	}
 
 	// ---- anamnesis ----
