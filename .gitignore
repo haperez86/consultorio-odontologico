@@ -31,3 +31,9 @@ Desktop.ini
 /backend/var/
 /backups/
 .claude/settings.local.json
+
+# Evidencias locales de validación (capturas, PDF y DOCX de formularios del consultorio, JSON/TXT/logs).
+# Solo se versionan los índices y resultados en Markdown (INDICE.md, RESULTADOS.md, README.md y notas .md).
+/docs/evidencias/**
+!/docs/evidencias/**/
+!/docs/evidencias/**/*.md
