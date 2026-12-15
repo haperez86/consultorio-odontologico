@@ -53,7 +53,7 @@ abstract class DocumentTestSupport extends AbstractIntegrationTest {
 
 	/** Uploads a synthetic DOCX and takes it through review to CURRENT; returns the template id. */
 	String approvedTemplate(Actor dentist, String code, String fieldsJson, String signersJson, String target) throws Exception {
-		JsonNode created = upload(dentist, code, TemplateApiIntegrationTest.syntheticDocx("", target));
+		JsonNode created = upload(dentist, code, TemplateApiIntegrationTest.syntheticDocx(signaturePlaces(signersJson), target));
 		String base = "/api/document-templates/" + created.get("templateId").asString() + "/versions/"
 				+ created.get("version").get("id").asString();
 		dentist.client().put(base + "/fields", fieldsJson).andExpect(status().isOk());
@@ -61,6 +61,12 @@ abstract class DocumentTestSupport extends AbstractIntegrationTest {
 		dentist.client().post(base + "/submit", null).andExpect(status().isOk());
 		dentist.client().post(base + "/approve", "{\"signersConfirmed\":true}").andExpect(status().isOk());
 		return created.get("templateId").asString();
+	}
+
+	/** A signature place for every extra signer the template defines, so each one has an area of their own. */
+	static String signaturePlaces(String signersJson) {
+		return (signersJson.contains("DENTIST") ? TemplateApiIntegrationTest.signatureBox("Firma del odontólogo tratante") : "")
+				+ (signersJson.contains("WITNESS") ? TemplateApiIntegrationTest.signatureBox("Firma del testigo") : "");
 	}
 
 	JsonNode upload(Actor dentist, String code, byte[] docx) throws Exception {

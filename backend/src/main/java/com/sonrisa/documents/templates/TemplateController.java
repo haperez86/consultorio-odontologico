@@ -134,6 +134,47 @@ class TemplateController {
 				request == null ? null : request.validFrom(), request == null ? null : request.validUntil());
 	}
 
+	/** V18: attaches the reviewed field map to a version that was never approved; builds and stores its base PDF. */
+	@PutMapping("/{id}/versions/{versionId}/fieldmap")
+	@PreAuthorize(MANAGE)
+	VersionDetail attachFieldMap(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@PathVariable UUID versionId, @RequestBody tools.jackson.databind.JsonNode map) {
+		return service.attachFieldMap(actor, id, versionId, map);
+	}
+
+	@GetMapping("/{id}/versions/{versionId}/fidelity/verify")
+	@PreAuthorize(MANAGE)
+	com.sonrisa.documents.fidelity.TemplateFidelityService.Verification verifyAssets(
+			@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id, @PathVariable UUID versionId) {
+		return service.verifyAssets(actor, id, versionId);
+	}
+
+	@GetMapping(value = "/{id}/versions/{versionId}/fieldmap", produces = MediaType.APPLICATION_JSON_VALUE)
+	@PreAuthorize(MANAGE)
+	ResponseEntity<String> storedMap(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@PathVariable UUID versionId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff")
+				.body(service.storedMap(actor, id, versionId));
+	}
+
+	/** The base PDF stored with the version; its hash is verified before the first byte is sent. */
+	@GetMapping("/{id}/versions/{versionId}/base-pdf")
+	@PreAuthorize(MANAGE)
+	ResponseEntity<StreamingResponseBody> storedBasePdf(@AuthenticationPrincipal SonrisaUserDetails actor,
+			@PathVariable UUID id, @PathVariable UUID versionId) {
+		VerifiedDownload download = service.storedBasePdf(actor, id, versionId);
+		StoredFile file = download.metadata();
+		ContentDisposition disposition = ContentDisposition.attachment().filename(file.originalName(), StandardCharsets.UTF_8).build();
+		StreamingResponseBody body = out -> {
+			try (download) {
+				download.writeTo(out);
+			}
+		};
+		return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).contentLength(file.sizeBytes())
+				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+				.header("X-Content-Type-Options", "nosniff").cacheControl(CacheControl.noStore()).body(body);
+	}
+
 	@PostMapping("/{id}/versions/{versionId}/deactivate")
 	@PreAuthorize(APPROVE)
 	VersionDetail deactivate(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,

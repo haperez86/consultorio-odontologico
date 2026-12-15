@@ -26,6 +26,7 @@ import com.sonrisa.documents.core.DocumentContent.Cell;
 import com.sonrisa.documents.core.DocumentContent.SignatureBlock;
 import com.sonrisa.documents.core.DocumentContent.SignerRole;
 import com.sonrisa.documents.core.DocumentContent.TableBlock;
+import com.sonrisa.documents.fidelity.TemplateFidelityService;
 import com.sonrisa.documents.importer.DetectedField;
 import com.sonrisa.documents.importer.DocxImporter;
 import com.sonrisa.documents.importer.ImportedImage;
@@ -99,7 +100,7 @@ public class TemplateService {
 
 	public record VersionDetail(UUID templateId, String templateCode, String templateName, VersionSummary version,
 			boolean contentIntact, boolean hasSessionControls, JsonNode content, List<FieldView> fields,
-			List<SignerView> signers, List<SuggestedSigner> suggestedSigners) {
+			List<SignerView> signers, List<SuggestedSigner> suggestedSigners, TemplateFidelityService.AssetsView fidelity) {
 	}
 
 	public record CatalogEntry(UUID id, String code, String name, String docClass, boolean active, UUID currentVersionId,
@@ -115,9 +116,11 @@ public class TemplateService {
 	private final DocxImporter importer = new DocxImporter();
 	private final TransactionTemplate tx;
 	private final TransactionTemplate independentTx;
+	private final TemplateFidelityService fidelity;
 
 	TemplateService(TemplateRepository repository, FileService files, AuditService audit, FieldManifest manifest,
-			JsonMapper json, PlatformTransactionManager transactionManager) {
+			JsonMapper json, PlatformTransactionManager transactionManager, TemplateFidelityService fidelity) {
+		this.fidelity = fidelity;
 		this.repository = repository;
 		this.files = files;
 		this.audit = audit;
@@ -161,7 +164,47 @@ public class TemplateService {
 				.map(r -> new SignerView(r.role(), r.required(), r.position())).toList();
 		return new VersionDetail(template.id(), template.code(), template.name(), summary(version),
 				repository.contentHashMatches(versionId), stored.hasSessionControls(), json.readTree(contentJson), fields,
-				signers, suggestedSigners(stored.content()));
+				signers, suggestedSigners(stored.content()),
+				fidelity.view(versionId, template.code(), version.originalFileId() != null, version.approvedAt() != null));
+	}
+
+	private byte[] readStored(SonrisaUserDetails actor, UUID fileId) {
+		try (VerifiedDownload download = files.open(actor, fileId, MANAGE)) {
+			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+			download.writeTo(out);
+			return out.toByteArray();
+		}
+		catch (java.io.IOException ex) {
+			throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "No fue posible leer un archivo de la plantilla.");
+		}
+	}
+
+	/** V18: attaches (or replaces, while the version was never approved) the field map; builds and stores the base PDF of this version. */
+	public VersionDetail attachFieldMap(SonrisaUserDetails actor, UUID templateId, UUID versionId, JsonNode map) {
+		requirePermission(actor, MANAGE);
+		versionOf(templateId, versionId);
+		fidelity.attach(actor, templateId, versionId, map, id -> readStored(actor, id));
+		return version(actor, templateId, versionId);
+	}
+
+	public TemplateFidelityService.Verification verifyAssets(SonrisaUserDetails actor, UUID templateId, UUID versionId) {
+		requirePermission(actor, MANAGE);
+		versionOf(templateId, versionId);
+		TemplateFidelityService.Verification result = fidelity.verify(versionId, id -> readStored(actor, id));
+		fidelity.auditVerified(actor, templateId, versionId, result.ok());
+		return result;
+	}
+
+	public String storedMap(SonrisaUserDetails actor, UUID templateId, UUID versionId) {
+		requirePermission(actor, MANAGE);
+		versionOf(templateId, versionId);
+		return fidelity.storedMapJson(versionId);
+	}
+
+	public VerifiedDownload storedBasePdf(SonrisaUserDetails actor, UUID templateId, UUID versionId) {
+		requirePermission(actor, MANAGE);
+		versionOf(templateId, versionId);
+		return files.open(actor, fidelity.storedBasePdfFile(versionId), MANAGE);
 	}
 
 	/** Streams the untouched original after verifying its stored hash; audited. */
@@ -313,6 +356,8 @@ public class TemplateService {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
 					"Hay lugares de firma sin rol definido: " + String.join(", ", undecided) + ".");
 		}
+		requireAreasForRequiredSigners(templateId, version);
+		fidelity.requireIntact(versionId, id -> readStored(actor, id));
 		tx.executeWithoutResult(status -> {
 			repository.currentVersion(templateId).ifPresent(previous -> repository.setStatus(previous.id(), "INACTIVE"));
 			repository.approve(version.id(), actor.id(), validFrom, validUntil);
@@ -322,6 +367,19 @@ public class TemplateService {
 		});
 		return version(actor, templateId, versionId);
 	}
+
+	/** A required signer needs a signature area of their own; otherwise the version cannot be approved. */
+	private void requireAreasForRequiredSigners(UUID templateId, VersionRow version) {
+		var map = version.originalFileId() == null ? java.util.Optional.<com.sonrisa.documents.overlay.FieldMapConfig>empty()
+				: fidelity.mapOf(version.id(), repository.findTemplate(templateId).orElseThrow(TemplateService::templateNotFound).code(), true);
+		Set<String> areas = SignatureAreaPolicy.rolesWithArea(parse(repository.contentJson(version.id())).content(), map);
+		List<String> required = repository.roles(version.id()).stream().filter(r -> r.required()).map(r -> r.role()).toList();
+		List<String> missing = SignatureAreaPolicy.withoutArea(required, areas);
+		if (!missing.isEmpty()) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, SignatureAreaPolicy.message(missing));
+		}
+	}
+
 
 	/** Brings a retired, previously approved version back as the CURRENT one; the version now in force is retired. */
 	public VersionDetail reactivate(SonrisaUserDetails actor, UUID templateId, UUID versionId) {

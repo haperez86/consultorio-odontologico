@@ -22,16 +22,25 @@ public class SyntheticFidelityConfig {
 	/** Lets a test simulate that the reviewed map of the format changed after a document was issued. */
 	public static volatile boolean alteredMap = false;
 
+	/** How many times a DOCX was converted: from V18 issuing must read the persisted base PDF and never convert again. */
+	public static final java.util.concurrent.atomic.AtomicInteger conversions = new java.util.concurrent.atomic.AtomicInteger();
+
 	@Bean
 	@Primary
 	FieldMapProvider syntheticFieldMaps() {
-		return code -> code != null && code.startsWith(PREFIX)
-				? Optional.of(alteredMap ? SyntheticFormPdf.alteredIssuanceConfig() : SyntheticFormPdf.issuanceConfig()) : Optional.empty();
+		return code -> code == null || !code.startsWith(PREFIX) ? Optional.empty()
+				: code.startsWith(PREFIX + "RECREQ") ? Optional.of(SyntheticFormPdf.withRecordNumber(true))
+				: code.startsWith(PREFIX + "ARCH") ? Optional.of(SyntheticFormPdf.withArchSelection())
+				: code.startsWith(PREFIX + "RECOPT") ? Optional.of(SyntheticFormPdf.withRecordNumber(false))
+				: Optional.of(alteredMap ? SyntheticFormPdf.alteredIssuanceConfig() : SyntheticFormPdf.issuanceConfig());
 	}
 
 	@Bean
 	@Primary
 	BasePdfProvider syntheticBasePdf() {
-		return docx -> SyntheticFormPdf.build();
+		return docx -> {
+			conversions.incrementAndGet();
+			return SyntheticFormPdf.build();
+		};
 	}
 }

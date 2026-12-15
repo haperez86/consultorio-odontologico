@@ -21,6 +21,11 @@ public final class FieldLocator {
 	private static final float BELOW_REACH = 36f;
 	/** A rule shorter than this is too short for a name: the value may run past its end into free space. */
 	private static final float USABLE = 110f;
+	/** How far below its row a wrapped blank may start. */
+	private static final float NEXT_ROW = 20f;
+	/** A label that ends this close to the right edge of the page is the end of a wrapped line. */
+	private static final float WRAP_EDGE = 90f;
+	private static final float GLYPH_REACH = 40f;
 
 	private FieldLocator() {
 	}
@@ -80,13 +85,70 @@ public final class FieldLocator {
 	private record Found(Hit hit, float colMin, float colMax) {
 	}
 
+	/**
+	 * Where the printed glyph of every option of every selection group is. An option whose glyph is not found exactly once
+	 * is an error: a mark is never drawn on a guess.
+	 */
+	public static List<SelectionPlacement> locateSelections(List<PageGeometry> pages, FieldMapConfig config) {
+		List<SelectionPlacement> out = new ArrayList<>();
+		for (FieldMapConfig.SelectionSpec group : config.selections()) {
+			for (FieldMapConfig.OptionSpec option : group.options()) {
+				FieldSpec asField = new FieldSpec(group.key() + "." + option.code(), option.label(), group.section(), null, option.occurrence(),
+						FieldMapConfig.Participant.PROFESSIONAL, FieldMapConfig.Source.MANUAL, false);
+				Hit hit = find(pages, config, asField, true).hit();
+				PageGeometry pg = pages.get(hit.page() - 1);
+				Run run = hit.run();
+				float[] glyph = null;
+				// the glyph typed in the same run, right before the option text ("■ Superior")
+				for (int i = hit.index() - 1; i >= 0; i--) {
+					char c = run.text().charAt(i);
+					if (c == '\u25A0') {
+						glyph = new float[] { run.xAt(i), run.xAt(i + 1) };
+						break;
+					}
+					if (c != ' ' && c != '\t') {
+						break;
+					}
+				}
+				// or the list marker, a separate run on the same row to the left of the text
+				if (glyph == null) {
+					float textX = run.xAt(hit.index());
+					Run marker = null;
+					for (Run other : pg.runs()) {
+						int at = other.text().lastIndexOf('\u25A0');
+						if (other != run && at >= 0 && other.text().substring(at + 1).isBlank() && Math.abs(other.baseline() - run.baseline()) < 3
+								&& other.xAt(at + 1) <= textX + 2 && textX - other.xAt(at + 1) < GLYPH_REACH
+								&& (marker == null || other.xAt(at + 1) > marker.xAt(marker.text().lastIndexOf('\u25A0') + 1))) {
+							marker = other;
+						}
+					}
+					if (marker != null) {
+						int at = marker.text().lastIndexOf('\u25A0');
+						glyph = new float[] { marker.xAt(at), marker.xAt(at + 1) };
+					}
+				}
+				if (glyph == null) {
+					throw new FieldLocationException(group.key() + "." + option.code(),
+							"the printed glyph of the option '" + option.label() + "' was not found next to its text.");
+				}
+				out.add(new SelectionPlacement(group, option, hit.page(), glyph[0], glyph[1], run.top(), run.bottom()));
+			}
+		}
+		return out;
+	}
+
 	private static FieldPlacement locateOne(List<PageGeometry> pages, FieldMapConfig config, FieldSpec spec) {
 		Found found = find(pages, config, spec);
 		return place(pages.get(found.hit().page() - 1), spec, found.hit(), found.colMax());
 	}
 
 	private static Found find(List<PageGeometry> pages, FieldMapConfig config, FieldSpec spec) {
-		List<Region> regions = regions(pages, config, spec);
+		return find(pages, config, spec, false);
+	}
+
+	/** @param continued whether a section that runs over to the following pages is searched there too (option lists may break across pages) */
+	private static Found find(List<PageGeometry> pages, FieldMapConfig config, FieldSpec spec, boolean continued) {
+		List<Region> regions = regions(pages, config, spec, continued);
 		float colMin = 0;
 		float colMax = Float.MAX_VALUE;
 		List<Hit> hits = new ArrayList<>();
@@ -140,7 +202,7 @@ public final class FieldLocator {
 		return m.find() ? new int[] { m.start(), m.end() } : null;
 	}
 
-	private static List<Region> regions(List<PageGeometry> pages, FieldMapConfig config, FieldSpec spec) {
+	private static List<Region> regions(List<PageGeometry> pages, FieldMapConfig config, FieldSpec spec, boolean continued) {
 		List<Region> out = new ArrayList<>();
 		if (spec.section() == null) {
 			for (PageGeometry pg : pages) {
@@ -150,7 +212,27 @@ public final class FieldLocator {
 		}
 		String section = PageGeometry.normalize(spec.section());
 		List<String> others = config.sections().stream().map(PageGeometry::normalize).toList();
+		List<String> later = others.subList(Math.min(others.size(), others.indexOf(section) + 1), others.size());
+		boolean open = false; // the section started on an earlier page and no later section has begun
 		for (PageGeometry pg : pages) {
+			if (continued && open) {
+				boolean headingHere = pg.runs().stream().anyMatch(r -> PageGeometry.normalize(r.text()).startsWith(section));
+				if (!headingHere) {
+					float end = pg.height();
+					boolean closed = false;
+					for (Run candidate : pg.runs()) {
+						String text = PageGeometry.normalize(candidate.text());
+						if (later.stream().anyMatch(text::startsWith)) {
+							end = Math.min(end, candidate.top() - 1);
+							closed = true;
+						}
+					}
+					out.add(new Region(pg.page(), 0, end));
+					open = !closed;
+					continue;
+				}
+				open = false;
+			}
 			for (Run run : pg.runs()) {
 				if (!PageGeometry.normalize(run.text()).startsWith(section)) {
 					continue;
@@ -169,6 +251,7 @@ public final class FieldLocator {
 					}
 				}
 				out.add(new Region(pg.page(), run.top() - 1, yMax));
+				open = yMax >= pg.height(); // no later section began on this page: the section may continue on the next one
 				break; // first heading of the page only: a column header repeating a section name is not a section
 			}
 		}
@@ -341,6 +424,19 @@ public final class FieldLocator {
 				}
 			}
 			return new FieldPlacement(spec, pg.page(), x0, x1, below.y(), Kind.LINE_BELOW, extended);
+		}
+		// 3b) the label ends its row and the blank continues at the start of the next row (a declaration that wraps)
+		if (run.text().substring(Math.min(labelEndIdx, run.text().length())).isBlank() && run.x1() >= pg.width() - WRAP_EDGE) {
+			HLine next = null;
+			for (HLine l : pg.lines()) {
+				if (l.y() > run.bottom() + 1 && l.y() <= run.bottom() + NEXT_ROW && l.x0() <= run.x0() + 8 && l.x1() - l.x0() >= MIN_WIDTH
+						&& (next == null || l.y() < next.y())) {
+					next = l;
+				}
+			}
+			if (next != null) {
+				return new FieldPlacement(spec, pg.page(), next.x0(), Math.min(next.x1(), colMax - 4), next.y(), Kind.LINE, false);
+			}
 		}
 		// 4) free space after the label: reported as FREE so the reviewer knows there is no rule
 		float x0 = labelX1 + 4;

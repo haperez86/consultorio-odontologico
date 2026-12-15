@@ -120,24 +120,28 @@ public final class OverlayVerifier {
 		return s.replaceAll("[\\s_]+", "");
 	}
 
-	/** Underscores are the blank itself: writing on them is the point, so only real text counts as an obstacle. */
+	/**
+	 * Underscores and spaces are the blank itself: writing on them is the point, so only real characters count as an obstacle.
+	 * Checked character by character, so a value inside the blank of a printed line ("Yo, ____, identificado(a)...") is only
+	 * compared with the letters of that line, never with the blank between them.
+	 */
 	private static boolean overlaps(float[] a, Run b) {
 		String t = b.text();
-		int first = 0;
-		while (first < t.length() && (t.charAt(first) == '_' || t.charAt(first) == ' ')) {
-			first++;
-		}
-		int last = t.length();
-		while (last > first && (t.charAt(last - 1) == '_' || t.charAt(last - 1) == ' ')) {
-			last--;
-		}
-		if (first >= last) {
+		float h = Math.min(a[3], b.baseline()) - Math.max(a[2], b.top());
+		if (h <= 2.5f) {
 			return false;
 		}
-		float bx0 = b.xAt(first);
-		float bx1 = last >= t.length() ? b.x1() : b.xAt(last);
-		float w = Math.min(a[1], bx1) - Math.max(a[0], bx0);
-		float h = Math.min(a[3], b.baseline()) - Math.max(a[2], b.top());
-		return w > 1.5f && h > 2.5f;
+		for (int c = 0; c < t.length(); c++) {
+			char ch = t.charAt(c);
+			if (ch == '_' || ch == ' ' || ch == '\t') {
+				continue;
+			}
+			float cx1 = c + 1 >= t.length() ? b.x1() : b.xAt(c + 1);
+			float w = Math.min(a[1], cx1) - Math.max(a[0], b.xAt(c));
+			if (w > 1.5f) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

@@ -39,7 +39,7 @@ public class TemplateApiIntegrationTest extends AbstractIntegrationTest {
 		return "<w:p><w:r><w:t xml:space=\"preserve\">" + text + "</w:t></w:r></w:p>";
 	}
 
-	private static String signatureBox(String caption) {
+	public static String signatureBox(String caption) {
 		String box = "<w:txbxContent><w:p><w:r><w:t>" + caption + "</w:t></w:r></w:p></w:txbxContent>";
 		return "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing><wp:anchor><a:graphic><a:graphicData>"
 				+ "<wps:wsp><wps:txbx>" + box + "</wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>"

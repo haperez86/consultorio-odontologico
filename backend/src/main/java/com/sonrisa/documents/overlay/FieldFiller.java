@@ -32,6 +32,30 @@ public class FieldFiller {
 		}
 	}
 
+	/** Where the printed glyph of every selectable option is. */
+	public List<SelectionPlacement> locateSelections(byte[] basePdf, FieldMapConfig config) {
+		try (PDDocument doc = Loader.loadPDF(basePdf)) {
+			return FieldLocator.locateSelections(GeometryExtractor.extract(doc), config);
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+	}
+
+	/**
+	 * Fills the blanks and marks the confirmed options.
+	 *
+	 * @param confirmed group key to the codes of the options the dentist confirmed; nothing is marked that is not in here
+	 */
+	public Filled fill(byte[] basePdf, FieldMapConfig config, Map<String, String> values, Map<String, java.util.Set<String>> confirmed) {
+		Filled filled = fill(basePdf, config, values);
+		List<SelectionPlacement> all = locateSelections(basePdf, config); // fails when a glyph is not found, even if none is marked
+		List<SelectionPlacement> chosen = all.stream()
+				.filter(p -> confirmed.getOrDefault(p.group().key(), java.util.Set.of()).contains(p.option().code())).toList();
+		SelectionMarkWriter.Written marked = SelectionMarkWriter.write(filled.pdf(), chosen);
+		return new Filled(marked.pdf(), filled.placements(), filled.drawn());
+	}
+
 	public Filled fill(byte[] basePdf, FieldMapConfig config, Map<String, String> values) {
 		List<FieldPlacement> placements = locate(basePdf, config);
 		PdfFieldWriter.Written written = PdfFieldWriter.write(basePdf, placements, values);

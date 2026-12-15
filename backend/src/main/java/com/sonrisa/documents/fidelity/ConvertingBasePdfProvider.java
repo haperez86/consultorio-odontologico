@@ -32,6 +32,11 @@ class ConvertingBasePdfProvider implements BasePdfProvider {
 	}
 
 	@Override
+	public String converterName() {
+		return "LibreOffice headless (writer_pdf_Export)";
+	}
+
+	@Override
 	public byte[] basePdf(byte[] originalDocx) {
 		String key = DocxPackageValidator.sha256(originalDocx);
 		synchronized (cache) {
