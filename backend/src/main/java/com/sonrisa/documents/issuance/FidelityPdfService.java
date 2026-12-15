@@ -49,6 +49,8 @@ class FidelityPdfService {
 	static final String ORIGINAL_KEY = "SonrisaOriginalSha256";
 	static final String BASE_KEY = "SonrisaBaseSha256";
 	static final String MAP_KEY = "SonrisaFieldMapSha256";
+	/** Keys of the orthodontic clinical data (V20); the same in the database, the API, the V18 map and the document snapshot. */
+	static final List<String> CLINICAL_KEYS = com.sonrisa.clinical.orthodontics.domain.OrthodonticField.keys();
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 	private static final DateTimeFormatter MARK_STAMP = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -145,8 +147,10 @@ class FidelityPdfService {
 		catch (FieldValueException ex) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, switch (ex.kind()) {
 				case MISSING_REQUIRED -> "Faltan datos para diligenciar el formato: " + String.join(", ", ex.fields()) + ".";
-				case DOES_NOT_FIT -> "Estos datos no caben en su espacio del formato: " + String.join(", ", ex.fields())
-						+ ". Abrevie el dato o pida al consultorio ampliar el espacio.";
+				case DOES_NOT_FIT -> clinicalDoesNotFit(config, ex.fields())
+						? "La explicación breve no cabe en el formato; redáctala de nuevo más corta."
+						: "Estos datos no caben en su espacio del formato: " + String.join(", ", ex.fields())
+								+ ". Abrevie el dato o pida al consultorio ampliar el espacio.";
 				case UNSUPPORTED_CHARACTER -> "Estos datos tienen caracteres que el formato no puede imprimir: "
 						+ String.join(", ", ex.fields()) + ".";
 				case UNKNOWN_KEY -> "El mapa de campos del formato no coincide con los datos del documento.";
@@ -156,6 +160,21 @@ class FidelityPdfService {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
 					"El formato no puede diligenciarse: no se encontró un espacio del formato (" + ex.getMessage() + ").");
 		}
+	}
+
+	/** Whether a value that does not fit is one of the orthodontic clinical data (V20): the dentist rewrites it, nothing is cut. */
+	private static boolean clinicalDoesNotFit(FieldMapConfig config, List<String> labels) {
+		return config.fields().stream().anyMatch(f -> CLINICAL_KEYS.contains(f.key())
+				&& labels.stream().anyMatch(l -> bare(l).equals(bare(f.label()))));
+	}
+
+	private static String bare(String label) {
+		return label == null ? "" : label.strip().replaceAll(":$", "").strip();
+	}
+
+	/** Whether the map of a format declares the five orthodontic clinical data: only then is V20 applied to its documents. */
+	static boolean declaresClinicalValues(FieldMapConfig config) {
+		return config.fields().stream().map(FieldSpec::key).toList().containsAll(CLINICAL_KEYS);
 	}
 
 	/** Values the system provides: patient and professional data from the frozen snapshot, signers from the participants. */
@@ -189,6 +208,8 @@ class FidelityPdfService {
 				case "sign.witness.document" -> witness == null ? null : documentOf(witness);
 				// the free text of an "other" option is what the dentist typed and confirmed (stored under its dotted key)
 				case "record.number" -> snapshot.get("record_number");
+				// V20: printed from the snapshot frozen with the document (the caller merges it into the values), never from the record
+				case "orthodontic_diagnosis", "skeletal_class", "molar_class", "involved_teeth", "estimated_treatment_time" -> snapshot.get(key);
 				default -> key.startsWith(SelectionRules.PREFIX) ? snapshot.get(key)
 						: key.startsWith("sign.") && key.endsWith(".date") ? null : snapshot.get(key.replace('.', '_'));
 			};

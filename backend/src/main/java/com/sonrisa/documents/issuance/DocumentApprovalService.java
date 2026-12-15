@@ -114,13 +114,15 @@ public class DocumentApprovalService {
 	private final ProfessionalProfileResolver professionals;
 	private final RepresentationGuard representation;
 	private final ClinicService clinic;
+	private final com.sonrisa.clinical.orthodontics.application.OrthodonticDocumentValues orthodontics;
 	private final Clock clock;
 	private final TransactionTemplate tx;
 	private final TransactionTemplate independentTx;
 
 	DocumentApprovalService(DocumentRepository repository, DocumentPdfService pdf, AuditService audit, JsonMapper json, JdbcClient jdbc,
 			ProfessionalSnapshots snapshots, ProfessionalProfileResolver professionals, RepresentationGuard representation,
-			ClinicService clinic, Clock clock, PlatformTransactionManager transactionManager) {
+			ClinicService clinic, Clock clock, PlatformTransactionManager transactionManager,
+			com.sonrisa.clinical.orthodontics.application.OrthodonticDocumentValues orthodontics) {
 		this.repository = repository;
 		this.pdf = pdf;
 		this.audit = audit;
@@ -130,6 +132,7 @@ public class DocumentApprovalService {
 		this.professionals = professionals;
 		this.representation = representation;
 		this.clinic = clinic;
+		this.orthodontics = orthodontics;
 		this.clock = clock;
 		this.tx = new TransactionTemplate(transactionManager);
 		this.independentTx = new TransactionTemplate(transactionManager);
@@ -490,6 +493,9 @@ public class DocumentApprovalService {
 		parts.put("legalRepresentatives", sha256(reps.toString().getBytes(StandardCharsets.UTF_8)));
 		parts.put("professional", jdbc.sql("SELECT snapshot_sha256 FROM document_professional_snapshot WHERE document_id = :d")
 				.param("d", doc.id()).query(String.class).optional().orElse("none"));
+		// V20 (additive): only a document with a clinical snapshot has this part. Every other document keeps exactly the parts, the
+		// order and therefore the hash it had before V20, so no earlier approval changes state.
+		orthodontics.snapshotDigest(doc.id()).ifPresent(digest -> parts.put("clinicalValues", digest));
 		return new Fingerprint(sha256(json.writeValueAsString(parts).getBytes(StandardCharsets.UTF_8)), parts);
 	}
 

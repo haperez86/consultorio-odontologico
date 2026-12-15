@@ -125,6 +125,13 @@ class PatientDocumentController {
 		return documents.updateSelections(actor, id, request.selections());
 	}
 
+	/** Orthodontic data of the document (V20): what is missing, or the snapshot frozen when it was issued. */
+	@GetMapping("/{id}/clinical-values")
+	@PreAuthorize(READ)
+	DocumentService.ClinicalValuesView clinicalValues(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
+		return documents.clinicalValues(actor, id);
+	}
+
 	@GetMapping("/{id}/preview")
 	@PreAuthorize(ISSUE)
 	ResponseEntity<byte[]> preview(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {

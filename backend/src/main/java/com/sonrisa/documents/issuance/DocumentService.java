@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
+import com.sonrisa.clinical.orthodontics.application.OrthodonticDocumentValues;
 import com.sonrisa.documents.issuance.DocumentRepository.DocRow;
 import com.sonrisa.documents.issuance.DocumentRepository.FieldDef;
 import com.sonrisa.documents.issuance.DocumentRepository.PatientInfo;
@@ -138,12 +139,13 @@ public class DocumentService {
 	private final ProfessionalProfileResolver professionals;
 	private final ProfessionalSnapshots snapshots;
 	private final DocumentApprovalService approvals;
+	private final OrthodonticDocumentValues orthodontics;
 	private final int minorAgeYears;
 
 	DocumentService(DocumentRepository repository, DocumentPdfService pdf, FileService files, DocumentRuleService rules,
 			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
 			ProfessionalProfileResolver professionals, ProfessionalSnapshots snapshots, RepresentationGuard representation,
-			DocumentApprovalService approvals,
+			DocumentApprovalService approvals, OrthodonticDocumentValues orthodontics,
 			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
 		this.repository = repository;
 		this.pdf = pdf;
@@ -155,6 +157,7 @@ public class DocumentService {
 		this.professionals = professionals;
 		this.snapshots = snapshots;
 		this.approvals = approvals;
+		this.orthodontics = orthodontics;
 		this.representation = representation;
 		this.minorAgeYears = minorAgeYears;
 	}
@@ -514,6 +517,9 @@ public class DocumentService {
 		// A draft has no snapshot yet: the preview shows the current verified profile of the person previewing, if any.
 		ProfessionalLookup current = professionals.lookup(actor.id());
 		doc = withRecordNumber(doc, version, repository.fields(doc.templateVersionId()), false);
+		if (appliesClinicalValues(version)) {
+			doc = withClinicalPrint(doc, orthodontics.draftValues(doc.recordId()));
+		}
 		return pdf.renderPreview(doc, version, repository.participants(id), current.isVerified() ? current.professional() : null, system);
 	}
 
@@ -560,6 +566,18 @@ public class DocumentService {
 							"El odontólogo debe confirmar estas selecciones antes de emitir: " + String.join(", ", unconfirmed) + ".");
 				}
 			}
+			// V20: a format whose map declares the five orthodontic data is issued only with all of them confirmed in the record,
+			// and what is printed is the snapshot frozen here, in this same transaction, not the record.
+			DocRow renderDoc = doc;
+			if (appliesClinicalValues(version)) {
+				var readiness = orthodontics.readiness(doc.recordId());
+				if (!readiness.ready()) {
+					orthodontics.auditBlocked(id, doc.recordId(), actor.id(), actor.email(), readiness.missing());
+					throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, OrthodonticDocumentValues.blockedMessage(readiness.missing()));
+				}
+				orthodontics.freeze(id, doc.recordId(), actor.id(), actor.email());
+				renderDoc = withClinicalPrint(doc, orthodontics.printedValues(id));
+			}
 			JsonNode values = json.readTree(doc.fieldValuesJson());
 			List<String> missing = new ArrayList<>();
 			for (FieldDef f : fields) {
@@ -571,7 +589,7 @@ public class DocumentService {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Faltan campos obligatorios: " + String.join(", ", missing) + ".");
 			}
 			var system = DocumentPdfService.internalActor(actor.id(), actor.email());
-			byte[] bytes = pdf.renderIssued(doc, version, trace(doc, version), repository.participants(id), responsible, system);
+			byte[] bytes = pdf.renderIssued(renderDoc, version, trace(doc, version), repository.participants(id), responsible, system);
 			var stored = files.store(system, "documento-" + id + ".pdf", "application/pdf", FileCategory.DOCUMENT,
 					new ByteArrayInputStream(bytes), DocumentPdfService.INTERNAL);
 			// what this document was made with is frozen with it (V18); structured-renderer PDFs carry no provenance
@@ -595,6 +613,47 @@ public class DocumentService {
 			approvals.requestReview(doc, actor.id(), actor.email());
 		});
 		return view(actor, id);
+	}
+
+	/** V20 applies only to formats whose reviewed map declares the five orthodontic data; any other format is unaffected. */
+	boolean appliesClinicalValues(VersionInfo version) {
+		return version.originalFileId() != null && pdf.mapOf(version).filter(FidelityPdfService::declaresClinicalValues).isPresent();
+	}
+
+	/** The document as it is drawn: its values plus the clinical data to print. Never persisted and never part of the fingerprint. */
+	private DocRow withClinicalPrint(DocRow doc, Map<String, String> printed) {
+		Map<String, Object> values = new LinkedHashMap<>();
+		json.readTree(doc.fieldValuesJson()).properties().forEach(e -> values.put(e.getKey(), plain(e.getValue())));
+		values.putAll(printed);
+		return doc.withFieldValuesJson(json.writeValueAsString(values));
+	}
+
+	public record ClinicalValuesView(boolean applies, boolean ready, List<OrthodonticDocumentValues.Missing> missing,
+			List<OrthodonticDocumentValues.Entry> values, ClinicalSnapshotView snapshot) {
+	}
+
+	public record ClinicalSnapshotView(java.time.Instant frozenAt, String snapshotSha256, List<OrthodonticDocumentValues.Entry> entries) {
+	}
+
+	/** Orthodontic data of the document: what is missing while it is a draft, and its frozen snapshot once issued. */
+	public ClinicalValuesView clinicalValues(SonrisaUserDetails actor, UUID id) {
+		requireAny(actor, READ, ISSUE);
+		DocRow doc = repository.find(id).orElseThrow(DocumentService::notFound);
+		VersionInfo version = repository.version(doc.templateVersionId()).orElseThrow();
+		if (!appliesClinicalValues(version)) {
+			return new ClinicalValuesView(false, true, List.of(), List.of(), null);
+		}
+		var frozen = orthodontics.snapshotEntries(id);
+		if (!frozen.isEmpty()) {
+			return new ClinicalValuesView(true, true, List.of(), frozen, new ClinicalSnapshotView(orthodontics.frozenAt(id).orElse(null),
+					orthodontics.snapshotDigest(id).orElse(null), frozen));
+		}
+		if (!"BORRADOR".equals(doc.status())) {
+			// Issued without a snapshot (before V20): the live values of the record are not the values of this document.
+			return new ClinicalValuesView(false, true, List.of(), List.of(), null);
+		}
+		var readiness = orthodontics.readiness(doc.recordId());
+		return new ClinicalValuesView(true, readiness.ready(), readiness.missing(), readiness.values(), null);
 	}
 
 	static final String NO_RECORD_NUMBER = "El paciente no tiene número de historia clínica. Un odontólogo debe asignarlo en su "
