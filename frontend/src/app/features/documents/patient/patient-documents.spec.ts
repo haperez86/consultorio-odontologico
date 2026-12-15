@@ -3,11 +3,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signInWith } from '../../../core/auth/testing';
-import { ApprovalView, ParticipantView, PatientDocument, RepresentationView, SignRequest } from '../document.models';
+import { ApprovalView, ClinicalValuesView, ParticipantView, PatientDocument, RepresentationView, SignRequest } from '../document.models';
 import { DocumentDetailPage } from './document-detail.page';
 import { NewDocumentPage } from './new-document.page';
 import { PatientDocumentsPage } from './patient-documents.page';
 import { SignSheetComponent } from './sign-sheet.component';
+
+const CLINICAL_URL = '/api/patient-documents/d1/clinical-values';
+const NO_CLINICAL: ClinicalValuesView = { applies: false, ready: false, missing: [], values: [], snapshot: null };
 
 const PATIENT = {
   id: 'p1', documentType: 'CC', documentNumber: '0000001', firstName: 'Paciente', lastName: 'Sintetico',
@@ -499,13 +502,14 @@ describe('Documentos del paciente', () => {
       }
     }
 
-    function open(permissions: string[], doc: PatientDocument) {
+    function open(permissions: string[], doc: PatientDocument, clinical: ClinicalValuesView = NO_CLINICAL) {
       setup(permissions);
       const fixture = TestBed.createComponent(DocumentDetailPage);
       fixture.componentRef.setInput('id', 'p1');
       fixture.componentRef.setInput('docId', 'd1');
       fixture.detectChanges();
       http.expectOne('/api/patient-documents/d1').flush(doc);
+      http.expectOne(CLINICAL_URL).flush(clinical);
       flushApproval(doc);
       fixture.detectChanges();
       return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -531,6 +535,7 @@ describe('Documentos del paciente', () => {
         fixture.componentRef.setInput('docId', 'd1');
         fixture.detectChanges();
         http.expectOne('/api/patient-documents/d1').flush(issued());
+        http.expectOne(CLINICAL_URL).flush(NO_CLINICAL);
         http.expectOne('/api/patient-documents/d1/approval').flush(view);
         if (view.state !== 'NOT_REQUIRED') {
           http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf' && r.params.get('file') === 'issued').flush(new Blob(['x']));
@@ -842,6 +847,88 @@ describe('Documentos del paciente', () => {
       area.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       expect(confirm().disabled).toBe(false);
+    });
+
+    describe('datos clínicos de ortodoncia (V20)', () => {
+      const btn = (el: HTMLElement, text: string) =>
+        Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes(text));
+      const item = (fieldKey: string, label: string, text: string) => ({
+        fieldKey, label, versionNo: 2, valueKind: 'VALUE' as const, displayText: text,
+        confirmedByName: 'Dra. Sintetica', confirmedAt: '2026-12-15T15:30:00Z',
+      });
+      const pendingView = (): ClinicalValuesView => ({
+        applies: true,
+        ready: false,
+        missing: [{ fieldKey: 'molar_class', label: 'Clase molar', reason: 'ENTERED' }, { fieldKey: 'involved_teeth', label: 'Dientes comprometidos', reason: 'EMPTY' }],
+        values: [item('orthodontic_diagnosis', 'Diagnóstico ortodóncico', 'Texto sintetico de diagnóstico')],
+        snapshot: null,
+      });
+
+      it('applies=false no muestra el bloque', () => {
+        const { el } = open(['document:read'], document({ status: 'BORRADOR' }));
+        expect(el.querySelector('[data-testid="clinical-values"]')).toBeNull();
+        expect(el.textContent).not.toContain('Datos clínicos de ortodoncia');
+      });
+
+      it('si la consulta falla, el bloque no se muestra y el resto de la página sigue', () => {
+        setup(['document:read']);
+        const fixture = TestBed.createComponent(DocumentDetailPage);
+        fixture.componentRef.setInput('id', 'p1');
+        fixture.componentRef.setInput('docId', 'd1');
+        fixture.detectChanges();
+        http.expectOne('/api/patient-documents/d1').flush(document({ status: 'BORRADOR' }));
+        http.expectOne(CLINICAL_URL).flush({ detail: 'x' }, { status: 500, statusText: 'Error' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="clinical-values"]')).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('Resumen');
+      });
+
+      it('applies=true separa confirmados (versión, quién, cuándo) de pendientes y enlaza a la historia', () => {
+        const { el } = open(['document:read', 'document:issue'], document({ status: 'BORRADOR' }), pendingView());
+        const block = el.querySelector('[data-testid="clinical-values"]')!;
+        expect(block.textContent).toContain('Datos clínicos de ortodoncia');
+        const confirmed = block.querySelector('[data-testid="clinical-confirmed"]')!;
+        expect(confirmed.textContent).toContain('Diagnóstico ortodóncico');
+        expect(confirmed.textContent).toContain('Versión 2');
+        expect(confirmed.textContent).toContain('Dra. Sintetica');
+        const missing = block.querySelector('[data-testid="clinical-missing"]')!;
+        expect(missing.textContent).toContain('Clase molar');
+        expect(missing.textContent).toContain('Sin confirmar');
+        expect(missing.textContent).toContain('Dientes comprometidos');
+        expect(missing.textContent).toContain('Sin dato');
+        expect(confirmed.textContent).not.toContain('Clase molar');
+        expect(block.querySelector('a')!.getAttribute('href')).toBe('/pacientes/p1/historia');
+        expect(el.textContent).not.toContain('Sonrisa');
+      });
+
+      it('con snapshot muestra «Valores congelados al emitir» con huella corta y completa en title', () => {
+        const sha = 'ab'.repeat(32);
+        const view: ClinicalValuesView = {
+          applies: true, ready: true, missing: [], values: [],
+          snapshot: { frozenAt: '2026-12-15T16:00:00Z', snapshotSha256: sha, entries: [{ ...item('molar_class', 'Clase molar', 'No aplica'), printedJustification: 'Breve' }] },
+        };
+        const { el } = open(['document:read'], document({ status: 'PENDIENTE_FIRMA' }), view);
+        const frozen = el.querySelector('[data-testid="clinical-frozen"]')!;
+        expect(frozen.textContent).toContain('Valores congelados al emitir');
+        expect(frozen.querySelector('code')!.getAttribute('title')).toBe(sha);
+        expect(frozen.querySelector('code')!.textContent).not.toContain(sha);
+        expect(el.querySelector('[data-testid="clinical-values"]')!.textContent).toContain('Clase molar');
+        expect(el.querySelector('[data-testid="clinical-missing"]')).toBeNull();
+      });
+
+      it('el 422 de emisión por datos pendientes se muestra con la lista y se vuelve a consultar el bloque', () => {
+        const { fixture, el } = open(['document:read', 'document:issue'], document({ status: 'BORRADOR', fieldValues: { obs: 'Texto sintetico' } }), pendingView());
+        btn(el, 'Emitir documento')!.click();
+        fixture.detectChanges();
+        Array.from(el.querySelectorAll<HTMLButtonElement>('sn-sheet button')).find((b) => b.textContent?.trim() === 'Emitir')!.click();
+        http.expectOne((r) => r.method === 'POST' && r.url.includes('/issue')).flush(
+          { detail: 'Faltan datos clínicos de ortodoncia por confirmar: Clase molar, Dientes comprometidos.' },
+          { status: 422, statusText: 'Unprocessable' },
+        );
+        http.expectOne(CLINICAL_URL).flush(pendingView());
+        fixture.detectChanges();
+        expect(el.querySelector('.sn-alert[role="alert"]')!.textContent).toContain('Faltan datos clínicos de ortodoncia por confirmar: Clase molar, Dientes comprometidos.');
+      });
     });
   });
 });

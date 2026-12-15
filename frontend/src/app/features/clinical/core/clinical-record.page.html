@@ -93,6 +93,9 @@
             @case ('plan') {
               <sn-plans-section [patientId]="id()" [openEncounterId]="openEncounterId()" [canWrite]="canWrite()" (changed)="refresh()" />
             }
+            @case ('ortodoncia') {
+              <sn-orthodontics-section [patientId]="id()" [canWrite]="canWrite()" />
+            }
             @case ('documentos') {
               <sn-linked-documents [patientId]="id()" mode="history" />
             }

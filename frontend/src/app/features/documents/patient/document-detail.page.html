@@ -121,6 +121,54 @@
         />
       }
 
+      @if (clinical(); as cv) {
+        @if (cv.applies) {
+          <section class="sn-card sn-card--flat sn-section" aria-labelledby="clin-title" data-testid="clinical-values">
+            <h2 id="clin-title">Datos clínicos de ortodoncia</h2>
+            @if (cv.snapshot; as snap) {
+              <p data-testid="clinical-frozen">
+                <strong>Valores congelados al emitir</strong> (fecha: {{ formatDateTime(snap.frozenAt) }}). Quedaron fijados en el documento y no cambian.
+                Huella SHA-256: <code [attr.title]="snap.snapshotSha256">{{ shortHash(snap.snapshotSha256) }}…</code>
+              </p>
+              <ul>
+                @for (e of snap.entries; track e.fieldKey) {
+                  <li>
+                    <strong>{{ e.label }}</strong>: {{ e.displayText }}
+                    <span class="sn-hint">Versión {{ e.versionNo }} · confirmado por {{ e.confirmedByName }} el {{ formatDateTime(e.confirmedAt) }}</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              @if (cv.values.length > 0) {
+                <h3>Confirmados (se incorporarán con esta versión)</h3>
+                <ul data-testid="clinical-confirmed">
+                  @for (v of cv.values; track v.fieldKey) {
+                    <li>
+                      <strong>{{ v.label }}</strong>: {{ v.displayText }}
+                      <span class="sn-hint">Versión {{ v.versionNo }} · confirmado por {{ v.confirmedByName }} el {{ formatDateTime(v.confirmedAt) }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (cv.missing.length > 0) {
+                <h3>Pendientes (impiden emitir)</h3>
+                <ul data-testid="clinical-missing">
+                  @for (m of cv.missing; track m.fieldKey) {
+                    <li><strong>{{ m.label }}</strong>: {{ missingLabel(m.reason) }}</li>
+                  }
+                </ul>
+                <p class="sn-notice" role="note">
+                  Faltan datos clínicos de ortodoncia por confirmar.
+                  <a class="sn-link" [routerLink]="['/pacientes', id(), 'historia']">Ir a la historia clínica (pestaña Ortodoncia)</a>
+                </p>
+              } @else if (cv.ready) {
+                <p class="sn-hint">Los cinco datos están confirmados.</p>
+              }
+            }
+          </section>
+        }
+      }
+
       @if (selections().length > 0) {
         <section class="sn-card sn-card--flat sn-section">
           <app-document-selections

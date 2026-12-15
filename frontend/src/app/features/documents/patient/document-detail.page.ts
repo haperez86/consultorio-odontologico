@@ -10,6 +10,9 @@ import { formatDate, formatDateTime } from '../../../shared/util/format';
 import { errorMessage } from '../../../shared/util/http-errors';
 import {
   ApprovalView,
+  CLINICAL_MISSING_LABEL,
+  ClinicalMissingReason,
+  ClinicalValuesView,
   DocumentFieldView,
   LinkIssued,
   ParticipantView,
@@ -76,6 +79,9 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
     tooth: '',
     wire: '',
   });
+  /** V20: orthodontic clinical data this document incorporates; null until loaded or when the query fails. */
+  protected readonly clinical = signal<ClinicalValuesView | null>(null);
+  private clinicalRequested = false;
   protected readonly approval = signal<ApprovalView | null>(null);
   protected readonly approvalError = signal<string | null>(null);
   protected readonly approvalHistory = signal<TrailEntry[] | null>(null);
@@ -253,12 +259,38 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
         this.apply(d);
         this.loadStatus.set('ready');
         this.loadApproval();
+        if (!this.clinicalRequested) {
+          this.clinicalRequested = true;
+          this.loadClinicalValues();
+        }
       },
       error: (err) => {
         this.loadError.set(errorMessage(err, 'No se pudo cargar el documento.'));
         this.loadStatus.set('error');
       },
     });
+  }
+
+  /** Loads the orthodontic data block (V20). A failure hides the block: the backend still validates on issue. */
+  protected loadClinicalValues(): void {
+    this.api.clinicalValues(this.docId()).subscribe({
+      next: (v) => this.clinical.set(v),
+      error: () => this.clinical.set(null),
+    });
+  }
+
+  protected missingLabel(reason: ClinicalMissingReason): string {
+    return CLINICAL_MISSING_LABEL[reason];
+  }
+
+  protected shortHash(hash: string): string {
+    return hash.slice(0, 12);
+  }
+
+  private refreshClinicalValues(): void {
+    if (this.clinical()?.applies) {
+      this.loadClinicalValues();
+    }
   }
 
   /** Loads the professional approval (not applicable to drafts) and, when one applies, the issued PDF to review. */
@@ -390,7 +422,17 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
 
   protected issue(): void {
     this.dialog.set(null);
-    const doIssue = () => this.run(this.api.issue(this.docId()), (d) => this.done(d, 'Documento emitido. Ya no se puede modificar.'), 'No se pudo emitir el documento.');
+    const doIssue = () =>
+      this.run(
+        this.api.issue(this.docId()),
+        (d) => {
+          this.done(d, 'Documento emitido. Ya no se puede modificar.');
+          this.refreshClinicalValues();
+        },
+        'No se pudo emitir el documento.',
+        false,
+        () => this.refreshClinicalValues(),
+      );
     if (this.dirty()) {
       this.saveFields(doIssue);
     } else {
@@ -563,7 +605,7 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
     this.loadApproval();
   }
 
-  private run<T>(call: Observable<T>, ok: (value: T) => void, fallback: string, reload = false): void {
+  private run<T>(call: Observable<T>, ok: (value: T) => void, fallback: string, reload = false, onError?: () => void): void {
     this.busy.set(true);
     this.actionError.set(null);
     this.notice.set(null);
@@ -579,6 +621,7 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
         this.busy.set(false);
         this.actionError.set(errorMessage(err, fallback));
         this.revealActionError();
+        onError?.();
       },
     });
   }

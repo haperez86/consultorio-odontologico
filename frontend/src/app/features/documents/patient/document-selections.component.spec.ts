@@ -149,6 +149,7 @@ describe('Selecciones en el detalle del documento', () => {
     fixture.componentRef.setInput('docId', 'd1');
     fixture.detectChanges();
     http.expectOne('/api/patient-documents/d1').flush(d);
+    http.expectOne('/api/patient-documents/d1/clinical-values').flush({ applies: false, ready: false, missing: [], values: [], snapshot: null });
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }

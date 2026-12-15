@@ -1,0 +1,259 @@
+<section class="osec" aria-labelledby="orth-title">
+  <header class="osec__head">
+    <h2 id="orth-title">Datos clínicos de ortodoncia</h2>
+  </header>
+
+  @switch (status()) {
+    @case ('loading') {
+      <sn-state kind="loading" message="Cargando datos de ortodoncia…" />
+    }
+    @case ('error') {
+      <sn-state kind="error" message="No se pudieron cargar los datos de ortodoncia." (retry)="load()" />
+    }
+    @default {
+      @if (view(); as v) {
+        <p class="sn-hint">
+          Cada dato lo confirma el odontólogo, uno por uno. Las sugerencias solo ayudan a rellenar: nada queda confirmado hasta que lo confirmes.
+          Los datos de control (origen, quién confirmó y cuándo) no se imprimen en el consentimiento.
+        </p>
+        @if (!editable()) {
+          <p class="sn-notice" role="note">Solo lectura: tu perfil no permite modificar ni confirmar estos datos.</p>
+        } @else if (!v.canConfirm) {
+          <p class="sn-notice" role="note">Puedes registrar datos, pero confirmar exige un vínculo profesional vigente.</p>
+        }
+
+        <p class="osec__summary" data-testid="orth-summary" [class.osec__summary--ok]="pendingLabels().length === 0" role="status">
+          {{ confirmed() }} de {{ fields().length }} datos confirmados@if (pendingLabels().length > 0) {; faltan: {{ pendingLabels().join(', ') }}}.
+        </p>
+        @if (pendingLabels().length > 0) {
+          <p class="sn-notice" role="note" data-testid="orth-pending">
+            Mientras falte algún dato por confirmar no se podrá emitir el consentimiento de ortodoncia.
+          </p>
+        }
+        @if (notice(); as text) {
+          <p class="sn-hint" role="status" data-testid="orth-notice">{{ text }}</p>
+        }
+
+        <ul class="osec__list">
+          @for (f of fields(); track f.fieldKey) {
+            <li class="sn-item-card osec__card" [attr.data-field]="f.fieldKey">
+              <div class="osec__row">
+                <h3>{{ f.label }}</h3>
+                <sn-status-badge [tone]="tone(f)" [label]="statusLabel(f)" />
+              </div>
+              @if (f.current; as cur) {
+                <p class="osec__value">{{ versionText(cur) }}</p>
+                @if (cur.valueKind === 'NOT_APPLICABLE') {
+                  <dl class="osec__just">
+                    <div><dt>Justificación clínica completa (queda en la historia clínica)</dt><dd class="sn-prewrap">{{ cur.justification }}</dd></div>
+                    <div><dt>Explicación breve (se imprime en el consentimiento)</dt><dd class="sn-prewrap">{{ cur.printedJustification }}</dd></div>
+                  </dl>
+                }
+                <p class="sn-hint">
+                  Versión {{ cur.versionNo }} · Origen: {{ sourceLabel(cur) }} · {{ actionLabel(cur.action) }}<br />
+                  Ingresado por {{ cur.enteredByName }} el {{ formatDateTime(cur.enteredAt) }}
+                </p>
+                @if (cur.confirmation; as c) {
+                  <p class="sn-hint osec__confirmed">Confirmado por {{ c.confirmedByName }} el {{ formatDateTime(c.confirmedAt) }}</p>
+                } @else {
+                  <p class="sn-hint">Esta versión aún no está confirmada.</p>
+                }
+              } @else {
+                <p class="osec__value osec__value--empty">Sin dato registrado.</p>
+              }
+
+              @if (f.references.length > 0) {
+                <div class="osec__refs">
+                  <p class="osec__refs-title">Diagnósticos vigentes de la historia (solo referencia; no se copian solos)</p>
+                  <ul>
+                    @for (r of f.references; track $index) { <li>{{ r }}</li> }
+                  </ul>
+                </div>
+              }
+
+              @if (f.suggestions.length > 0) {
+                <div class="osec__sugs">
+                  <p class="osec__refs-title">Sugerencias (no están confirmadas)</p>
+                  <ul>
+                    @for (s of f.suggestions; track $index) {
+                      <li>
+                        <p><strong>{{ suggestionText(s) }}</strong></p>
+                        <p class="sn-hint">Origen: {{ s.originLabel || sourceLabel(s) }}</p>
+                        @if (editable() && canUseSuggestion(s)) {
+                          <div class="osec__actions">
+                            <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busyKey() !== null" (click)="useSuggestion(f, s)">
+                              Usar sugerencia<span class="sn-visually-hidden">: {{ f.label }}</span>
+                            </button>
+                            <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busyKey() !== null" (click)="openEdit(f, s)">
+                              Editar sugerencia<span class="sn-visually-hidden">: {{ f.label }}</span>
+                            </button>
+                          </div>
+                        }
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+
+              @if (cardError(); as ce) {
+                @if (ce.key === f.fieldKey) {
+                  <div class="sn-alert" role="alert">
+                    {{ ce.text }}
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="reload()">Recargar datos</button>
+                  </div>
+                }
+              }
+
+              <div class="osec__actions">
+                @if (editable()) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busyKey() !== null" (click)="openEdit(f)">
+                    {{ f.current ? 'Editar' : 'Registrar' }}<span class="sn-visually-hidden">: {{ f.label }}</span>
+                  </button>
+                  @if (v.canConfirm && f.current && f.status === 'ENTERED') {
+                    <button type="button" class="sn-btn sn-btn--gold sn-btn--sm" [disabled]="busyKey() !== null" (click)="confirm(f)">
+                      Confirmar<span class="sn-visually-hidden">: {{ f.label }}, versión {{ f.current.versionNo }}</span>
+                    </button>
+                  }
+                }
+                @if (f.current) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openHistory(f)">
+                    Historial<span class="sn-visually-hidden">: {{ f.label }}</span>
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+
+  @if (editing(); as e) {
+    <sn-sheet [heading]="(e.field.current ? 'Editar: ' : 'Registrar: ') + e.field.label" (closed)="closeOverlay()">
+      <form (submit)="$event.preventDefault(); submit()" novalidate>
+        @if (e.suggestion) {
+          <p class="sn-hint">Parte de una sugerencia ({{ e.suggestion.originLabel || sourceLabel(e.suggestion) }}). Se guardará sin confirmar.</p>
+        }
+        @if (e.field.allowsNotApplicable || e.field.allowsScope) {
+          <fieldset class="osec__modes">
+            <legend>Tipo de registro</legend>
+            <label class="osec__opt">
+              <input type="radio" name="mode" value="VALUE" [checked]="draft().mode === 'VALUE'" (change)="patch({ mode: 'VALUE' })" />
+              {{ e.field.allowsScope ? 'Piezas dentales (FDI)' : 'Valor' }}
+            </label>
+            @if (e.field.allowsNotApplicable) {
+              <label class="osec__opt">
+                <input type="radio" name="mode" value="NOT_APPLICABLE" [checked]="draft().mode === 'NOT_APPLICABLE'" (change)="patch({ mode: 'NOT_APPLICABLE' })" />
+                No aplica
+              </label>
+            }
+            @if (e.field.allowsScope && scopeAvailable()) {
+              <label class="osec__opt">
+                <input type="radio" name="mode" value="SCOPE_GENERALIZED" [checked]="draft().mode === 'SCOPE_GENERALIZED'" (change)="patch({ mode: 'SCOPE_GENERALIZED' })" />
+                Alcance generalizado
+              </label>
+            }
+          </fieldset>
+          @if (e.field.allowsScope && !scopeAvailable()) {
+            <p class="sn-hint" data-testid="orth-no-scope">
+              La clínica aún no definió alcances generalizados; indica las piezas dentales.
+            </p>
+          }
+        }
+
+        @switch (draft().mode) {
+          @case ('NOT_APPLICABLE') {
+            <div class="sn-field">
+              <label for="orth-just">Justificación clínica completa (queda en la historia clínica)</label>
+              <textarea id="orth-just" rows="4" [value]="draft().justification" (input)="onInput('justification', $event)"></textarea>
+            </div>
+            <div class="sn-field">
+              <label for="orth-printed">Explicación breve (se imprime en el consentimiento)</label>
+              <textarea id="orth-printed" rows="3" [value]="draft().printedJustification" (input)="onInput('printedJustification', $event)"
+                aria-describedby="orth-printed-help"></textarea>
+              <p class="sn-hint" id="orth-printed-help">
+                <span data-testid="orth-counter" [class.osec__over]="printedLength() > (config()?.printedMaxChars ?? 0)">{{ printedLength() }} / {{ config()?.printedMaxChars }} caracteres</span>.
+                El sistema no resume ni modifica este texto: se imprime tal como lo escribas y, si no cabe en el formato, se rechaza sin cortarlo.
+              </p>
+            </div>
+          }
+          @case ('SCOPE_GENERALIZED') {
+            <div class="sn-field">
+              <label for="orth-scope">Alcance</label>
+              <select id="orth-scope" [value]="draft().scopeCode" (change)="onInput('scopeCode', $event)">
+                <option value="">Elige un alcance</option>
+                @for (o of config()?.scopeOptions; track o) { <option [value]="o" [selected]="o === draft().scopeCode">{{ o }}</option> }
+              </select>
+            </div>
+          }
+          @default {
+            @if (isTeeth(e.field)) {
+              <div class="sn-field">
+                <label for="orth-teeth">Piezas dentales (numeración FDI, separadas por coma)</label>
+                <input id="orth-teeth" type="text" inputmode="numeric" autocomplete="off" [value]="draft().teethText" (input)="onInput('teethText', $event)" />
+              </div>
+            } @else if (classOptions(e.field); as opts) {
+              <div class="sn-field">
+                <label for="orth-class">Clasificación</label>
+                <select id="orth-class" [value]="draft().valueText" (change)="onInput('valueText', $event)">
+                  <option value="">Elige una clasificación</option>
+                  @for (o of opts; track o) { <option [value]="o" [selected]="o === draft().valueText">{{ o }}</option> }
+                </select>
+              </div>
+            } @else {
+              <div class="sn-field">
+                <label for="orth-value">{{ e.field.label }}</label>
+                <textarea id="orth-value" rows="3" [value]="draft().valueText" (input)="onInput('valueText', $event)"></textarea>
+                @if (isSkeletalOrMolar(e.field)) {
+                  <p class="sn-hint">La clínica aún no definió una lista de clasificaciones: escribe el valor.</p>
+                }
+              </div>
+            }
+          }
+        }
+
+        @if (draftErrors().length > 0) {
+          <ul class="sn-error osec__errors" data-testid="orth-errors">
+            @for (m of draftErrors(); track m) { <li>{{ m }}</li> }
+          </ul>
+        }
+        @if (formError(); as text) {
+          <div class="sn-alert" role="alert">
+            {{ text }}
+            @if (conflict()) { <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="reload()">Recargar datos</button> }
+          </div>
+        }
+        <sn-sticky-actions>
+          <button type="button" class="sn-btn sn-btn--ghost" (click)="closeOverlay()">Cancelar</button>
+          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving() || draftErrors().length > 0">Guardar sin confirmar</button>
+        </sn-sticky-actions>
+      </form>
+    </sn-sheet>
+  }
+
+  @if (historyOf(); as hf) {
+    <sn-sheet [heading]="'Historial: ' + hf.label" (closed)="closeOverlay()">
+      @switch (history().status) {
+        @case ('loading') { <sn-state kind="loading" message="Cargando historial…" /> }
+        @case ('error') { <sn-state kind="error" message="No se pudo cargar el historial." (retry)="loadHistory(hf)" /> }
+        @default {
+          <ol class="osec__hist" data-testid="orth-history">
+            @for (h of history().items; track h.id) {
+              <li>
+                <p><strong>Versión {{ h.versionNo }}</strong>: {{ versionText(h) }}</p>
+                @if (h.valueKind === 'NOT_APPLICABLE') {
+                  <p class="sn-hint sn-prewrap">Justificación clínica: {{ h.justification }}</p>
+                  <p class="sn-hint sn-prewrap">Explicación breve impresa: {{ h.printedJustification }}</p>
+                }
+                <p class="sn-hint">{{ actionLabel(h.action) }} · Origen: {{ sourceLabel(h) }} · Ingresado por {{ h.enteredByName }} el {{ formatDateTime(h.enteredAt) }}</p>
+                <p class="sn-hint">
+                  @if (h.confirmation; as c) { Confirmado por {{ c.confirmedByName }} el {{ formatDateTime(c.confirmedAt) }} } @else { Sin confirmar }
+                </p>
+              </li>
+            }
+          </ol>
+        }
+      }
+    </sn-sheet>
+  }
+</section>

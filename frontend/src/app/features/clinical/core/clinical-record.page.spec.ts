@@ -117,6 +117,21 @@ describe('ClinicalRecordPage', () => {
     expect(el.querySelector('.ld__sha')!.getAttribute('title')).toBe('c'.repeat(64));
   });
 
+  it('la pestaña Ortodoncia está junto a las demás, con clinical:read, y carga los datos de ortodoncia', () => {
+    const { fixture, el, flushSummary } = setup(['clinical:read']);
+    flushSummary(summary());
+    expect([...el.querySelectorAll('#section-select option')].map((o) => o.textContent)).toContain('Ortodoncia');
+    el.querySelector<HTMLButtonElement>('#tab-ortodoncia')!.click();
+    fixture.detectChanges();
+    http.expectOne(`${SUMMARY_URL}/orthodontics`).flush({
+      recordId: 'r1', canWrite: false, canConfirm: false,
+      config: { classOptions: null, scopeOptions: [], minJustificationChars: 1, minPrintedChars: 1, printedMaxChars: 40 },
+      fields: [], confirmedCount: 0, pendingKeys: [],
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('sn-orthodontics-section')!.textContent).toContain('Datos clínicos de ortodoncia');
+  });
+
   it('pasa la atención abierta del autor a las secciones de otro bloque', () => {
     const { fixture, el, flushSummary } = setup(['clinical:read', 'clinical:write']);
     flushSummary(summary({ openEncounter: OPEN_ENCOUNTER }));

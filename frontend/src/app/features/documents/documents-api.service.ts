@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   ApprovalView,
+  ClinicalValuesView,
   TrailEntry,
   ProfessionalStatus,
   CreateDocumentRequest,
@@ -187,6 +188,11 @@ export class DocumentsApi {
 
   returnForCorrection(id: string, reason: string): Observable<ApprovalView> {
     return this.http.post<ApprovalView>(`${this.docs}/${id}/approval/return`, { reason });
+  }
+
+  /** Orthodontic clinical data that the document incorporates (V20); `applies: false` when the template does not use it. */
+  clinicalValues(id: string): Observable<ClinicalValuesView> {
+    return this.http.get<ClinicalValuesView>(`${this.docs}/${id}/clinical-values`);
   }
 
   issue(id: string): Observable<PatientDocument> {

@@ -9,6 +9,7 @@ import { PatientsApi } from '../../patients/patients-api.service';
 import { DiagnosesSectionComponent } from '../diagnoses/diagnoses-section.component';
 import { OdontogramSectionComponent } from '../odontogram/odontogram-section.component';
 import { LinkedDocumentsComponent } from '../../documents/patient/linked-documents.component';
+import { OrthodonticsSectionComponent } from '../orthodontics/orthodontics-section.component';
 import { PlansSectionComponent } from '../plans/plans-section.component';
 import { ClinicalRecordApi } from '../clinical-record.api';
 import { ClinicalSummary, ClinicalSummaryResponse } from '../clinical-record.models';
@@ -19,7 +20,7 @@ import { EncountersSectionComponent } from './encounters-section.component';
 import { SummarySectionComponent } from './summary-section.component';
 import { TimelineSectionComponent } from './timeline-section.component';
 
-export type ClinicalSection = 'resumen' | 'anamnesis' | 'atenciones' | 'odontograma' | 'diagnosticos' | 'plan' | 'documentos' | 'linea';
+export type ClinicalSection = 'resumen' | 'anamnesis' | 'atenciones' | 'odontograma' | 'diagnosticos' | 'plan' | 'ortodoncia' | 'documentos' | 'linea';
 
 export const SECTIONS: { id: ClinicalSection; label: string }[] = [
   { id: 'resumen', label: 'Resumen' },
@@ -28,6 +29,7 @@ export const SECTIONS: { id: ClinicalSection; label: string }[] = [
   { id: 'odontograma', label: 'Odontograma' },
   { id: 'diagnosticos', label: 'Diagnósticos' },
   { id: 'plan', label: 'Plan' },
+  { id: 'ortodoncia', label: 'Ortodoncia' },
   { id: 'documentos', label: 'Documentos' },
   { id: 'linea', label: 'Línea de tiempo' },
 ];
@@ -51,6 +53,7 @@ export const SECTIONS: { id: ClinicalSection; label: string }[] = [
     OdontogramSectionComponent,
     DiagnosesSectionComponent,
     PlansSectionComponent,
+    OrthodonticsSectionComponent,
     LinkedDocumentsComponent,
   ],
   templateUrl: './clinical-record.page.html',

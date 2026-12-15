@@ -547,3 +547,48 @@ export interface ApprovalView {
   clinicTimeZone: string;
   signingEnabled: boolean;
 }
+
+// ---- V20: datos clínicos de ortodoncia incorporados al documento -------------------------------------------------------
+
+export type ClinicalMissingReason = 'EMPTY' | 'ENTERED' | 'INVALID';
+
+export interface ClinicalValueMissing {
+  fieldKey: string;
+  label: string;
+  reason: ClinicalMissingReason;
+}
+
+export interface ClinicalValueItem {
+  fieldKey: string;
+  label: string;
+  versionNo: number;
+  valueKind: 'VALUE' | 'NOT_APPLICABLE' | 'SCOPE_GENERALIZED';
+  displayText: string;
+  confirmedByName: string;
+  confirmedAt: string;
+}
+
+export interface ClinicalSnapshotEntry extends ClinicalValueItem {
+  printedJustification: string | null;
+}
+
+export interface ClinicalSnapshot {
+  frozenAt: string;
+  snapshotSha256: string;
+  entries: ClinicalSnapshotEntry[];
+}
+
+/** `applies` is false for documents whose template version does not declare the orthodontic data: nothing is shown then. */
+export interface ClinicalValuesView {
+  applies: boolean;
+  ready: boolean;
+  missing: ClinicalValueMissing[];
+  values: ClinicalValueItem[];
+  snapshot: ClinicalSnapshot | null;
+}
+
+export const CLINICAL_MISSING_LABEL: Record<ClinicalMissingReason, string> = {
+  EMPTY: 'Sin dato',
+  ENTERED: 'Sin confirmar',
+  INVALID: 'Dato no válido',
+};

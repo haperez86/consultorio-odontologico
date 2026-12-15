@@ -1,0 +1,18 @@
+:host { display: block; min-width: 0; }
+.osec__head { margin-bottom: 0.5rem; h2 { margin: 0; font-size: 1.2rem; } }
+.osec__summary { margin: 0.75rem 0; font-weight: 600; padding: 0.5rem 0.75rem; border-left: 3px solid var(--sn-warn); background: var(--sn-warn-bg); &--ok { border-left-color: var(--sn-ok); background: var(--sn-ok-bg); } }
+.osec__list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem; }
+@media (min-width: 1024px) { .osec__list { grid-template-columns: 1fr 1fr; align-items: start; } }
+.osec__card { min-width: 0; overflow-wrap: anywhere; }
+.osec__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; min-width: 0; h3 { margin: 0; font-size: 1.05rem; min-width: 0; } }
+.osec__value { margin: 0.5rem 0 0.25rem; font-size: 1.05rem; font-weight: 600; &--empty { font-weight: 400; color: var(--sn-text-muted); } }
+.osec__just { margin: 0.25rem 0; display: grid; gap: 0.4rem; dt { font-weight: 600; font-size: 0.9rem; } dd { margin: 0; } }
+.osec__refs, .osec__sugs { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--sn-border); ul { margin: 0; padding-left: 1.1rem; } li { margin-bottom: 0.4rem; } p { margin: 0 0 0.2rem; } }
+.osec__refs-title { font-weight: 600; font-size: 0.9rem; }
+.osec__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; .sn-btn { min-height: 44px; } }
+.osec__modes { border: 0; padding: 0; margin: 0 0 0.75rem; display: grid; gap: 0.25rem; legend { font-weight: 600; padding: 0; } }
+.osec__opt { display: flex; gap: 0.5rem; align-items: center; min-height: 44px; input { inline-size: 1.25rem; block-size: 1.25rem; } }
+.osec__over { color: var(--sn-danger); font-weight: 600; }
+.osec__errors { margin: 0.5rem 0; padding-left: 1.1rem; }
+.osec__hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; li { padding: 0.5rem 0.75rem; border-left: 3px solid var(--sn-gold); background: var(--sn-surface); } p { margin: 0 0 0.2rem; } }
+textarea, input[type='text'], select { max-width: 100%; }
