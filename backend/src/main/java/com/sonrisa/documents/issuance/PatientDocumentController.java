@@ -56,8 +56,11 @@ class PatientDocumentController {
 	private final DocumentService documents;
 	private final SigningService signing;
 	private final DocumentDeliveryService delivery;
+	private final DocumentApprovalService approvals;
 
-	PatientDocumentController(DocumentService documents, SigningService signing, DocumentDeliveryService delivery) {
+	PatientDocumentController(DocumentService documents, SigningService signing, DocumentDeliveryService delivery,
+			DocumentApprovalService approvals) {
+		this.approvals = approvals;
 		this.documents = documents;
 		this.signing = signing;
 		this.delivery = delivery;
@@ -216,6 +219,33 @@ class PatientDocumentController {
 				.contentLength(opened.stream().metadata().sizeBytes())
 				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).header("X-Content-Type-Options", "nosniff")
 				.cacheControl(CacheControl.noStore()).body(body);
+	}
+
+	/** V22: formal approval of the issued document by its responsible dentist, required before any signature. */
+	@GetMapping("/{id}/approval")
+	@PreAuthorize(READ)
+	DocumentApprovalService.ApprovalView approval(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
+		return approvals.view(actor, id);
+	}
+
+	@GetMapping("/{id}/approval/history")
+	@PreAuthorize(READ)
+	List<DocumentApprovalService.TrailEntry> approvalHistory(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
+		return approvals.history(actor, id);
+	}
+
+	@PostMapping("/{id}/approval/approve")
+	@PreAuthorize(ISSUE)
+	DocumentApprovalService.ApprovalView approve(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@RequestBody DocumentApprovalService.ApproveRequest request) {
+		return approvals.approve(actor, id, request);
+	}
+
+	@PostMapping("/{id}/approval/return")
+	@PreAuthorize(ISSUE)
+	DocumentApprovalService.ApprovalView returnForCorrection(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@RequestBody ReasonRequest request) {
+		return approvals.requestCorrection(actor, id, request == null ? null : request.reason());
 	}
 
 	/** Integrity check of the whole chain (template version, issued PDF, evidence, final PDF); it is recorded as VERIFIED. */

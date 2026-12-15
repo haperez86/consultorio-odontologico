@@ -1,0 +1,155 @@
+.appr__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.appr__head h2 {
+  margin: 0;
+}
+
+.appr__message {
+  margin: 0.5rem 0 1rem;
+  font-weight: 600;
+}
+
+h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.appr__pdf {
+  display: block;
+  inline-size: 100%;
+  block-size: 70vh;
+  min-block-size: 22rem;
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  background: var(--sn-surface);
+}
+
+.appr__open {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+}
+
+.appr__list,
+.appr__trail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.appr__auto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: flex-start;
+}
+
+.appr__auto-text {
+  display: grid;
+  gap: 0.15rem;
+  min-inline-size: 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+/* The explicit review list is visually separate from the read-only automatic validations. */
+.appr__checklist {
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 2px solid var(--sn-gold-dark);
+  border-radius: var(--sn-radius);
+  background: var(--sn-white);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.appr__checklist legend {
+  padding-inline: 0.5rem;
+  font-weight: 700;
+}
+
+.appr__check {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  min-block-size: 2.75rem;
+  padding-block: 0.4rem;
+  cursor: pointer;
+}
+
+.appr__check input {
+  flex: none;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  margin-block-start: 0.1rem;
+}
+
+.appr__check input:focus-visible {
+  outline: 3px solid var(--sn-focus);
+  outline-offset: 2px;
+}
+
+.appr__why {
+  margin-block: 0.75rem;
+  color: var(--sn-warn);
+}
+
+.appr__why p,
+.appr__why ul {
+  margin: 0.25rem 0;
+}
+
+.appr__actions {
+  margin-block-start: 1rem;
+}
+
+.appr__actions .sn-btn {
+  min-block-size: 2.75rem;
+}
+
+.appr__detail {
+  margin-block-start: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  background: var(--sn-surface);
+}
+
+.appr__detail h3 {
+  margin-block-start: 0;
+}
+
+.appr__hash {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.appr__trail li {
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--sn-border);
+}
+
+.appr__trail p {
+  margin: 0.15rem 0;
+}
+
+.sn-notice--ok {
+  border-color: var(--sn-ok);
+  background: var(--sn-ok-bg);
+  color: var(--sn-ok);
+}
+
+@media (min-width: 1024px) {
+  .appr__pdf {
+    block-size: 80vh;
+  }
+}

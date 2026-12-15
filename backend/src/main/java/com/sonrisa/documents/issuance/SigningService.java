@@ -101,6 +101,7 @@ public class SigningService {
 	private final DocumentService documents;
 	private final ProfessionalSnapshots snapshots;
 	private final RepresentationGuard representation;
+	private final DocumentApprovalService approvals;
 	private final FileService files;
 	private final AuditService audit;
 	private final JsonMapper json;
@@ -112,7 +113,7 @@ public class SigningService {
 	private final boolean echoSecrets;
 
 	SigningService(DocumentRepository repository, DocumentPdfService pdf, DocumentService documents, ProfessionalSnapshots snapshots, FileService files,
-			RepresentationGuard representation, AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
+			RepresentationGuard representation, DocumentApprovalService approvals, AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
 			@Value("${sonrisa.documents.signing-link-ttl-seconds:172800}") long linkTtlSeconds,
 			@Value("${sonrisa.documents.signing-link-max-attempts:5}") int maxAttempts,
 			@Value("${sonrisa.documents.simulated-delivery-echo:true}") boolean echoSecrets) {
@@ -121,6 +122,7 @@ public class SigningService {
 		this.documents = documents;
 		this.snapshots = snapshots;
 		this.representation = representation;
+		this.approvals = approvals;
 		this.files = files;
 		this.audit = audit;
 		this.json = json;
@@ -142,6 +144,7 @@ public class SigningService {
 		return tx.execute(status -> {
 			DocRow doc = documents.lockDocument(documentId);
 			ParticipantRow p = openParticipant(doc, participantId);
+			approvals.requireApprovedForSigning(doc, actor.id(), actor.email()); // V22: no signature without the dentist's approval
 			String verification;
 			Map<String, Object> detail = new LinkedHashMap<>();
 			if (isProfessional(p)) {
@@ -183,6 +186,7 @@ public class SigningService {
 		return tx.execute(status -> {
 			DocRow doc = documents.lockDocument(documentId);
 			ParticipantRow p = openParticipant(doc, participantId);
+			approvals.requireApprovedForSigning(doc, actor.id(), actor.email()); // V22: no link without the dentist's approval
 			if (isProfessional(p)) {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Los profesionales firman con su sesión, no con un enlace.");
 			}
@@ -264,6 +268,7 @@ public class SigningService {
 			if (!"PENDING".equals(p.status())) {
 				throw gone();
 			}
+			approvals.requireApprovedForSigning(doc, link.createdBy(), null); // V22: also for links issued before a change
 			if (repository.setLinkStatus(link.id(), "USED") != 1) {
 				throw gone();
 			}

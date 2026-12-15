@@ -17,6 +17,12 @@
         <div class="sn-notice" role="status">{{ text }}</div>
       }
 
+      @if (approvalError(); as text) {
+        <div class="sn-alert" role="alert" data-testid="approval-load-error">
+          {{ text }} <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="loadApproval()">Reintentar</button>
+        </div>
+      }
+
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="sum-title">
         <h2 id="sum-title">Resumen</h2>
         <dl class="sn-dl">
@@ -100,6 +106,21 @@
         </section>
       }
 
+      @if (showApproval() && approval(); as a) {
+        <app-document-approval
+          [doc]="d"
+          [approval]="a"
+          [pdf]="approvalPdf()"
+          [pdfError]="approvalPdfError()"
+          [history]="approvalHistory()"
+          [canIssue]="perms().issue"
+          [busy]="busy()"
+          (approved)="approve($event)"
+          (returned)="returnForCorrection($event)"
+          (historyRequested)="loadApprovalHistory()"
+        />
+      }
+
       @if (selections().length > 0) {
         <section class="sn-card sn-card--flat sn-section">
           <app-document-selections
@@ -113,6 +134,9 @@
 
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="part-title">
         <h2 id="part-title">Participantes y firmas</h2>
+        @if (signingBlocked() && isOpen()) {
+          <p class="sn-notice" role="status" data-testid="signing-blocked">Firma no disponible: {{ approval()!.message }}</p>
+        }
         <ul class="parts">
           @for (p of d.participants; track p.id) {
             <li class="sn-item-card">
@@ -138,13 +162,13 @@
                   }
                 </div>
               }
-              @if (isOpen() && p.status === 'PENDING' && perms().sign && !representativeActs(p)) {
+              @if (isOpen() && !signingBlocked() && p.status === 'PENDING' && perms().sign && !representativeActs(p)) {
                 <div class="sn-row-actions">
                   @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST' || p.userId === session.user()?.id) {
                     <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || repBlocked(p)" (click)="startSigning(p)">Firmar en persona</button>
                   }
                   @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST') {
-                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy() || repBlocked(p)" (click)="createLink(p)">Enviar enlace de firma</button>
+                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy() || repBlocked(p)" (click)="createLink(p)">Generar enlace de firma</button>
                   }
                   <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReject(p)">No firma</button>
                 </div>

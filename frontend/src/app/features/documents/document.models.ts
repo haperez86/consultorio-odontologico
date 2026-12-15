@@ -471,3 +471,52 @@ export interface ProfessionalStatus {
   verified: boolean;
   message: string;
 }
+
+// ---- V22: aprobación profesional previa a la firma -----------------------------------------------------------------
+
+export type ApprovalState = 'NOT_REQUIRED' | 'PENDING_REVIEW' | 'REQUIRES_CORRECTION' | 'APPROVED' | 'INVALIDATED';
+
+export type TrailType =
+  | 'DOCUMENT_REVIEW_REQUESTED'
+  | 'DOCUMENT_APPROVED'
+  | 'DOCUMENT_CORRECTION_REQUESTED'
+  | 'DOCUMENT_APPROVAL_INVALIDATED';
+
+export interface ApprovalChecklistItem {
+  key: string;
+  label: string;
+}
+
+export interface AutomaticCheck {
+  code: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface TrailEntry {
+  id: number;
+  type: TrailType;
+  outcome: 'SUCCESS' | 'FAILURE';
+  occurredAt: string;
+  actorUserId: string | null;
+  actorName: string | null;
+  reason: string | null;
+  checklist: Record<string, boolean>;
+  evidence: Record<string, string | number | string[]>;
+}
+
+export interface ApprovalView {
+  state: ApprovalState;
+  required: boolean;
+  message: string;
+  canDecide: boolean;
+  blockers: string[];
+  checklist: ApprovalChecklistItem[];
+  automaticChecks: AutomaticCheck[];
+  current: TrailEntry | null;
+  integrityOk: boolean;
+  changed: string[];
+  clinicTimeZone: string;
+  signingEnabled: boolean;
+}

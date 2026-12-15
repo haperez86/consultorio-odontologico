@@ -1,0 +1,157 @@
+<section class="sn-card sn-card--flat sn-section appr" aria-labelledby="appr-title" data-testid="approval-section">
+  <div class="appr__head">
+    <h2 id="appr-title">Revisión y aprobación profesional</h2>
+    <sn-status-badge [label]="stateLabel()" [tone]="tone()" data-testid="approval-state" />
+  </div>
+  <p class="appr__message" data-testid="approval-message">{{ approval().message }}</p>
+
+  @if (error(); as text) {
+    <div class="sn-alert" role="alert" data-testid="approval-error">{{ text }}</div>
+  }
+
+  <dl class="sn-dl" aria-label="Datos del documento a revisar">
+    @if (patientName(); as name) { <div><dt>Paciente</dt><dd>{{ name }}</dd></div> }
+    <div><dt>Formato</dt><dd>{{ doc().templateName }}</dd></div>
+    <div><dt>Versión del formato</dt><dd>{{ doc().versionNo }}</dd></div>
+    @for (name of dentists(); track name) { <div><dt>Odontólogo</dt><dd>{{ name }}</dd></div> }
+  </dl>
+
+  <h3>Vista previa del PDF completo</h3>
+  @if (pdfSafe(); as safe) {
+    <iframe class="appr__pdf" [src]="safe" title="Vista previa del PDF diligenciado" data-testid="approval-pdf"></iframe>
+    @if (pdfLink(); as link) {
+      <p><a class="sn-btn sn-btn--ghost appr__open" [href]="link" target="_blank" rel="noopener">Abrir PDF</a></p>
+    }
+  } @else if (pdfError(); as text) {
+    <p class="sn-alert" role="alert">{{ text }}</p>
+  } @else {
+    <p class="sn-hint" aria-busy="true">Cargando el PDF…</p>
+  }
+
+  <h3 id="appr-auto-title">Validaciones automáticas</h3>
+  <p class="sn-hint">Las hace el sistema; no se pueden marcar. No reemplazan tu revisión.</p>
+  <ul class="appr__list" aria-labelledby="appr-auto-title" data-testid="automatic-checks">
+    @for (c of approval().automaticChecks; track c.code) {
+      <li class="appr__auto">
+        <sn-status-badge [label]="c.passed ? 'Cumple' : 'No cumple'" [tone]="c.passed ? 'ok' : 'danger'" />
+        <span class="appr__auto-text"><strong>{{ c.label }}</strong>@if (c.detail) { <span class="sn-hint">{{ c.detail }}</span> }</span>
+      </li>
+    } @empty {
+      <li class="sn-hint">Sin validaciones automáticas registradas.</li>
+    }
+  </ul>
+
+  @if (decidable() || approval().state === 'REQUIRES_CORRECTION') {
+    <fieldset class="appr__checklist" data-testid="checklist" [disabled]="!canIssue() || !decidable()">
+      <legend>Lista de revisión del odontólogo ({{ checkedCount() }} de {{ approval().checklist.length }})</legend>
+      <p class="sn-hint">Confirma cada punto después de revisar el PDF. Ninguna casilla viene marcada.</p>
+      @for (item of approval().checklist; track item.key) {
+        <label class="appr__check">
+          <input type="checkbox" [checked]="checked()[item.key] === true" (change)="toggle(item.key, $any($event.target).checked)" />
+          <span>{{ item.label }}</span>
+        </label>
+      }
+    </fieldset>
+  }
+
+  @if (canIssue() && decidable()) {
+    <div class="appr__why" role="status" aria-live="polite" data-testid="approval-why">
+      @if (approveDisabled() && whyDisabled().length > 0) {
+        <p><strong>«Aprobar para firma» aún no está disponible:</strong></p>
+        <ul>@for (w of whyDisabled(); track w) { <li>{{ w }}</li> }</ul>
+      }
+    </div>
+  }
+
+  @if (approval().state === 'REQUIRES_CORRECTION' && approval().current?.reason; as why) {
+    <div class="sn-notice" role="status" data-testid="return-reason">
+      <strong>Motivo de la devolución:</strong> <span class="sn-prewrap">{{ why }}</span>
+    </div>
+  }
+
+  @if (approval().state === 'APPROVED' || approval().state === 'INVALIDATED') {
+    <div [class]="approval().integrityOk ? 'sn-notice sn-notice--ok' : 'sn-alert'" [attr.role]="approval().integrityOk ? 'status' : 'alert'" data-testid="integrity">
+      @if (approval().integrityOk) {
+        <strong>Integridad verificada:</strong> el documento coincide con la versión aprobada.
+      } @else {
+        <strong>El documento ya no coincide con la versión aprobada.</strong>
+        @if (approval().changed.length > 0) {
+          <p>Elementos que cambiaron:</p>
+          <ul data-testid="changed">@for (c of approval().changed; track c) { <li>{{ c }}</li> }</ul>
+        }
+        <p>La firma permanece bloqueada hasta una nueva aprobación.</p>
+      }
+    </div>
+  }
+
+  @if (approval().current; as cur) {
+    <p class="sn-hint" data-testid="approval-who">
+      {{ trailLabel(cur.type) }} el {{ when(cur.occurredAt) }} ({{ approval().clinicTimeZone }})@if (cur.actorName) { por {{ cur.actorName }} }.
+    </p>
+  }
+
+  <div class="sn-row-actions appr__actions">
+    @if (canIssue() && decidable()) {
+      <button type="button" class="sn-btn sn-btn--gold" [disabled]="approveDisabled()" (click)="approve()" data-testid="approve">Aprobar para firma</button>
+    }
+    @if (canIssue() && canReturn()) {
+      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy() || !approval().canDecide" (click)="openReturn()" data-testid="return">Devolver para corrección</button>
+    }
+    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="!approval().current" [attr.aria-expanded]="showCurrent()" (click)="showCurrent.set(!showCurrent())" data-testid="show-current">Consultar aprobación</button>
+    <button type="button" class="sn-btn sn-btn--ghost" [attr.aria-expanded]="showHistory()" (click)="toggleHistory()" data-testid="show-history">Consultar historial</button>
+  </div>
+
+  @if (showCurrent() && approval().current; as cur) {
+    <div class="appr__detail" data-testid="current-detail">
+      <h3>Aprobación vigente</h3>
+      <dl class="sn-dl">
+        <div><dt>Resultado</dt><dd>{{ trailLabel(cur.type) }}</dd></div>
+        <div><dt>Fecha y hora</dt><dd>{{ when(cur.occurredAt) }} ({{ approval().clinicTimeZone }})</dd></div>
+        @if (cur.actorName) { <div><dt>Responsable</dt><dd>{{ cur.actorName }}</dd></div> }
+        @if (cur.reason) { <div><dt>Motivo</dt><dd class="sn-prewrap">{{ cur.reason }}</dd></div> }
+        @for (e of evidence(); track e.label) {
+          <div><dt>{{ e.label }}</dt><dd class="appr__hash">{{ e.value }}</dd></div>
+        }
+      </dl>
+      @if (checkedKeys(cur).length > 0) {
+        <p class="sn-hint">Confirmaciones registradas: {{ checkedKeys(cur).length }}</p>
+        <ul class="appr__list">@for (k of checkedKeys(cur); track k) { <li><span aria-hidden="true">✔</span> {{ checklistLabel(k) }}</li> }</ul>
+      }
+    </div>
+  }
+
+  @if (showHistory()) {
+    <div class="appr__detail" data-testid="history">
+      <h3>Historial de revisión</h3>
+      @if (history() === null) {
+        <p class="sn-hint" aria-busy="true">Cargando historial…</p>
+      } @else {
+        <ol class="appr__trail">
+          @for (e of sortedHistory(); track e.id) {
+            <li>
+              <p><strong>{{ trailLabel(e.type) }}</strong> <span class="sn-hint">{{ e.outcome === 'SUCCESS' ? '' : '(no completada)' }}</span></p>
+              <p class="sn-hint">{{ when(e.occurredAt) }}@if (e.actorName) { · {{ e.actorName }} }</p>
+              @if (e.reason) { <p class="sn-prewrap">{{ e.reason }}</p> }
+            </li>
+          } @empty {
+            <li class="sn-hint">Aún no hay eventos de revisión.</li>
+          }
+        </ol>
+      }
+    </div>
+  }
+
+  @if (returning()) {
+    <sn-sheet heading="Devolver para corrección" (closed)="returning.set(false)">
+      <p>El documento queda devuelto y no se puede firmar. El motivo queda registrado en la auditoría.</p>
+      <div class="sn-field">
+        <label for="appr-reason">Motivo (obligatorio, entre {{ minReason }} y {{ maxReason }} caracteres)</label>
+        <textarea id="appr-reason" rows="4" [attr.maxlength]="maxReason" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="returning.set(false)">Cancelar</button>
+        <button type="button" class="sn-btn sn-btn--danger" [disabled]="!reasonValid() || busy()" (click)="confirmReturn()" data-testid="confirm-return">Devolver</button>
+      </sn-sticky-actions>
+    </sn-sheet>
+  }
+</section>

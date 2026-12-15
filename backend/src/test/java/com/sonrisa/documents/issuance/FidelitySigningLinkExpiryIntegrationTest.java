@@ -53,6 +53,7 @@ class FidelitySigningLinkExpiryIntegrationTest extends DocumentTestSupport {
 				participants(patientParticipant(), dentistParticipant(dentist.id())), 201).get("id").asString();
 		JsonNode issued = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+		approve(dentist, id);
 		String participant = participantId(issued, "PATIENT");
 		String stroke = Base64.getEncoder().encodeToString(SignatureAreaTest.stroke(Color.RED));
 		String statusBefore = statusOf(id);

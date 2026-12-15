@@ -9,6 +9,7 @@ import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.compon
 import { formatDate, formatDateTime } from '../../../shared/util/format';
 import { errorMessage } from '../../../shared/util/http-errors';
 import {
+  ApprovalView,
   DocumentFieldView,
   LinkIssued,
   ParticipantView,
@@ -19,9 +20,11 @@ import {
   SessionInput,
   SignRequest,
   STATUS_LABEL,
+  TrailEntry,
   Verification,
 } from '../document.models';
 import { DocumentsApi } from '../documents-api.service';
+import { DocumentApprovalComponent } from './document-approval.component';
 import { DocumentSelectionsComponent } from './document-selections.component';
 import { EVENT_LABEL, OPEN_STATUSES, statusTone } from './document-status';
 import { DecisionQuestion, SignSheetComponent } from './sign-sheet.component';
@@ -35,7 +38,7 @@ type Dialog = 'issue' | 'annul' | 'expire' | 'reject' | 'revoke-decision' | 'ses
 @Component({
   selector: 'app-document-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DocumentSelectionsComponent, SheetComponent, SignSheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [RouterLink, DocumentApprovalComponent, DocumentSelectionsComponent, SheetComponent, SignSheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './document-detail.page.html',
   styleUrl: './document-detail.page.scss',
 })
@@ -73,6 +76,11 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
     tooth: '',
     wire: '',
   });
+  protected readonly approval = signal<ApprovalView | null>(null);
+  protected readonly approvalError = signal<string | null>(null);
+  protected readonly approvalHistory = signal<TrailEntry[] | null>(null);
+  protected readonly approvalPdf = signal<Blob | null>(null);
+  protected readonly approvalPdfError = signal<string | null>(null);
   private previewUrl: string | null = null;
 
   protected readonly perms = computed(() => {
@@ -80,6 +88,13 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
     const has = (p: string) => this.session.hasPermission(p);
     return { issue: has('document:issue'), sign: has('document:sign'), read: has('document:read'), annul: has('document:annul') };
   });
+
+  /** Signing is offered only while the approval allows it (documents issued before V22 are never blocked). */
+  protected readonly signingBlocked = computed(() => {
+    const a = this.approval();
+    return !this.isDraft() && a !== null && !a.signingEnabled;
+  });
+  protected readonly showApproval = computed(() => !this.isDraft() && !!this.approval() && this.approval()!.state !== 'NOT_REQUIRED');
 
   protected readonly isDraft = computed(() => this.doc()?.status === 'BORRADOR');
   protected readonly isOpen = computed(() => OPEN_STATUSES.includes(this.doc()?.status ?? ''));
@@ -237,10 +252,63 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
       next: (d) => {
         this.apply(d);
         this.loadStatus.set('ready');
+        this.loadApproval();
       },
       error: (err) => {
         this.loadError.set(errorMessage(err, 'No se pudo cargar el documento.'));
         this.loadStatus.set('error');
+      },
+    });
+  }
+
+  /** Loads the professional approval (not applicable to drafts) and, when one applies, the issued PDF to review. */
+  protected loadApproval(): void {
+    if (this.doc()?.status === 'BORRADOR') {
+      this.approval.set(null);
+      return;
+    }
+    this.api.approval(this.docId()).subscribe({
+      next: (a) => {
+        this.approval.set(a);
+        this.approvalError.set(null);
+        this.approvalHistory.set(null);
+        if (a.state === 'NOT_REQUIRED') {
+          this.approvalPdf.set(null);
+          return;
+        }
+        this.api.pdf(this.docId(), 'issued').subscribe({
+          next: (blob) => {
+            this.approvalPdf.set(blob);
+            this.approvalPdfError.set(null);
+          },
+          error: (err) => this.approvalPdfError.set(errorMessage(err, 'No se pudo cargar el PDF para la revisión.')),
+        });
+      },
+      error: (err) => this.approvalError.set(errorMessage(err, 'No se pudo consultar la aprobación del documento.')),
+    });
+  }
+
+  protected approve(checklist: Record<string, boolean>): void {
+    this.run(this.api.approve(this.docId(), checklist), () => {
+      this.notice.set('Documento aprobado para firma.');
+      this.load();
+    }, 'No se pudo aprobar el documento.', false);
+  }
+
+  protected returnForCorrection(reason: string): void {
+    this.run(this.api.returnForCorrection(this.docId(), reason), () => {
+      this.notice.set('Documento devuelto para corrección.');
+      this.load();
+    }, 'No se pudo devolver el documento.', false);
+  }
+
+  protected loadApprovalHistory(): void {
+    this.api.approvalHistory(this.docId()).subscribe({
+      next: (h) => this.approvalHistory.set(h),
+      error: (err) => {
+        this.approvalHistory.set([]);
+        this.actionError.set(errorMessage(err, 'No se pudo consultar el historial de la aprobación.'));
+        this.revealActionError();
       },
     });
   }
@@ -492,6 +560,7 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
   private done(d: PatientDocument, message: string): void {
     this.apply(d);
     this.notice.set(message);
+    this.loadApproval();
   }
 
   private run<T>(call: Observable<T>, ok: (value: T) => void, fallback: string, reload = false): void {

@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signInWith } from '../../../core/auth/testing';
-import { ParticipantView, PatientDocument, RepresentationView, SignRequest } from '../document.models';
+import { ApprovalView, ParticipantView, PatientDocument, RepresentationView, SignRequest } from '../document.models';
 import { DocumentDetailPage } from './document-detail.page';
 import { NewDocumentPage } from './new-document.page';
 import { PatientDocumentsPage } from './patient-documents.page';
@@ -25,6 +25,13 @@ function representation(over: Partial<RepresentationView>): RepresentationView {
   return {
     state: 'VIGENTE', valid: true, validFrom: '2026-01-01', validUntil: '2027-01-01', openEnded: false,
     evaluatedOn: '2026-12-15', atSigning: false, message: '', ...over,
+  };
+}
+
+function approvalView(over: Partial<ApprovalView> = {}): ApprovalView {
+  return {
+    state: 'NOT_REQUIRED', required: false, message: '', canDecide: false, blockers: [], checklist: [], automaticChecks: [],
+    current: null, integrityOk: true, changed: [], clinicTimeZone: 'America/Bogota', signingEnabled: true, ...over,
   };
 }
 
@@ -317,6 +324,13 @@ describe('Documentos del paciente', () => {
   });
 
   describe('detalle', () => {
+    /** Non-draft documents also request their approval; a legacy one (NOT_REQUIRED) leaves the page as before V22. */
+    function flushApproval(doc: PatientDocument, view: ApprovalView = approvalView()) {
+      if (doc.status !== 'BORRADOR') {
+        http.expectOne('/api/patient-documents/d1/approval').flush(view);
+      }
+    }
+
     function open(permissions: string[], doc: PatientDocument) {
       setup(permissions);
       const fixture = TestBed.createComponent(DocumentDetailPage);
@@ -324,9 +338,113 @@ describe('Documentos del paciente', () => {
       fixture.componentRef.setInput('docId', 'd1');
       fixture.detectChanges();
       http.expectOne('/api/patient-documents/d1').flush(doc);
+      flushApproval(doc);
       fixture.detectChanges();
       return { fixture, el: fixture.nativeElement as HTMLElement };
     }
+
+    describe('aprobación profesional (V22)', () => {
+      const issued = () =>
+        document({ status: 'PENDIENTE_FIRMA', issuedAt: '2026-12-12T10:00:00Z', participants: [participant({ id: 'pt1', role: 'PATIENT' }), participant({ id: 'pt2', role: 'WITNESS', fullName: 'Testigo' })] });
+      const checklist = Array.from({ length: 12 }, (_, i) => ({ key: `K${i + 1}`, label: `Confirmación ${i + 1}` }));
+      const pending = () =>
+        approvalView({
+          state: 'PENDING_REVIEW', required: true, message: 'Pendiente de revisión del odontólogo.', canDecide: true,
+          checklist, signingEnabled: false,
+          automaticChecks: [{ code: 'PDF_OK', label: 'PDF verificable', passed: true, detail: '' }],
+        });
+
+      function load(permissions: string[], view: ApprovalView) {
+        (URL as unknown as { createObjectURL: () => string }).createObjectURL = () => 'blob:test';
+        (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => undefined;
+        setup(permissions);
+        const fixture = TestBed.createComponent(DocumentDetailPage);
+        fixture.componentRef.setInput('id', 'p1');
+        fixture.componentRef.setInput('docId', 'd1');
+        fixture.detectChanges();
+        http.expectOne('/api/patient-documents/d1').flush(issued());
+        http.expectOne('/api/patient-documents/d1/approval').flush(view);
+        if (view.state !== 'NOT_REQUIRED') {
+          http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf' && r.params.get('file') === 'issued').flush(new Blob(['x']));
+        }
+        fixture.detectChanges();
+        return { fixture, el: fixture.nativeElement as HTMLElement };
+      }
+
+      it('pendiente de revisión: muestra la sección, oculta «Firmar» y «Generar enlace» y explica el motivo', () => {
+        const { el } = load(['document:read', 'document:issue', 'document:sign'], pending());
+        expect(el.textContent).toContain('Revisión y aprobación profesional');
+        expect(el.querySelector('[data-testid="signing-blocked"]')!.textContent).toContain('Pendiente de revisión del odontólogo.');
+        expect(el.textContent).not.toContain('Firmar en persona');
+        expect(el.textContent).not.toContain('Generar enlace de firma');
+      });
+
+      it('aprobar envía las 12 confirmaciones a /approval/approve y recarga documento y aprobación', () => {
+        const { fixture, el } = load(['document:read', 'document:issue', 'document:sign'], pending());
+        el.querySelectorAll<HTMLInputElement>('[data-testid="checklist"] input').forEach((b) => b.click());
+        fixture.detectChanges();
+        el.querySelector<HTMLButtonElement>('[data-testid="approve"]')!.click();
+        const post = http.expectOne('/api/patient-documents/d1/approval/approve');
+        expect(post.request.method).toBe('POST');
+        expect(Object.keys(post.request.body.checklist).length).toBe(12);
+        expect(Object.values(post.request.body.checklist).every((v) => v === true)).toBe(true);
+        post.flush({ ...pending(), state: 'APPROVED', signingEnabled: true });
+        http.expectOne('/api/patient-documents/d1').flush(issued());
+        http.expectOne('/api/patient-documents/d1/approval').flush({ ...pending(), state: 'APPROVED', canDecide: false, signingEnabled: true });
+        http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf').flush(new Blob(['x']));
+        fixture.detectChanges();
+        expect(el.textContent).toContain('Documento aprobado para firma.');
+        expect(el.textContent).toContain('Firmar en persona');
+        expect(el.textContent).toContain('Generar enlace de firma');
+        expect(el.querySelector('[data-testid="signing-blocked"]')).toBeNull();
+      });
+
+      it('devolver envía el motivo a /approval/return', () => {
+        const { fixture, el } = load(['document:read', 'document:issue'], pending());
+        el.querySelector<HTMLButtonElement>('[data-testid="return"]')!.click();
+        fixture.detectChanges();
+        const area = el.querySelector<HTMLTextAreaElement>('#appr-reason')!;
+        area.value = 'Falta confirmar el procedimiento.';
+        area.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        el.querySelector<HTMLButtonElement>('[data-testid="confirm-return"]')!.click();
+        const post = http.expectOne('/api/patient-documents/d1/approval/return');
+        expect(post.request.body).toEqual({ reason: 'Falta confirmar el procedimiento.' });
+        post.flush(pending());
+        http.expectOne('/api/patient-documents/d1').flush(issued());
+        http.expectOne('/api/patient-documents/d1/approval').flush({ ...pending(), state: 'REQUIRES_CORRECTION', canDecide: false });
+        http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf').flush(new Blob(['x']));
+        fixture.detectChanges();
+        expect(el.textContent).toContain('Documento devuelto para corrección.');
+        expect(el.textContent).toContain('Requiere corrección');
+      });
+
+      it('«Consultar historial» pide /approval/history y lo muestra', () => {
+        const { fixture, el } = load(['document:read', 'document:issue'], pending());
+        el.querySelector<HTMLButtonElement>('[data-testid="show-history"]')!.click();
+        http.expectOne('/api/patient-documents/d1/approval/history').flush([
+          { id: 1, type: 'DOCUMENT_REVIEW_REQUESTED', outcome: 'SUCCESS', occurredAt: '2026-12-12T10:00:00Z', actorUserId: null, actorName: null, reason: null, checklist: {}, evidence: {} },
+        ]);
+        fixture.detectChanges();
+        expect(el.querySelector('[data-testid="history"]')!.textContent).toContain('Revisión solicitada');
+      });
+
+      it('invalidada: muestra lo que cambió y bloquea la firma con el mensaje del backend', () => {
+        const { el } = load(['document:read', 'document:issue', 'document:sign'], {
+          ...pending(), state: 'INVALIDATED', message: 'La aprobación quedó invalidada: el documento cambió.', integrityOk: false, changed: ['Representantes legales'],
+        });
+        expect(el.querySelector('[data-testid="changed"]')!.textContent).toContain('Representantes legales');
+        expect(el.querySelector('[data-testid="signing-blocked"]')!.textContent).toContain('invalidada');
+        expect(el.textContent).not.toContain('Firmar en persona');
+      });
+
+      it('un documento anterior a V22 (NOT_REQUIRED) no muestra la sección ni bloquea la firma', () => {
+        const { el } = load(['document:read', 'document:sign'], approvalView());
+        expect(el.textContent).not.toContain('Revisión y aprobación profesional');
+        expect(el.textContent).toContain('Firmar en persona');
+        expect(el.textContent).toContain('Generar enlace de firma');
+      });
+    });
 
     it('un borrador muestra el formulario sin las autorizaciones y bloquea emitir si falta un obligatorio', () => {
       const { el } = open(['document:issue', 'document:read'], document());
@@ -368,7 +486,7 @@ describe('Documentos del paciente', () => {
       TestBed.resetTestingModule();
       const open2 = open(['document:read', 'document:sign'], document({ status: 'PENDIENTE_FIRMA' }));
       expect(open2.el.textContent).toContain('Firmar en persona');
-      expect(open2.el.textContent).toContain('Enviar enlace de firma');
+      expect(open2.el.textContent).toContain('Generar enlace de firma');
     });
 
     it('un documento firmado no ofrece editar ni firmar; permite descargar, verificar y revocar autorizaciones', () => {
@@ -389,6 +507,7 @@ describe('Documentos del paciente', () => {
         issuedPdf: null, finalPdf: null, evidence: [], valid: false, problems: ['FINAL_PDF_BYTES_ALTERED_OR_MISSING'], checkedAt: '2026-12-12T12:00:00Z',
       });
       http.expectOne('/api/patient-documents/d1').flush(signed);
+      flushApproval(signed);
       fixture.detectChanges();
       expect(el.textContent).toContain('Se encontraron problemas de integridad');
       expect(el.textContent).toContain('El PDF firmado fue alterado');
@@ -414,6 +533,7 @@ describe('Documentos del paciente', () => {
         filledCopy: { kind: 'FILLED_COPY', documentSha256: 'c', registrySha256: 'c', actualStatus: 'OK', valid: false },
       });
       http.expectOne('/api/patient-documents/d1').flush(filled);
+      flushApproval(filled);
       fixture.detectChanges();
       expect(el.textContent).toContain('La copia diligenciada no es el mismo PDF que se emitió.');
       expect(el.textContent).toContain('no coincide con lo registrado');
@@ -506,7 +626,7 @@ describe('Documentos del paciente', () => {
           expect(alert.getAttribute('role')).toBe('alert');
           expect(alert.textContent).toContain(msg);
           expect(btn(el, 'Firmar en persona')!.disabled).toBe(true);
-          expect(btn(el, 'Enviar enlace de firma')!.disabled).toBe(true);
+          expect(btn(el, 'Generar enlace de firma')!.disabled).toBe(true);
         });
       }
 

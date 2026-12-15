@@ -64,6 +64,7 @@ class SignatureStrokeValidationTest extends DocumentTestSupport {
 		String id = createDocument(dentist, patient, template, participants(patientParticipant()), 201).get("id").asString();
 		JsonNode doc = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk()).andReturn()
 				.getResponse().getContentAsString(StandardCharsets.UTF_8));
+		approve(dentist, id);
 		String participant = participantId(doc, "PATIENT");
 		int files = jdbc.sql("SELECT count(*) FROM stored_file").query(Integer.class).single();
 

@@ -59,6 +59,7 @@ class FidelityAuditIntegrationTest extends DocumentTestSupport {
 		dentist.client().put("/api/patient-documents/" + id + "/fields", "{\"values\":{\"patient_phone\":\"3112223344\"}}").andExpect(status().isOk());
 		JsonNode issued = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+		approve(dentist, id);
 		String patientP = participantId(issued, "PATIENT");
 		JsonNode link = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/participants/" + patientP + "/signing-link", "{}")
 				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));

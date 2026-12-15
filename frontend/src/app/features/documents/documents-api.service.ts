@@ -2,6 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  ApprovalView,
+  TrailEntry,
   ProfessionalStatus,
   CreateDocumentRequest,
   DocumentSet,
@@ -164,6 +166,22 @@ export class DocumentsApi {
 
   pdf(id: string, file: 'final' | 'issued' | 'filled'): Observable<Blob> {
     return this.http.get(`${this.docs}/${id}/pdf`, { params: { file }, responseType: 'blob' });
+  }
+
+  approval(id: string): Observable<ApprovalView> {
+    return this.http.get<ApprovalView>(`${this.docs}/${id}/approval`);
+  }
+
+  approvalHistory(id: string): Observable<TrailEntry[]> {
+    return this.http.get<TrailEntry[]>(`${this.docs}/${id}/approval/history`);
+  }
+
+  approve(id: string, checklist: Record<string, boolean>): Observable<ApprovalView> {
+    return this.http.post<ApprovalView>(`${this.docs}/${id}/approval/approve`, { checklist });
+  }
+
+  returnForCorrection(id: string, reason: string): Observable<ApprovalView> {
+    return this.http.post<ApprovalView>(`${this.docs}/${id}/approval/return`, { reason });
   }
 
   issue(id: string): Observable<PatientDocument> {

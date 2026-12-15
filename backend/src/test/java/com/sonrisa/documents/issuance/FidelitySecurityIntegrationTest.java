@@ -50,6 +50,7 @@ class FidelitySecurityIntegrationTest extends DocumentTestSupport {
 				participants(patientParticipant(), dentistParticipant(dentist.id())), 201).get("id").asString();
 		JsonNode doc = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+		approve(dentist, id);
 		return new Fixture(dentist, id, doc, participantId(doc, "PATIENT"), participantId(doc, "DENTIST"));
 	}
 

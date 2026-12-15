@@ -120,8 +120,38 @@ abstract class DocumentTestSupport extends AbstractIntegrationTest {
 		return JSON.readTree(response);
 	}
 
-	/** Creates, fills the required field and issues a document; returns its view after issuing. */
+	static final String CHECKLIST_KEYS = "PATIENT_IDENTITY,DOCUMENT_MATCHES_PROCEDURE,PERSONAL_DATA,CLINICAL_DATA,CLINICAL_SELECTIONS,"
+			+ "LEGAL_REPRESENTATIVE,PROFESSIONAL_IDENTITY,PARTICIPANTS,SIGNATURE_AREAS,DOCUMENT_COMPLETE,TEMPLATE_VERSION,PDF_REVIEWED";
+
+	/** The twelve explicit confirmations of the dentist, all true except the ones named in {@code unchecked}. */
+	static String checklist(String... unchecked) {
+		java.util.Set<String> off = java.util.Set.of(unchecked);
+		StringBuilder sb = new StringBuilder("{\"checklist\":{");
+		for (String key : CHECKLIST_KEYS.split(",")) {
+			sb.append(sb.charAt(sb.length() - 1) == '{' ? "" : ",").append('"').append(key).append("\":").append(!off.contains(key));
+		}
+		return sb.append("}}").toString();
+	}
+
+	/** The responsible dentist approves the issued document for signing (V22); expects success. */
+	void approve(Actor dentist, String documentId) throws Exception {
+		dentist.client().post("/api/patient-documents/" + documentId + "/approval/approve", checklist()).andExpect(status().isOk());
+	}
+
+	JsonNode approval(Actor who, String documentId) throws Exception {
+		return JSON.readTree(who.client().get("/api/patient-documents/" + documentId + "/approval").andExpect(status().isOk()).andReturn()
+				.getResponse().getContentAsString(StandardCharsets.UTF_8));
+	}
+
+	/** Creates, fills, issues and (V22) approves a document for signing; returns its view after issuing. */
 	JsonNode issued(Actor dentist, UUID patient, String templateId, String participantsJson) throws Exception {
+		JsonNode doc = issuedPendingReview(dentist, patient, templateId, participantsJson);
+		approve(dentist, doc.get("id").asString());
+		return doc;
+	}
+
+	/** Issued but not yet reviewed by the dentist: signing is blocked until {@link #approve}. */
+	JsonNode issuedPendingReview(Actor dentist, UUID patient, String templateId, String participantsJson) throws Exception {
 		JsonNode doc = createDocument(dentist, patient, templateId, participantsJson, 201);
 		String id = doc.get("id").asString();
 		dentist.client().put("/api/patient-documents/" + id + "/fields", "{\"values\":{\"observations\":\"Texto sintetico\"}}")

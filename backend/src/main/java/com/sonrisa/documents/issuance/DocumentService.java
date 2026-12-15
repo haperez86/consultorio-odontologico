@@ -131,11 +131,13 @@ public class DocumentService {
 	private final TransactionTemplate tx;
 	private final ProfessionalProfileResolver professionals;
 	private final ProfessionalSnapshots snapshots;
+	private final DocumentApprovalService approvals;
 	private final int minorAgeYears;
 
 	DocumentService(DocumentRepository repository, DocumentPdfService pdf, FileService files, DocumentRuleService rules,
 			AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
 			ProfessionalProfileResolver professionals, ProfessionalSnapshots snapshots, RepresentationGuard representation,
+			DocumentApprovalService approvals,
 			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
 		this.repository = repository;
 		this.pdf = pdf;
@@ -146,6 +148,7 @@ public class DocumentService {
 		this.tx = new TransactionTemplate(transactionManager);
 		this.professionals = professionals;
 		this.snapshots = snapshots;
+		this.approvals = approvals;
 		this.representation = representation;
 		this.minorAgeYears = minorAgeYears;
 	}
@@ -542,6 +545,8 @@ public class DocumentService {
 					issuedRepresentations.isEmpty() ? "{}" : json.writeValueAsString(Map.of("representations", issuedRepresentations)));
 			audit.record(AuditEventType.DOCUMENT_ISSUED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 					Map.of("documentId", id, "pdfSha256", stored.sha256()));
+			// V22: from here on the document needs the responsible dentist's approval before anyone can sign it
+			approvals.requestReview(doc, actor.id(), actor.email());
 		});
 		return view(actor, id);
 	}

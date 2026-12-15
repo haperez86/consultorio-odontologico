@@ -80,8 +80,10 @@ class FidelityPdfIntegrationTest extends DocumentTestSupport {
 	/** Creates and issues a document whose template is {@link #FIELDS}: nothing to fill by hand. */
 	private JsonNode issuedDoc(Actor dentist, UUID patient, String template, String participantsJson) throws Exception {
 		String id = createDocument(dentist, patient, template, participantsJson, 201).get("id").asString();
-		return JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk())
+		JsonNode issued = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+		approve(dentist, id);
+		return issued;
 	}
 
 	private String witnessJson() {
@@ -134,6 +136,7 @@ class FidelityPdfIntegrationTest extends DocumentTestSupport {
 
 		JsonNode issued = JSON.readTree(dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+		approve(dentist, id);
 		byte[] unsigned = download(dentist, id, "issued");
 		assertThat(sha(unsigned)).isEqualTo(issued.get("unsignedPdfSha256").asString());
 		assertThat(FidelityPdfService.isFidelityPdf(unsigned)).isTrue();

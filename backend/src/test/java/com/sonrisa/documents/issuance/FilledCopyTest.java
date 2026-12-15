@@ -64,6 +64,7 @@ class FilledCopyTest extends DocumentTestSupport {
 		UUID patient = patient(LocalDate.now().minusYears(30));
 		String id = createDocument(dentist, patient, templateId, participants(patientParticipant()), 201).get("id").asString();
 		dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk());
+		approve(dentist, id);
 		return id;
 	}
 

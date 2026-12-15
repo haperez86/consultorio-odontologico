@@ -142,6 +142,7 @@ class LinkedProfessionalFlowIntegrationTest extends DocumentTestSupport {
 		dentist.client().put("/api/patient-documents/" + id + "/fields", "{\"values\":{\"tooth\":\"16\"}}").andExpect(status().isOk());
 		String issued = dentist.client().post("/api/patient-documents/" + id + "/issue", "{}").andExpect(status().isOk()).andReturn().getResponse()
 				.getContentAsString(StandardCharsets.UTF_8);
+		approve(dentist, id);
 
 		var snap = jdbc.sql("SELECT user_id, professional_id, link_id, full_name, title, specialty, license_number FROM document_professional_snapshot WHERE document_id = CAST(:d AS uuid)")
 				.param("d", id).query((rs, n) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class),
@@ -239,6 +240,7 @@ class LinkedProfessionalFlowIntegrationTest extends DocumentTestSupport {
 		Provisioned a = provision();
 		String id = draft(a, template);
 		JsonNode view = JSON.readTree(issue(a, id, 200).body());
+		approve(a.dentist(), id);
 		String dentistP = participantId(view, "DENTIST");
 		sign(a.dentist(), id, participantId(view, "PATIENT"), signBody(true, stroke(), "[]"), 200);
 
