@@ -13,6 +13,8 @@ interface NavItem {
   icon: string;
   /** Permiso requerido (solo UX; el backend autoriza). Sin permiso = siempre visible. */
   permission?: string;
+  /** Visible with at least one of these permissions (in addition to `permission`, when both are set). */
+  anyPermission?: string[];
   /** En móvil va en la hoja "Más" en vez de la barra inferior. */
   secondary?: boolean;
 }
@@ -26,6 +28,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Agenda', link: '/agenda', icon: 'calendar', permission: 'appointment:read' },
   { label: 'Pacientes', link: '/pacientes', icon: 'users', permission: 'patient:read' },
   { label: 'Documentos', link: '/documentos', icon: 'file', permission: 'template:manage', secondary: true },
+  { label: 'Profesionales', link: '/profesionales', icon: 'users', anyPermission: ['clinic:update', 'professional:link'], secondary: true },
   { label: 'Servicios', link: '/servicios', icon: 'tag', permission: 'service:read', secondary: true },
 ];
 
@@ -55,7 +58,11 @@ export class ShellComponent implements OnInit {
   /** Enlaces visibles según los permisos de la sesión. */
   protected readonly items = computed(() => {
     this.user(); // dependencia reactiva: recalcula al cambiar la sesión
-    return NAV_ITEMS.filter((i) => !i.permission || this.session.hasPermission(i.permission));
+    return NAV_ITEMS.filter(
+      (i) =>
+        (!i.permission || this.session.hasPermission(i.permission)) &&
+        (!i.anyPermission || i.anyPermission.some((p) => this.session.hasPermission(p))),
+    );
   });
   protected readonly primaryItems = computed(() => this.items().filter((i) => !i.secondary));
   protected readonly moreItems = computed(() => this.items().filter((i) => i.secondary));

@@ -1,0 +1,270 @@
+<div class="sn-page-head">
+  <h1 id="prof-title">Profesionales</h1>
+  @if (canEdit()) {
+    <button type="button" class="sn-btn sn-btn--gold" (click)="openCreate()">Nuevo profesional</button>
+  }
+</div>
+<p class="sn-hint">Perfiles de los odontólogos del consultorio y el usuario que firma con cada uno. Los documentos emitidos conservan los datos del perfil tal como estaban al emitir.</p>
+
+@if (notice(); as text) {
+  <div class="sn-alert sn-alert--ok" role="status">{{ text }}</div>
+}
+@if (actionError(); as text) {
+  <div class="sn-alert" role="alert">{{ text }}</div>
+}
+@if (linksError(); as text) {
+  <div class="sn-alert" role="alert">{{ text }}</div>
+}
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando profesionales…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (professionals().length === 0) {
+      <sn-state kind="empty" message="Aún no hay perfiles profesionales." />
+    } @else {
+      <ul class="sn-pro-cards" aria-labelledby="prof-title">
+        @for (p of professionals(); track p.id) {
+          <li class="sn-item-card" [attr.data-testid]="'prof-' + p.id">
+            <h2>{{ p.title ? p.title + ' ' : '' }}{{ p.fullName }}</h2>
+            <p>
+              <sn-status-badge [label]="p.active ? 'Activo' : 'Inactivo'" [tone]="p.active ? 'ok' : 'muted'" />
+              @if (canLink()) {
+                @if (linkedTo(p); as l) {
+                  <sn-status-badge label="Asociado" tone="ok" />
+                } @else {
+                  <sn-status-badge label="Sin usuario asociado" tone="warn" />
+                }
+              }
+            </p>
+            <dl class="sn-dl">
+              <div><dt>Especialidad</dt><dd>@if (p.specialty) { {{ p.specialty }} } @else { <span class="sn-na">Sin definir</span> }</dd></div>
+              <div><dt>Registro profesional</dt><dd>@if (p.licenseNumber) { {{ p.licenseNumber }} } @else { <span class="sn-na">Sin definir</span> }</dd></div>
+              @if (canLink()) {
+                <div>
+                  <dt>Usuario asociado</dt>
+                  <dd>
+                    @if (linkedTo(p); as l) {
+                      {{ l.userDisplayName }} · {{ l.userEmail }}
+                      <span class="sn-hint">desde {{ l.linkedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    } @else {
+                      <span class="sn-na">Ninguno</span>
+                    }
+                  </dd>
+                </div>
+              }
+            </dl>
+            @if (flags().get(p.id); as fl) {
+              @if (fl.length > 0) {
+                <ul class="sn-flags" aria-label="Avisos del perfil">
+                  @for (f of fl; track f) {
+                    <li><sn-status-badge [label]="flagLabels[f]" tone="warn" /></li>
+                  }
+                </ul>
+                @if (fl.includes('INCOMPLETE')) {
+                  <p class="sn-hint">Falta: {{ missingFields(p).join(', ') }}. Los documentos que imprimen estos datos no podrán emitirse con el perfil incompleto.</p>
+                }
+              }
+            }
+            <div class="sn-item-card__actions">
+              @if (canEdit()) {
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(p)">Editar</button>
+                @if (p.active) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askToggle(p)">Desactivar</button>
+                } @else {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="askToggle(p)">Activar</button>
+                }
+              }
+              @if (canLink()) {
+                @if (linkedTo(p); as l) {
+                  @if (isOwn(l)) {
+                    <span class="sn-hint">No puede desvincular su propio usuario.</span>
+                  } @else {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="openUnlink(l)">Desvincular</button>
+                  }
+                } @else {
+                  <button type="button" class="sn-btn sn-btn--gold sn-btn--sm" [disabled]="!p.active" (click)="openLink(p)">Asociar usuario</button>
+                }
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="historyOf.set(p)">Historial ({{ links().filter(x => x.professionalId === p.id).length }})</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+}
+
+@if (formOpen()) {
+  <sn-sheet [heading]="editing() ? 'Editar perfil profesional' : 'Nuevo perfil profesional'" (closed)="closeForm()">
+    @if (formError(); as text) {
+      <div class="sn-alert" role="alert">{{ text }}</div>
+    }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="sn-form-grid">
+        <div class="sn-field sn-field--wide">
+          <label for="pro-name">Nombre completo</label>
+          <input id="pro-name" type="text" formControlName="fullName" maxlength="150" autocomplete="off"
+            [attr.aria-invalid]="fieldError('fullName') ? 'true' : null" [attr.aria-describedby]="fieldError('fullName') ? 'pro-name-error' : null" />
+          @if (fieldError('fullName'); as msg) { <p class="sn-error" id="pro-name-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field">
+          <label for="pro-title-input">Título (opcional)</label>
+          <input id="pro-title-input" type="text" formControlName="title" maxlength="100" autocomplete="off" />
+        </div>
+        <div class="sn-field">
+          <label for="pro-specialty">Especialidad (opcional)</label>
+          <input id="pro-specialty" type="text" formControlName="specialty" maxlength="100" autocomplete="off" />
+        </div>
+        <div class="sn-field">
+          <label for="pro-license">Registro profesional</label>
+          <input id="pro-license" type="text" formControlName="licenseNumber" maxlength="50" autocomplete="off" />
+          <p class="sn-hint">No puede repetirse entre perfiles activos.</p>
+        </div>
+        <div class="sn-field">
+          <label for="pro-order">Orden de aparición</label>
+          <input id="pro-order" type="number" inputmode="numeric" min="0" max="10000" formControlName="displayOrder" />
+        </div>
+      </div>
+      @if (editing() && linkedTo(editing()!)) {
+        <p class="sn-hint">Este perfil tiene un usuario asociado: los documentos que ya se emitieron conservan los datos anteriores; los borradores abiertos deberán rehacerse si cambian el nombre, título, especialidad o registro.</p>
+      }
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (confirmToggle(); as target) {
+  <sn-sheet heading="Desactivar perfil profesional" (closed)="confirmToggle.set(null)">
+    <p>
+      ¿Desactivar a <strong>{{ target.fullName }}</strong>? No se elimina. Mientras esté inactivo no se podrán emitir ni firmar documentos con este perfil.
+    </p>
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmToggle.set(null)">Cancelar</button>
+      <button type="button" class="sn-btn sn-btn--gold" (click)="toggle(target)">Desactivar</button>
+    </sn-sticky-actions>
+  </sn-sheet>
+}
+
+@if (linkTarget(); as p) {
+  <sn-sheet heading="Asociar usuario y profesional" (closed)="closeLink()">
+    @if (linkError(); as text) {
+      <div class="sn-alert" role="alert">{{ text }}</div>
+    }
+    @if (linkStep() === 'choose') {
+      <p>Perfil: <strong>{{ p.title ? p.title + ' ' : '' }}{{ p.fullName }}</strong> · {{ p.specialty || 'sin especialidad' }} · registro {{ p.licenseNumber || 'sin definir' }}</p>
+      @if (profileBlock(); as msg) {
+        <div class="sn-alert" role="alert">{{ msg }}</div>
+      }
+      <div class="sn-field">
+        <label for="link-user">Usuario</label>
+        <select id="link-user" [value]="selectedUserId()" (change)="selectUser($any($event.target).value)">
+          <option value="">Selecciona un usuario…</option>
+          @for (u of accounts(); track u.id) {
+            <option [value]="u.id">{{ u.displayName }} · {{ u.email }}{{ userBlock(u) ? ' (no disponible)' : '' }}</option>
+          }
+        </select>
+      </div>
+      @if (selectedUser(); as u) {
+        <dl class="sn-dl">
+          <div><dt>Correo</dt><dd>{{ u.email }}</dd></div>
+          <div><dt>Nombre</dt><dd>{{ u.displayName }}</dd></div>
+          <div><dt>Rol</dt><dd>{{ u.roles.map(roleLabel).join(', ') }}</dd></div>
+          <div><dt>Cuenta</dt><dd>{{ u.enabled ? (u.locked ? 'Activa, bloqueada temporalmente' : 'Activa') : 'Desactivada' }}</dd></div>
+        </dl>
+        @if (selectedUserBlock(); as msg) {
+          <div class="sn-alert" role="alert">{{ msg }}</div>
+        }
+      }
+      <div class="sn-field">
+        <label for="link-note">Nota (opcional)</label>
+        <input id="link-note" type="text" maxlength="300" autocomplete="off" [value]="linkNote()" (input)="linkNote.set($any($event.target).value)" />
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeLink()">Cancelar</button>
+        <button type="button" class="sn-btn sn-btn--gold" [disabled]="!canReview()" (click)="review()">Revisar asociación</button>
+      </sn-sticky-actions>
+    } @else {
+      <p>Revise los datos de ambos lados. Desde esta asociación el usuario firmará documentos con este perfil profesional.</p>
+      <div class="sn-compare">
+        <section aria-labelledby="cmp-user">
+          <h3 id="cmp-user">Usuario</h3>
+          <dl class="sn-dl">
+            <div><dt>Correo</dt><dd>{{ selectedUser()?.email }}</dd></div>
+            <div><dt>Nombre</dt><dd>{{ selectedUser()?.displayName }}</dd></div>
+            <div><dt>Rol</dt><dd>{{ (selectedUser()?.roles ?? []).map(roleLabel).join(', ') }}</dd></div>
+            <div><dt>Cuenta</dt><dd>{{ selectedUser()?.enabled ? 'Activa' : 'Desactivada' }}</dd></div>
+          </dl>
+        </section>
+        <section aria-labelledby="cmp-prof">
+          <h3 id="cmp-prof">Perfil profesional</h3>
+          <dl class="sn-dl">
+            <div><dt>Nombre</dt><dd>{{ p.fullName }}</dd></div>
+            <div><dt>Título</dt><dd>{{ p.title || 'Sin definir' }}</dd></div>
+            <div><dt>Especialidad</dt><dd>{{ p.specialty || 'Sin definir' }}</dd></div>
+            <div><dt>Registro profesional</dt><dd>{{ p.licenseNumber || 'Sin definir' }}</dd></div>
+            <div><dt>Estado</dt><dd>{{ p.active ? 'Activo' : 'Inactivo' }}</dd></div>
+          </dl>
+        </section>
+      </div>
+      <label class="opt"><input type="checkbox" [checked]="linkConfirmed()" (change)="linkConfirmed.set($any($event.target).checked)" /> Confirmo que este usuario es la persona titular de este perfil profesional.</label>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="linkStep.set('choose')">Volver</button>
+        <button type="button" class="sn-btn sn-btn--gold" [disabled]="!linkConfirmed() || linkBusy()" (click)="confirmLink()">{{ linkBusy() ? 'Asociando…' : 'Confirmar asociación' }}</button>
+      </sn-sticky-actions>
+    }
+  </sn-sheet>
+}
+
+@if (unlinkTarget(); as l) {
+  <sn-sheet heading="Desvincular usuario" (closed)="unlinkTarget.set(null)">
+    @if (unlinkError(); as text) {
+      <div class="sn-alert" role="alert">{{ text }}</div>
+    }
+    <p>
+      ¿Desvincular a <strong>{{ l.userDisplayName }}</strong> ({{ l.userEmail }}) de <strong>{{ l.professionalName }}</strong>?
+      No podrá emitir ni firmar documentos con este perfil hasta que se asocie de nuevo. El historial se conserva y la operación queda auditada.
+    </p>
+    <div class="sn-field">
+      <label for="unlink-reason">Motivo (obligatorio)</label>
+      <textarea id="unlink-reason" maxlength="300" [value]="unlinkReason()" (input)="unlinkReason.set($any($event.target).value)"></textarea>
+      <p class="sn-hint">Entre 3 y 300 caracteres.</p>
+    </div>
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="unlinkTarget.set(null)">Cancelar</button>
+      <button type="button" class="sn-btn sn-btn--gold" [disabled]="!reasonValid() || unlinkBusy()" (click)="confirmUnlink()">Desvincular</button>
+    </sn-sticky-actions>
+  </sn-sheet>
+}
+
+@if (historyOf(); as p) {
+  <sn-sheet [heading]="'Historial de asociaciones · ' + p.fullName" (closed)="historyOf.set(null)">
+    @if (history().length === 0) {
+      <p class="sn-hint">Este perfil nunca ha estado asociado a un usuario.</p>
+    } @else {
+      <ol class="sn-history">
+        @for (h of history(); track h.id) {
+          <li>
+            <strong>{{ h.userDisplayName }}</strong> · {{ h.userEmail }}
+            <br />Asociado el {{ h.linkedAt | date: 'dd/MM/yyyy HH:mm' }}@if (h.note) { · nota: {{ h.note }} }
+            @if (h.unlinkedAt) {
+              <br />Desvinculado el {{ h.unlinkedAt | date: 'dd/MM/yyyy HH:mm' }} · motivo: {{ h.unlinkReason }}
+            } @else {
+              <br /><sn-status-badge label="Vigente" tone="ok" />
+            }
+          </li>
+        }
+      </ol>
+    }
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="historyOf.set(null)">Cerrar</button>
+    </sn-sticky-actions>
+  </sn-sheet>
+}

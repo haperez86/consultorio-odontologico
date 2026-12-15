@@ -652,3 +652,53 @@ table.sn-table--compact {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Profesionales (H-02) */
+.sn-alert--ok {
+  background: var(--sn-ok-bg);
+  color: var(--sn-ok);
+  border-color: var(--sn-ok);
+}
+.sn-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+.sn-compare {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  grid-template-columns: 1fr;
+  @media (min-width: 768px) {
+    grid-template-columns: 1fr 1fr;
+  }
+  section {
+    border: 1px solid var(--sn-border, #ddd);
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 0 0 0.5rem;
+  }
+}
+.sn-history {
+  display: grid;
+  gap: 0.75rem;
+  padding-left: 1.25rem;
+}
+/* Tarjetas de perfiles: llevan datos y acciones, así que se muestran en tarjetas también en escritorio. */
+.sn-pro-cards {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: 1fr;
+  @media (min-width: 1100px) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
