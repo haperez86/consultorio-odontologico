@@ -123,13 +123,28 @@
                 @if (p.decidedAt) { · {{ formatDateTime(p.decidedAt) }} }
               </p>
               <p><sn-status-badge [label]="participantLabel(p)" [tone]="participantTone(p)" /></p>
+              @if (p.representation; as rep) {
+                <div class="rep" data-testid="representation">
+                  <sn-status-badge [label]="repLabel(rep)" [tone]="rep.valid ? 'ok' : 'danger'" />
+                  <p class="sn-hint">
+                    Vigente desde {{ formatDate(rep.validFrom) }}
+                    {{ rep.validUntil ? 'hasta ' + formatDate(rep.validUntil) : '· sin fecha de fin' }}
+                  </p>
+                  @if (rep.atSigning) {
+                    <p class="sn-hint">Firmó con representación vigente (evaluada el {{ formatDate(rep.evaluatedOn) }}).</p>
+                  }
+                  @if (repBlocked(p)) {
+                    <p class="sn-alert" role="alert" data-testid="representation-alert">{{ rep.message }}</p>
+                  }
+                </div>
+              }
               @if (isOpen() && p.status === 'PENDING' && perms().sign && !representativeActs(p)) {
                 <div class="sn-row-actions">
                   @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST' || p.userId === session.user()?.id) {
-                    <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="startSigning(p)">Firmar en persona</button>
+                    <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || repBlocked(p)" (click)="startSigning(p)">Firmar en persona</button>
                   }
                   @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST') {
-                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="createLink(p)">Enviar enlace de firma</button>
+                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy() || repBlocked(p)" (click)="createLink(p)">Enviar enlace de firma</button>
                   }
                   <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReject(p)">No firma</button>
                 </div>
@@ -238,7 +253,10 @@
           @if (selectionsPending()) {
             <p class="sn-alert" role="alert">Faltan selecciones clínicas por confirmar para poder emitir.</p>
           }
-          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing() || selectionsPending()" (click)="dialog.set('issue')">Emitir documento</button>
+          @if (draftBlockedByRep()) {
+            <p class="sn-alert" role="alert" data-testid="issue-blocked">No se puede emitir: la representación legal no está vigente.</p>
+          }
+          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing() || selectionsPending() || draftBlockedByRep()" (click)="dialog.set('issue')">Emitir documento</button>
         }
         @if (canComplete()) {
           <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="complete()">Cerrar como firmado</button>

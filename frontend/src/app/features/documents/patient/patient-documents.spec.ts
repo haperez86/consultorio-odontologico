@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signInWith } from '../../../core/auth/testing';
-import { ParticipantView, PatientDocument, SignRequest } from '../document.models';
+import { ParticipantView, PatientDocument, RepresentationView, SignRequest } from '../document.models';
 import { DocumentDetailPage } from './document-detail.page';
 import { NewDocumentPage } from './new-document.page';
 import { PatientDocumentsPage } from './patient-documents.page';
@@ -17,7 +17,14 @@ const PATIENT = {
 function participant(over: Partial<ParticipantView>): ParticipantView {
   return {
     id: 'pt1', role: 'PATIENT', fullName: 'Paciente Sintetico', documentType: 'CC', documentNumber: '0000001',
-    relationship: null, required: true, position: 1, status: 'PENDING', decidedAt: null, userId: null, ...over,
+    relationship: null, required: true, position: 1, status: 'PENDING', decidedAt: null, userId: null, representation: null, ...over,
+  };
+}
+
+function representation(over: Partial<RepresentationView>): RepresentationView {
+  return {
+    state: 'VIGENTE', valid: true, validFrom: '2026-01-01', validUntil: '2027-01-01', openEnded: false,
+    evaluatedOn: '2026-12-15', atSigning: false, message: '', ...over,
   };
 }
 
@@ -155,6 +162,33 @@ describe('Documentos del paciente', () => {
       expect(req.request.body.participants.map((p: { role: string }) => p.role)).toEqual(['PATIENT', 'DENTIST', 'LEGAL_REPRESENTATIVE']);
       expect(req.request.body.participants[2].representativeId).toBe('r1');
       req.flush(document());
+    });
+
+    it('deshabilita los representantes inactivos, vencidos o aún no vigentes y explica el motivo', () => {
+      const { fixture, el } = open(true, [
+        { id: 'r1', fullName: 'Rep Vigente', relationship: 'Madre', active: true, validFrom: '2000-01-01', validUntil: null },
+        { id: 'r2', fullName: 'Rep Vencida', relationship: 'Tío', active: true, validFrom: '2000-01-01', validUntil: '2001-06-14' },
+        { id: 'r3', fullName: 'Rep Futura', relationship: 'Tía', active: true, validFrom: '2999-02-03', validUntil: null },
+        { id: 'r4', fullName: 'Rep Inactiva', relationship: 'Abuela', active: false, validFrom: '2000-01-01', validUntil: null },
+      ]);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }]);
+      const opts = Array.from(el.querySelectorAll<HTMLOptionElement>('#rep option')).slice(1);
+      expect(opts.map((o) => o.disabled)).toEqual([false, true, true, true]);
+      expect(el.textContent).toContain('Vencida el 14/06/2001');
+      expect(el.textContent).toContain('Aún no vigente (desde 03/02/2999)');
+      expect(el.textContent).toContain('Inactiva');
+      expect(el.textContent).toContain('sin fecha de fin');
+      expect(el.querySelector('[data-testid="no-valid-rep"]')).toBeNull();
+    });
+
+    it('si ningún representante está vigente muestra el estado vacío y no permite crear', () => {
+      const { fixture, el } = open(true, [
+        { id: 'r2', fullName: 'Rep Vencida', relationship: 'Tío', active: true, validFrom: '2000-01-01', validUntil: '2001-06-14' },
+      ]);
+      pick(fixture, el, [{ role: 'PATIENT', required: true, position: 1 }]);
+      expect(el.querySelector('[data-testid="no-valid-rep"]')!.textContent).toContain('Ningún representante tiene la representación vigente');
+      expect(el.querySelector('[data-testid="no-valid-rep"] a')).not.toBeNull();
+      expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
     });
 
     it('sin plan de tratamiento no ofrece vincular y no envía treatmentItemId', () => {
@@ -432,6 +466,81 @@ describe('Documentos del paciente', () => {
       const d = document({ status: 'PENDIENTE_FIRMA', participants: [participant({ id: 'a', role: 'PATIENT', required: true, status: 'PENDING' })] });
       const { el } = open(['document:read', 'document:sign'], d);
       expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.includes('Firmar en persona'))).toBe(true);
+    });
+
+    describe('vigencia del representante legal', () => {
+      const withRep = (status: ParticipantView['status'], rep: RepresentationView, docStatus: PatientDocument['status']) =>
+        document({
+          status: docStatus,
+          fieldValues: { obs: 'ok' },
+          participants: [participant({ id: 'b', role: 'LEGAL_REPRESENTATIVE', required: true, status, representation: rep })],
+        });
+      const btn = (el: HTMLElement, text: string) =>
+        Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes(text));
+
+      it('muestra la insignia y las fechas del estado vigente', () => {
+        const { el } = open(['document:read', 'document:sign'], withRep('PENDING', representation({}), 'PENDIENTE_FIRMA'));
+        const box = el.querySelector('[data-testid="representation"]')!;
+        expect(box.textContent).toContain('Representación vigente');
+        expect(box.textContent).toContain('Vigente desde 01/01/2026 hasta 01/01/2027');
+        expect(el.querySelector('[data-testid="representation-alert"]')).toBeNull();
+        expect(btn(el, 'Firmar en persona')!.disabled).toBe(false);
+      });
+
+      it('sin fecha de fin lo indica', () => {
+        const { el } = open(['document:read'], withRep('PENDING', representation({ validUntil: null, openEnded: true }), 'PENDIENTE_FIRMA'));
+        expect(el.querySelector('[data-testid="representation"]')!.textContent).toContain('sin fecha de fin');
+      });
+
+      const cases: [RepresentationView['state'], string][] = [
+        ['VENCIDA', 'Representación vencida'],
+        ['NO_VIGENTE_AUN', 'Representación aún no vigente'],
+        ['INACTIVA', 'Representación inactiva'],
+      ];
+      for (const [state, label] of cases) {
+        it(`estado ${state}: insignia con texto, aviso del backend y firma/enlace deshabilitados`, () => {
+          const msg = 'Mensaje del backend sintetico para ' + state;
+          const { el } = open(['document:read', 'document:sign'], withRep('PENDING', representation({ state, valid: false, message: msg }), 'PENDIENTE_FIRMA'));
+          expect(el.querySelector('[data-testid="representation"]')!.textContent).toContain(label);
+          const alert = el.querySelector('[data-testid="representation-alert"]')!;
+          expect(alert.getAttribute('role')).toBe('alert');
+          expect(alert.textContent).toContain(msg);
+          expect(btn(el, 'Firmar en persona')!.disabled).toBe(true);
+          expect(btn(el, 'Enviar enlace de firma')!.disabled).toBe(true);
+        });
+      }
+
+      it('en borrador con representación no válida deshabilita Emitir y explica por qué', () => {
+        const { el } = open(['document:read', 'document:issue'], withRep('PENDING', representation({ state: 'VENCIDA', valid: false, message: 'Venció.' }), 'BORRADOR'));
+        expect(el.querySelector('[data-testid="issue-blocked"]')!.textContent).toContain('No se puede emitir: la representación legal no está vigente.');
+        expect(btn(el, 'Emitir documento')!.disabled).toBe(true);
+      });
+
+      it('en borrador con representación vigente permite emitir', () => {
+        const { el } = open(['document:read', 'document:issue'], withRep('PENDING', representation({}), 'BORRADOR'));
+        expect(el.querySelector('[data-testid="issue-blocked"]')).toBeNull();
+        expect(btn(el, 'Emitir documento')!.disabled).toBe(false);
+      });
+
+      it('firmado: muestra la evidencia guardada al firmar', () => {
+        const { el } = open(['document:read'], withRep('SIGNED', representation({ atSigning: true, evaluatedOn: '2026-12-10' }), 'FIRMADO'));
+        const box = el.querySelector('[data-testid="representation"]')!;
+        expect(box.textContent).toContain('Firmó con representación vigente (evaluada el 10/12/2026).');
+        expect(el.querySelector('[data-testid="representation-alert"]')).toBeNull();
+      });
+
+      it('el 422 del backend al emitir llega al usuario con su texto', () => {
+        const { fixture, el } = open(['document:read', 'document:issue'], withRep('PENDING', representation({}), 'BORRADOR'));
+        btn(el, 'Emitir documento')!.click();
+        fixture.detectChanges();
+        Array.from(el.querySelectorAll<HTMLButtonElement>('sn-sheet button')).find((b) => b.textContent?.trim() === 'Emitir')!.click();
+        http.expectOne((r) => r.method === 'POST' && r.url.includes('/issue')).flush(
+          { detail: 'La representación legal venció el 14/06/2026; actualice su vigencia o registre otro representante.' },
+          { status: 422, statusText: 'Unprocessable' },
+        );
+        fixture.detectChanges();
+        expect(el.querySelector('.sn-alert[role="alert"]')!.textContent).toContain('La representación legal venció el 14/06/2026');
+      });
     });
 
     it('anular exige motivo antes de habilitar el botón', () => {

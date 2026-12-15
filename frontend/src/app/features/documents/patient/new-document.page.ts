@@ -5,6 +5,7 @@ import { SessionService } from '../../../core/auth/session.service';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { formatDate } from '../../../shared/util/format';
 import { errorMessage } from '../../../shared/util/http-errors';
 import { ClinicalRecordApi } from '../../clinical/clinical-record.api';
 import { LinkableItem, PlanDetailRef } from '../../clinical/clinical-record.models';
@@ -206,15 +207,34 @@ const LEVEL_LABEL: Record<string, string> = {
                           <a [routerLink]="['/pacientes', id()]">Registrarlo en la ficha</a>.
                         </p>
                       } @else {
+                        @if (!hasValidRepresentative()) {
+                          <p class="sn-notice" role="alert" data-testid="no-valid-rep">
+                            Ningún representante tiene la representación vigente. No se puede crear el documento.
+                            <a [routerLink]="['/pacientes', id()]">Actualizar su vigencia o registrar otro representante en la ficha</a>.
+                          </p>
+                        }
                         <div class="sn-field">
                           <label for="rep">Representante que firma</label>
                           <select id="rep" [value]="representativeId() ?? ''" (change)="representativeId.set($any($event.target).value || null)">
                             <option value="">Selecciona…</option>
                             @for (r of representatives(); track r.id) {
-                              <option [value]="r.id">{{ r.fullName }} ({{ r.relationship }})</option>
+                              <option [value]="r.id" [disabled]="repReason(r) !== null">
+                                {{ r.fullName }} ({{ r.relationship }}){{ repReason(r) ? ' — ' + repReason(r) : '' }}
+                              </option>
                             }
                           </select>
                         </div>
+                        <ul class="reps" aria-label="Vigencia de los representantes">
+                          @for (r of representatives(); track r.id) {
+                            <li>
+                              <span>{{ r.fullName }}:</span>
+                              <sn-status-badge [label]="repReason(r) ?? 'Vigente'" [tone]="repReason(r) ? 'danger' : 'ok'" />
+                              @if (r.validFrom || r.validUntil) {
+                                <span class="sn-hint">{{ formatDate(r.validFrom) }} a {{ r.validUntil ? formatDate(r.validUntil) : 'sin fecha de fin' }}</span>
+                              }
+                            </li>
+                          }
+                        </ul>
                       }
                     </li>
                   }
@@ -240,7 +260,14 @@ const LEVEL_LABEL: Record<string, string> = {
     .tpl input { margin-top: 0.3rem; inline-size: 1.25rem; block-size: 1.25rem; flex-shrink: 0; }
     .tpl__body { display: grid; gap: 0.25rem; }
     .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+    .reps { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+    .reps li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
     .sn-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+    /* Service filter chips are tappable controls: keep the 44 px touch target outside desktop-with-pointer. */
+    .sn-chips .sn-chip { min-height: 44px; }
+    @media (min-width: 1024px) and (pointer: fine) {
+      .sn-chips .sn-chip { min-height: 2rem; }
+    }
   `,
 })
 export class NewDocumentPage implements OnInit {
@@ -276,6 +303,29 @@ export class NewDocumentPage implements OnInit {
   protected readonly witnessDocType = signal('');
   protected readonly witnessDocNumber = signal('');
   protected readonly representativeId = signal<string | null>(null);
+
+  protected readonly formatDate = formatDate;
+
+  /**
+   * Visual aid only (the backend decides): why a representative cannot sign today, using the browser's local date.
+   * Returns null when the representative looks valid.
+   */
+  protected repReason(r: RepresentativeResponse): string | null {
+    if (!r.active) {
+      return 'Inactiva';
+    }
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (r.validFrom && r.validFrom.slice(0, 10) > today) {
+      return `Aún no vigente (desde ${formatDate(r.validFrom)})`;
+    }
+    if (r.validUntil && r.validUntil.slice(0, 10) < today) {
+      return `Vencida el ${formatDate(r.validUntil)}`;
+    }
+    return null;
+  }
+
+  protected readonly hasValidRepresentative = computed(() => this.representatives().some((r) => this.repReason(r) === null));
 
   protected readonly userName = computed(() => this.session.user()?.displayName ?? '');
   protected readonly canSign = computed(() => {
@@ -317,8 +367,11 @@ export class NewDocumentPage implements OnInit {
     if (needsWitness && (needsWitness.required || this.includeWitness()) && !this.witnessName().trim()) {
       return false;
     }
-    if (this.patient()?.minor && !this.representativeId()) {
-      return false;
+    if (this.patient()?.minor) {
+      const rep = this.representatives().find((r) => r.id === this.representativeId());
+      if (!rep || this.repReason(rep) !== null) {
+        return false;
+      }
     }
     const professional = this.signers().some((s) => s.role === 'DENTIST' || s.role === 'ORTHODONTIST');
     return !professional || (this.canSign() && this.professional()?.verified !== false);
@@ -352,7 +405,7 @@ export class NewDocumentPage implements OnInit {
         this.patient.set(patient);
         this.catalog.set(catalog);
         this.services.set(services);
-        this.representatives.set(representatives.filter((r) => r.active));
+        this.representatives.set(representatives);
         this.status.set('ready');
         this.loadPlanItems();
       },

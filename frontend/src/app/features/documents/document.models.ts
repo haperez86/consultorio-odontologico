@@ -211,6 +211,21 @@ export interface DocumentSummary {
   documentSetId: string | null;
 }
 
+export type RepresentationState = 'VIGENTE' | 'NO_VIGENTE_AUN' | 'VENCIDA' | 'INACTIVA';
+
+/** Validity of a legal representative's representation (only for the LEGAL_REPRESENTATIVE role). */
+export interface RepresentationView {
+  state: RepresentationState;
+  valid: boolean;
+  validFrom: string;
+  validUntil: string | null;
+  openEnded: boolean;
+  evaluatedOn: string;
+  /** True once signed: the evidence stored at signing time instead of a live evaluation. */
+  atSigning: boolean;
+  message: string;
+}
+
 export interface ParticipantView {
   id: string;
   role: SignerRole;
@@ -223,6 +238,7 @@ export interface ParticipantView {
   status: ParticipantStatus;
   decidedAt: string | null;
   userId: string | null;
+  representation: RepresentationView | null;
 }
 
 export interface DocumentEvent {

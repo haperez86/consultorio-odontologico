@@ -13,6 +13,7 @@ import {
   LinkIssued,
   ParticipantView,
   PatientDocument,
+  RepresentationView,
   ROLE_LABEL,
   SelectionConfirm,
   SessionInput,
@@ -188,6 +189,28 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
       p.status === 'PENDING' &&
       (this.doc()?.participants ?? []).some((x) => x.role === 'LEGAL_REPRESENTATIVE')
     );
+  }
+
+  /** UX only (the backend stays the authority): a pending representative whose representation is not valid. */
+  protected repBlocked(p: ParticipantView): boolean {
+    return p.status === 'PENDING' && !!p.representation && !p.representation.valid;
+  }
+
+  protected readonly draftBlockedByRep = computed(
+    () => this.isDraft() && (this.doc()?.participants ?? []).some((p) => this.repBlocked(p)),
+  );
+
+  protected repLabel(r: RepresentationView): string {
+    switch (r.state) {
+      case 'VIGENTE':
+        return 'Representación vigente';
+      case 'NO_VIGENTE_AUN':
+        return 'Representación aún no vigente';
+      case 'VENCIDA':
+        return 'Representación vencida';
+      default:
+        return 'Representación inactiva';
+    }
   }
 
   protected participantLabel(p: ParticipantView): string {

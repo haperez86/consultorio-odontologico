@@ -65,3 +65,10 @@
   background: var(--sn-ok-bg);
   color: var(--sn-ok);
 }
+
+.rep {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+  margin-block: 0.5rem;
+}
