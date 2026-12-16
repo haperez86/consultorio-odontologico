@@ -105,7 +105,7 @@ const PAGE_SIZE = 10;
     }
   `,
   styles: `
-    .list { display: grid; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
+    .list { display: grid; gap: var(--sn-space-3); list-style: none; margin: 0; padding: 0; }
     @media (min-width: 1024px) { .list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
 })

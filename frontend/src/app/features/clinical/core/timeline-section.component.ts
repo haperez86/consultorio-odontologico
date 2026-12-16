@@ -54,13 +54,13 @@ const TYPES = Object.keys(TIMELINE_TYPE_LABELS) as TimelineType[];
     </section>
   `,
   styles: `
-    .filters { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 1rem; }
-    .filters__item { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+    .filters { display: flex; flex-wrap: wrap; gap: var(--sn-space-1) var(--sn-space-4); margin-bottom: var(--sn-space-4); }
+    .filters__item { display: inline-flex; align-items: center; gap: var(--sn-space-2); min-height: 44px; }
     .filters__item input { width: 1.25rem; height: 1.25rem; }
-    .tl { list-style: none; margin: 0; padding: 0 0 0 1rem; border-left: 3px solid var(--sn-gold); display: grid; gap: 0.75rem; }
-    .tl__item { padding: 0.5rem 0.75rem; background: var(--sn-surface); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); overflow-wrap: anywhere; }
+    .tl { list-style: none; margin: 0; padding: 0 0 0 var(--sn-space-4); border-left: 3px solid var(--sn-gold); display: grid; gap: var(--sn-space-3); }
+    .tl__item { padding: var(--sn-space-2) var(--sn-space-3); background: var(--sn-surface); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); overflow-wrap: anywhere; }
     .tl__item p { margin: 0; }
-    .tl__type { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sn-gold-dark); }
+    .tl__type { font-size: var(--sn-fs-sm); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sn-gold-dark); }
     .tl__title { font-weight: 600; }
   `,
 })

@@ -79,7 +79,7 @@ import { clinicalError } from './clinical-errors';
   `,
   styles: [`
     /* Touch targets of at least 44 px on every viewport (radio rows, confirmation and buttons of the form). */
-    form label:not(.sn-field) { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+    form label:not(.sn-field) { display: flex; align-items: center; gap: var(--sn-space-2); min-height: 44px; }
     .sn-btn, form input:not([type=radio]):not([type=checkbox]) { min-height: 44px; }
   `],
 })

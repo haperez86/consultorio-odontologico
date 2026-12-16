@@ -90,11 +90,11 @@ export interface DecisionQuestion {
     </sn-sheet>
   `,
   styles: `
-    .dec { border: 1px solid var(--sn-border); border-radius: var(--sn-radius); padding: 0.75rem; margin: 0.75rem 0; display: grid; gap: 0.75rem; }
-    .dec__q { display: grid; gap: 0.25rem; }
-    .dec__q label { display: flex; gap: 0.5rem; align-items: center; min-block-size: 2.75rem; }
+    .dec { border: 1px solid var(--sn-border); border-radius: var(--sn-radius); padding: var(--sn-space-3); margin: var(--sn-space-3) 0; display: grid; gap: var(--sn-space-3); }
+    .dec__q { display: grid; gap: var(--sn-space-1); }
+    .dec__q label { display: flex; gap: var(--sn-space-2); align-items: center; min-block-size: 2.75rem; }
     .dec__q input { inline-size: 1.25rem; block-size: 1.25rem; }
-    .stmt { display: flex; gap: 0.6rem; align-items: flex-start; min-block-size: 2.75rem; margin-block: 0.5rem; }
+    .stmt { display: flex; gap: var(--sn-space-2); align-items: flex-start; min-block-size: 2.75rem; margin-block: var(--sn-space-2); }
     .stmt input { flex: none; inline-size: 1.5rem; block-size: 1.5rem; margin-block-start: 0.1rem; }
   `,
 })

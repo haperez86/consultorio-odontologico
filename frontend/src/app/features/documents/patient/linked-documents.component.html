@@ -57,40 +57,57 @@
 
 <ng-template #card let-d>
   <li class="sn-item-card ld__card" [attr.data-testid]="'linked-doc-' + d.id">
-    <div class="ld__row">
-      <h4>{{ d.templateName }} <span class="ld__ver">· v{{ d.versionNo }}</span></h4>
+    <header class="ld__head">
+      <div class="ld__title">
+        <h4>{{ d.templateName }}</h4>
+        <p class="ld__sub">
+          <span class="ld__ver">v{{ d.versionNo }}</span>
+          <sn-status-badge tone="muted" [label]="classification(d)" />
+          @if (d.classification === 'UNLINKED' && scope(d); as sc) {
+            <span class="ld__scope">Tipo: {{ sc }}</span>
+          }
+        </p>
+      </div>
       <sn-status-badge [tone]="tone(d.status)" [label]="statusLabel(d.status)" />
-    </div>
-    <p class="ld__meta">
-      <sn-status-badge tone="muted" [label]="classification(d)" />
-      @if (scope(d); as sc) {
-        <span class="sn-hint">Tipo: {{ sc }}</span>
+    </header>
+
+    <div class="ld__groups">
+      <section class="ld__group" aria-label="Fechas">
+        <h5>Fechas</h5>
+        <dl class="ld__dates">
+          <div><dt>Creado</dt><dd>{{ when(d.createdAt) }}</dd></div>
+          @if (d.issuedAt) { <div><dt>Emitido</dt><dd>{{ when(d.issuedAt) }}</dd></div> }
+          @if (d.completedAt) { <div><dt>Completado</dt><dd>{{ when(d.completedAt) }}</dd></div> }
+          @if (d.annulledAt) { <div><dt>Anulado</dt><dd>{{ when(d.annulledAt) }}</dd></div> }
+        </dl>
+      </section>
+
+      @if (d.participants && d.participants.length > 0) {
+        <section class="ld__group" aria-label="Firmantes">
+          <h5>Firmantes</h5>
+          <ul class="ld__people" aria-label="Participantes">
+            @for (p of d.participants; track $index) {
+              <li>
+                <span class="ld__who"><small>{{ roleLabel(p.role) }}</small>{{ p.fullName }}</span>
+                <sn-status-badge [tone]="p.status === 'SIGNED' ? 'ok' : p.status === 'REJECTED' ? 'danger' : 'warn'" [label]="participantLabel(p.status)" />
+              </li>
+            }
+          </ul>
+        </section>
       }
-    </p>
-    <dl class="ld__dates">
-      <div><dt>Creado</dt><dd>{{ when(d.createdAt) }}</dd></div>
-      @if (d.issuedAt) { <div><dt>Emitido</dt><dd>{{ when(d.issuedAt) }}</dd></div> }
-      @if (d.completedAt) { <div><dt>Completado</dt><dd>{{ when(d.completedAt) }}</dd></div> }
-      @if (d.annulledAt) { <div><dt>Anulado</dt><dd>{{ when(d.annulledAt) }}</dd></div> }
-    </dl>
-    @if (d.participants && d.participants.length > 0) {
-      <ul class="ld__people" aria-label="Participantes">
-        @for (p of d.participants; track $index) {
-          <li>
-            <span>{{ roleLabel(p.role) }}: {{ p.fullName }}</span>
-            <sn-status-badge [tone]="p.status === 'SIGNED' ? 'ok' : p.status === 'REJECTED' ? 'danger' : 'warn'" [label]="participantLabel(p.status)" />
-          </li>
-        }
-      </ul>
-    }
-    @if (sha(d); as h) {
-      <p class="sn-hint ld__sha" [title]="h">
-        Archivo oficial ({{ officialFile(d) === 'final' ? 'firmado' : 'emitido' }}) · SHA-256 <code>{{ shortSha(h) }}</code>
-      </p>
-    }
-    <div class="sn-item-card__actions ld__actions">
+
+      @if (sha(d); as h) {
+        <section class="ld__group" aria-label="Integridad documental">
+          <h5>Integridad</h5>
+          <p class="ld__file">PDF {{ officialFile(d) === 'final' ? 'firmado' : 'emitido' }}</p>
+          <p class="sn-hint ld__sha" [title]="h">SHA-256 <code>{{ shortSha(h) }}</code></p>
+        </section>
+      }
+    </div>
+
+    <div class="ld__actions">
       @if (officialFile(d)) {
-        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="fileState(d.id).busy" (click)="view(d)">
+        <button type="button" class="sn-btn sn-btn--sm" [disabled]="fileState(d.id).busy" (click)="view(d)">
           Ver PDF<span class="sn-visually-hidden"> de {{ d.templateName }}</span>
         </button>
         <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="fileState(d.id).busy" (click)="download(d)">
@@ -100,7 +117,7 @@
           Verificar integridad<span class="sn-visually-hidden"> de {{ d.templateName }}</span>
         </button>
       }
-      <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="['/pacientes', patientId(), 'documentos', d.id]">
+      <a class="sn-btn sn-btn--ghost sn-btn--sm ld__open" [routerLink]="['/pacientes', patientId(), 'documentos', d.id]">
         Abrir documento<span class="sn-visually-hidden"> {{ d.templateName }}</span>
       </a>
     </div>

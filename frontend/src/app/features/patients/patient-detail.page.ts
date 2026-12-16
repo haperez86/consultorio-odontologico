@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, si
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
@@ -25,6 +26,7 @@ import { RepresentativesSectionComponent } from './representatives-section.compo
   imports: [
     ReactiveFormsModule,
     RouterLink,
+    IconComponent,
     SheetComponent,
     StateMessageComponent,
     StatusBadgeComponent,
@@ -35,6 +37,23 @@ import { RepresentativesSectionComponent } from './representatives-section.compo
     PatientAppointmentsSlot,
   ],
   templateUrl: './patient-detail.page.html',
+  styles: `
+    .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-2) var(--sn-space-3); }
+    .head h1 { min-width: 0; overflow-wrap: anywhere; }
+    .entries { display: grid; gap: var(--sn-space-3); margin-bottom: var(--sn-space-6); }
+    @media (min-width: 768px) { .entries { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } }
+    .entry {
+      position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sn-space-1) var(--sn-space-3);
+      padding: var(--sn-space-4); min-height: 4.5rem; background: var(--sn-white); border: 1px solid var(--sn-border);
+      border-radius: var(--sn-radius-lg); box-shadow: var(--sn-shadow-sm);
+      &:hover, &:focus-within { border-color: var(--sn-gold); box-shadow: var(--sn-shadow-md); }
+    }
+    .entry__icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; color: var(--sn-gold-dark); background: var(--sn-gold-soft); border-radius: var(--sn-radius); }
+    .entry__text { min-width: 0; h2 { margin: 0; font-size: var(--sn-fs-lg); } p { margin: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); } }
+    .entry__link { color: inherit; text-decoration: none; &::after { content: ''; position: absolute; inset: 0; border-radius: inherit; } &:focus-visible { outline: none; } }
+    .entry:has(.entry__link:focus-visible) { outline: 2px solid var(--sn-focus); outline-offset: 2px; }
+    .entry__go { grid-column: 2; font-size: var(--sn-fs-md); font-weight: 600; color: var(--sn-gold-dark); }
+  `,
 })
 export class PatientDetailPage implements OnInit {
   private readonly api = inject(PatientsApi);

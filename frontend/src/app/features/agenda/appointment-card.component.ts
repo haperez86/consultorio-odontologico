@@ -46,7 +46,7 @@ import {
   styles: `
     :host { display: block; container-type: inline-size; }
     .appt {
-      display: flex; gap: 0.75rem; min-height: 44px; padding: 0.75rem;
+      display: flex; gap: var(--sn-space-3); min-height: 44px; padding: var(--sn-space-3);
       color: var(--sn-text); text-decoration: none;
       background: var(--sn-white); border: 1px solid var(--sn-border);
       border-left: 5px solid var(--sn-gold); border-radius: var(--sn-radius);
@@ -55,24 +55,24 @@ import {
     .appt--free { border-left-color: var(--sn-border); color: var(--sn-text-muted); }
     .appt__time { flex: 0 0 5.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
     .appt__body { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; flex: 1; }
-    .appt__patient { font-size: 1.05rem; }
-    .appt__badges { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-    .appt__alert { color: var(--sn-warn); font-size: 0.9rem; }
-    .appt__hint { color: var(--sn-text-muted); font-size: 0.85rem; }
+    .appt__patient { font-size: var(--sn-fs-lg); }
+    .appt__badges { display: flex; flex-wrap: wrap; gap: var(--sn-space-1); }
+    .appt__alert { color: var(--sn-warn); font-size: var(--sn-fs-md); }
+    .appt__hint { color: var(--sn-text-muted); font-size: var(--sn-fs-sm); }
     /* Contenedor angosto (columna de la semana): hora arriba y datos debajo, sin partir el nombre. */
     @container (max-width: 20rem) {
-      .appt { flex-direction: column; gap: 0.3rem; padding: 0.6rem; }
-      .appt__time { flex: none; font-size: 0.92rem; }
-      .appt__patient { font-size: 0.98rem; }
+      .appt { flex-direction: column; gap: 0.3rem; padding: var(--sn-space-2); }
+      .appt__time { flex: none; font-size: var(--sn-fs-md); }
+      .appt__patient { font-size: var(--sn-fs-base); }
       .appt__alert, .appt__hint { display: none; } /* el detalle del recordatorio está en la ficha de la cita */
-      .appt__badges sn-status-badge { font-size: 0.74rem; padding: 0.05rem 0.45rem; }
+      .appt__badges sn-status-badge { font-size: var(--sn-fs-xs); padding: 0.05rem 0.45rem; }
     }
     /* Contenedor ancho (día/lista en escritorio): columnas hora | paciente y servicio | estado. Las columnas angostas de la semana siguen apiladas. */
     @container (min-width: 34rem) {
-      .appt { align-items: center; padding: 0.65rem 1rem; }
-      .appt__time { flex-basis: 8rem; font-size: 1.02rem; }
+      .appt { align-items: center; padding: var(--sn-space-2) var(--sn-space-4); }
+      .appt__time { flex-basis: 8rem; font-size: var(--sn-fs-lg); }
       .appt__body {
-        display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.25rem; row-gap: 0.1rem; align-items: center;
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sn-space-5); row-gap: 0.1rem; align-items: center;
         grid-template-areas: 'patient badges' 'title hint';
       }
       .appt__body--solo { grid-template-areas: 'title badges' 'title hint'; }

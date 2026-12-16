@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: var(--sn-space-2) var(--sn-space-4);
 }
 
 .appr__head h2 {
@@ -11,13 +11,13 @@
 }
 
 .appr__message {
-  margin: 0.5rem 0 1rem;
+  margin: var(--sn-space-2) 0 var(--sn-space-4);
   font-weight: 600;
 }
 
 h3 {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1.05rem;
+  margin: var(--sn-space-5) 0 var(--sn-space-2);
+  font-size: var(--sn-fs-lg);
 }
 
 .appr__pdf {
@@ -42,13 +42,13 @@ h3 {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--sn-space-2);
 }
 
 .appr__auto {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: var(--sn-space-2) var(--sn-space-3);
   align-items: flex-start;
 }
 
@@ -62,26 +62,26 @@ h3 {
 
 /* The explicit review list is visually separate from the read-only automatic validations. */
 .appr__checklist {
-  margin: 1.25rem 0 0;
-  padding: 0.75rem 1rem 1rem;
+  margin: var(--sn-space-5) 0 0;
+  padding: var(--sn-space-3) var(--sn-space-4) var(--sn-space-4);
   border: 2px solid var(--sn-gold-dark);
   border-radius: var(--sn-radius);
   background: var(--sn-white);
   display: grid;
-  gap: 0.25rem;
+  gap: var(--sn-space-1);
 }
 
 .appr__checklist legend {
-  padding-inline: 0.5rem;
+  padding-inline: var(--sn-space-2);
   font-weight: 700;
 }
 
 .appr__check {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--sn-space-3);
   align-items: flex-start;
   min-block-size: 2.75rem;
-  padding-block: 0.4rem;
+  padding-block: var(--sn-space-1);
   cursor: pointer;
 }
 
@@ -98,13 +98,13 @@ h3 {
 }
 
 .appr__why {
-  margin-block: 0.75rem;
+  margin-block: var(--sn-space-3);
   color: var(--sn-warn);
 }
 
 .appr__why p,
 .appr__why ul {
-  margin: 0.25rem 0;
+  margin: var(--sn-space-1) 0;
 }
 
 .appr__actions {
@@ -117,7 +117,7 @@ h3 {
 
 .appr__detail {
   margin-block-start: 1rem;
-  padding: 0.75rem 1rem;
+  padding: var(--sn-space-3) var(--sn-space-4);
   border: 1px solid var(--sn-border);
   border-radius: var(--sn-radius);
   background: var(--sn-surface);
@@ -129,7 +129,7 @@ h3 {
 
 .appr__hash {
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 0.85rem;
+  font-size: var(--sn-fs-sm);
   overflow-wrap: anywhere;
 }
 

@@ -287,15 +287,15 @@ const LEVEL_LABEL: Record<string, string> = {
     }
   `,
   styles: `
-    .tpl { display: flex; gap: 0.75rem; align-items: flex-start; cursor: pointer; }
+    .tpl { display: flex; gap: var(--sn-space-3); align-items: flex-start; cursor: pointer; }
     .tpl--on { border-color: var(--sn-gold); background: var(--sn-gold-soft); }
     .tpl--off { opacity: 0.65; cursor: not-allowed; }
     .tpl input { margin-top: 0.3rem; inline-size: 1.25rem; block-size: 1.25rem; flex-shrink: 0; }
-    .tpl__body { display: grid; gap: 0.25rem; }
-    .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-    .reps { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
-    .reps li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
-    .sn-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+    .tpl__body { display: grid; gap: var(--sn-space-1); }
+    .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-4); }
+    .reps { list-style: none; margin: var(--sn-space-2) 0 0; padding: 0; display: grid; gap: var(--sn-space-1); }
+    .reps li { display: flex; flex-wrap: wrap; gap: var(--sn-space-1); align-items: center; }
+    .sn-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--sn-space-2); }
     /* Service filter chips are tappable controls: keep the 44 px touch target outside desktop-with-pointer. */
     .sn-chips .sn-chip { min-height: 44px; }
     @media (min-width: 1024px) and (pointer: fine) {

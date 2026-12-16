@@ -138,9 +138,9 @@ const COPY: Record<EntryKind, { title: string; add: string; empty: string; name:
     }
   `,
   styles: `
-    .sn-check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+    .sn-check { display: flex; align-items: center; gap: var(--sn-space-2); min-height: 44px; }
     .sn-check input { width: 1.25rem; height: 1.25rem; }
-    .sn-cards--always { display: grid; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
+    .sn-cards--always { display: grid; gap: var(--sn-space-3); list-style: none; margin: 0; padding: 0; }
   `,
 })
 export class ClinicalEntriesSectionComponent implements OnInit {

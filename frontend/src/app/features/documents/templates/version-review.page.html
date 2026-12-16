@@ -12,7 +12,10 @@
       <div class="sn-page-head">
         <div class="sn-page-head__title">
           <h1>{{ d.templateName }} · versión {{ d.version.versionNo }}</h1>
-          <p class="sn-page-head__sub">{{ d.templateCode }}</p>
+          <p class="sn-page-head__sub head-meta">
+            <span class="head-meta__code">{{ d.templateCode }}</span>
+            <sn-status-badge [label]="statusLabel(d.version.status)" [tone]="statusTone(d.version.status)" />
+          </p>
         </div>
         <div class="sn-page-head__actions">
           @if (canManage()) {
@@ -21,15 +24,22 @@
         </div>
       </div>
 
-      <div class="meta">
-        <p>Estado: <sn-status-badge [label]="statusLabel(d.version.status)" [tone]="statusTone(d.version.status)" /></p>
-        <p>Integridad del contenido:
-          <sn-status-badge [label]="d.contentIntact ? 'Íntegro' : 'No coincide con la huella'" [tone]="d.contentIntact ? 'ok' : 'danger'" />
-        </p>
-        <p>Vigencia: {{ formatDate(d.version.validFrom) }} a {{ formatDate(d.version.validUntil) }}</p>
-        <p>Aprobada por: {{ d.version.approvedByName ?? '—' }} ({{ formatDateTime(d.version.approvedAt) }})</p>
-        <p class="sn-hint">Huella original <code [title]="d.version.originalSha256">{{ shortHash(d.version.originalSha256) }}</code> · Huella del contenido <code [title]="d.version.contentSha256">{{ shortHash(d.version.contentSha256) }}</code></p>
-      </div>
+      <section class="summary" aria-label="Resumen de la versión">
+        <dl class="summary__grid">
+          <div><dt>Estado</dt><dd>{{ statusLabel(d.version.status) }}</dd></div>
+          <div><dt>Integridad del contenido</dt><dd>
+            <sn-status-badge [label]="d.contentIntact ? 'Íntegro' : 'No coincide con la huella'" [tone]="d.contentIntact ? 'ok' : 'danger'" />
+          </dd></div>
+          <div><dt>Vigencia</dt><dd>{{ formatDate(d.version.validFrom) }} a {{ formatDate(d.version.validUntil) }}</dd></div>
+          <div><dt>Aprobada por</dt><dd>{{ d.version.approvedByName ?? '—' }}@if (d.version.approvedAt) { <small>{{ formatDateTime(d.version.approvedAt) }}</small> }</dd></div>
+        </dl>
+        <details class="tech">
+          <summary>Huellas digitales (SHA-256)</summary>
+          <p class="tech__row"><span>Huella original</span> <code [title]="d.version.originalSha256">{{ shortHash(d.version.originalSha256) }}</code></p>
+          <p class="tech__row"><span>Huella del contenido</span> <code [title]="d.version.contentSha256">{{ shortHash(d.version.contentSha256) }}</code></p>
+          <p class="sn-hint">Pasa el cursor sobre una huella para ver el valor completo.</p>
+        </details>
+      </section>
 
       @if (!d.contentIntact) {
         <div class="sn-alert" role="alert">El contenido guardado no coincide con su huella. No apruebes esta versión y avisa al administrador.</div>
@@ -68,13 +78,19 @@
           }
 
           @if (fi.frozen) {
-            <p class="sn-hint"><strong>Fijados:</strong> esta versión ya fue aprobada. Para cambiar el mapa suba una versión nueva.</p>
+            <p class="notice-fixed"><strong>Fijados:</strong> esta versión ya fue aprobada. Para cambiar el mapa suba una versión nueva.</p>
           } @else if (canManage()) {
-            <div class="sn-field">
-              <label for="fieldmap-file">Seleccionar mapa .json</label>
-              <input id="fieldmap-file" type="file" accept=".json,application/json" [disabled]="fidelityBusy()" (change)="pickFieldMap($event)" />
+            <div class="upload" [class.upload--busy]="fidelityBusy()">
+              <label class="upload__pick sn-btn sn-btn--ghost" for="fieldmap-file">{{ fieldMapFile() ? 'Cambiar archivo' : 'Seleccionar mapa .json' }}</label>
+              <input id="fieldmap-file" class="upload__input" type="file" accept=".json,application/json" aria-describedby="fieldmap-help fieldmap-name" [disabled]="fidelityBusy()" (change)="pickFieldMap($event)" />
+              <p id="fieldmap-name" class="upload__name" aria-live="polite">
+                @if (fidelityBusy()) { Procesando el mapa y generando el PDF base… }
+                @else if (fieldMapFile(); as f) { <strong>{{ f.name }}</strong> listo para adjuntar }
+                @else { Ningún archivo seleccionado }
+              </p>
+              <p id="fieldmap-help" class="upload__help">Formato permitido: JSON (.json) con el mapa de campos de la plantilla.</p>
             </div>
-            <p class="sn-hint">Después de aprobar la versión, el mapa y el PDF base quedan fijos; cualquier cambio exige subir una versión nueva.</p>
+            <p class="notice-fixed">Después de aprobar la versión, el mapa y el PDF base quedan fijos; cualquier cambio exige subir una versión nueva.</p>
             <div class="section-actions">
               <button type="button" class="sn-btn sn-btn--gold" [disabled]="fidelityBusy() || !fieldMapFile()" (click)="attachFieldMap()">
                 {{ fidelityBusy() ? 'Procesando…' : 'Adjuntar mapa y generar PDF base' }}

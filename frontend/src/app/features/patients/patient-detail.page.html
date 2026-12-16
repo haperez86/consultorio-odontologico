@@ -6,8 +6,13 @@
   @default {
     @if (patient(); as p) {
       <div class="sn-page-head">
-        <h1>{{ p.firstName }} {{ p.lastName }}</h1>
-        <sn-status-badge [label]="p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'" [tone]="p.status === 'ACTIVE' ? 'ok' : 'muted'" />
+        <div class="sn-page-head__title">
+          <div class="head">
+            <h1>{{ p.firstName }} {{ p.lastName }}</h1>
+            <sn-status-badge [label]="p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'" [tone]="p.status === 'ACTIVE' ? 'ok' : 'muted'" />
+          </div>
+          <p class="sn-page-head__sub">{{ p.documentType }} {{ p.documentNumber }} · {{ p.age }} años{{ p.minor ? ' (menor de edad)' : '' }}</p>
+        </div>
       </div>
 
       @if (p.needsRepresentative) {
@@ -19,35 +24,38 @@
         <div class="sn-alert" role="alert">{{ text }}</div>
       }
 
-      @if (perms().clinicalRead) {
-        <section class="sn-card sn-card--flat sn-section" aria-labelledby="clinical-entry-title">
-          <h2 id="clinical-entry-title">Historia clínica</h2>
-          <p class="sn-hint">Anamnesis, atenciones, odontograma, diagnósticos y plan de tratamiento.</p>
-          <div class="sn-row-actions">
-            <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', p.id, 'historia']">Historia clínica</a>
-          </div>
-        </section>
-      }
-
-      @if (perms().documents) {
-        <section class="sn-card sn-card--flat sn-section" aria-labelledby="docs-entry-title">
-          <h2 id="docs-entry-title">Documentos y consentimientos</h2>
-          <p class="sn-hint">Emisión, firma y descarga de consentimientos y autorizaciones del paciente.</p>
-          <div class="sn-row-actions">
-            <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', p.id, 'documentos']">Documentos</a>
-          </div>
-        </section>
-      }
-
-      @if (perms().finance) {
-        <section class="sn-card sn-card--flat sn-section" aria-labelledby="account-entry-title">
-          <h2 id="account-entry-title">Cuenta</h2>
-          <p class="sn-hint">Órdenes de trabajo, abonos, saldos y comprobantes del paciente.</p>
-          <div class="sn-row-actions">
-            <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', p.id, 'cuenta']">Cuenta</a>
-          </div>
-        </section>
-      }
+      <nav class="entries" aria-label="Secciones del paciente">
+        @if (perms().clinicalRead) {
+          <section class="entry" aria-labelledby="clinical-entry-title">
+            <span class="entry__icon" aria-hidden="true"><sn-icon name="clipboard" /></span>
+            <div class="entry__text">
+              <h2 id="clinical-entry-title"><a class="entry__link" [routerLink]="['/pacientes', p.id, 'historia']">Historia clínica</a></h2>
+              <p>Anamnesis, atenciones, odontograma y plan.</p>
+            </div>
+            <span class="entry__go" aria-hidden="true">Abrir →</span>
+          </section>
+        }
+        @if (perms().documents) {
+          <section class="entry" aria-labelledby="docs-entry-title">
+            <span class="entry__icon" aria-hidden="true"><sn-icon name="file" /></span>
+            <div class="entry__text">
+              <h2 id="docs-entry-title"><a class="entry__link" [routerLink]="['/pacientes', p.id, 'documentos']">Documentos</a></h2>
+              <p>Emisión, firma y descarga de consentimientos.</p>
+            </div>
+            <span class="entry__go" aria-hidden="true">Abrir →</span>
+          </section>
+        }
+        @if (perms().finance) {
+          <section class="entry" aria-labelledby="account-entry-title">
+            <span class="entry__icon" aria-hidden="true"><sn-icon name="wallet" /></span>
+            <div class="entry__text">
+              <h2 id="account-entry-title"><a class="entry__link" [routerLink]="['/pacientes', p.id, 'cuenta']">Cuenta</a></h2>
+              <p>Órdenes, abonos, saldos y comprobantes.</p>
+            </div>
+            <span class="entry__go" aria-hidden="true">Abrir →</span>
+          </section>
+        }
+      </nav>
 
       <div class="ficha">
       <div class="ficha__col">

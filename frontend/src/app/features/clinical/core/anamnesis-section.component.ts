@@ -146,7 +146,7 @@ const TEXT_FIELDS = [
     }
   `,
   styles: `
-    .sn-inline-add { display: flex; gap: 0.5rem; }
+    .sn-inline-add { display: flex; gap: var(--sn-space-2); }
     .sn-chip__remove { min-width: 44px; min-height: 44px; margin: -0.5rem -0.7rem -0.5rem 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
     .sn-version-list { list-style: none; margin: 0; padding: 0; }
     .sn-version-list__summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }

@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: var(--sn-space-4);
   background: var(--sn-logo-bg);
 }
 
@@ -18,7 +18,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
+  gap: var(--sn-space-4);
 }
 
 /* Nunca más ancho que el archivo nativo (208 px): ampliarlo lo vuelve borroso. */
@@ -39,13 +39,13 @@
 @media (max-width: 767px) {
   .login {
     align-items: flex-start;
-    padding: 0.75rem;
-    padding-top: max(1rem, env(safe-area-inset-top, 0px));
+    padding: var(--sn-space-3);
+    padding-top: max(var(--sn-space-4), env(safe-area-inset-top, 0px));
   }
   .login__stack {
-    gap: 0.75rem;
+    gap: var(--sn-space-3);
   }
   .login__card {
-    padding: 1.25rem 1rem;
+    padding: var(--sn-space-5) var(--sn-space-4);
   }
 }

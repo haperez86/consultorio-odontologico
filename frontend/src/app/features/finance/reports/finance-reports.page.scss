@@ -1,5 +1,5 @@
-.rep-tabs { display: flex; gap: 0.5rem; overflow-x: auto; margin: 0 0 1rem; padding-bottom: 0.25rem; }
-.rep-tabs button { min-height: 44px; white-space: nowrap; flex: 0 0 auto; }
+.rep-tabs { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); margin: 0 0 var(--sn-space-4); }
+.rep-tabs button { min-height: 44px; }
 .rep-tabs button[aria-selected='true'] { background: var(--sn-gold-soft); border-color: var(--sn-gold); }
 .rep-filter { display: grid; gap: 0.75rem; grid-template-columns: 1fr; margin-bottom: 1rem;
   @media (min-width: 768px) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

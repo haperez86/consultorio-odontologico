@@ -73,6 +73,8 @@ export function isMovable(status: string): boolean {
   template: `
     <div
       class="cal"
+      role="grid"
+      aria-label="Calendario de citas"
       [style.--cols]="days().length"
       [style.--hour-h.px]="hourHeight()"
       [class.cal--week]="days().length > 1"
@@ -90,7 +92,7 @@ export function isMovable(status: string): boolean {
         }
       </div>
 
-      <div class="cal__body" [style.height.px]="bodyHeight()">
+      <div class="cal__body" role="row" [style.height.px]="bodyHeight()">
         <div class="cal__times" aria-hidden="true">
           @for (h of hourMarks(); track h.min) {
             <span class="cal__time" [style.top.px]="h.top">{{ h.label }}</span>

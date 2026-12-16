@@ -23,6 +23,13 @@ type Filter = 'active' | 'inactive' | 'all';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, ServiceTariffsComponent],
   templateUrl: './services.page.html',
+  /* En tablet la tabla de siete columnas no cabe: tarjetas en cuadrícula hasta 1024 px. */
+  styles: `
+    @media (max-width: 1023px) {
+      .sn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+      .sn-table-wrap { display: none; }
+    }
+  `,
 })
 export class ServicesPage implements OnInit {
   private readonly api = inject(ServicesApi);

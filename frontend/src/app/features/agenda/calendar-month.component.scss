@@ -14,9 +14,9 @@
   background: var(--sn-surface-2);
   border-bottom: 1px solid var(--sn-border);
   span {
-    padding: 0.5rem 0.25rem;
+    padding: var(--sn-space-2) var(--sn-space-1);
     text-align: center;
-    font-size: 0.78rem;
+    font-size: var(--sn-fs-xs);
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -33,7 +33,7 @@
   flex-direction: column;
   gap: 0.15rem;
   min-height: 4.25rem;
-  padding: 0.25rem;
+  padding: var(--sn-space-1);
   border-right: 1px solid var(--sn-border);
   border-bottom: 1px solid var(--sn-border);
   &:nth-child(7n) {
@@ -75,9 +75,9 @@
 .cell__count {
   align-self: center;
   min-width: 1.6rem;
-  padding: 0.1rem 0.4rem;
+  padding: 0.1rem var(--sn-space-1);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--sn-fs-sm);
   font-weight: 700;
   color: var(--sn-black);
   background: var(--sn-gold-soft);
@@ -110,9 +110,9 @@
   .cell__more {
     display: block;
     align-self: flex-start;
-    padding: 0.1rem 0.4rem;
+    padding: 0.1rem var(--sn-space-1);
     font: inherit;
-    font-size: 0.78rem;
+    font-size: var(--sn-fs-xs);
     font-weight: 700;
     color: var(--sn-gold-dark);
     background: transparent;
@@ -130,10 +130,10 @@
   gap: 0.3rem;
   width: 100%;
   min-height: 1.5rem;
-  padding: 0.1rem 0.35rem;
+  padding: 0.1rem var(--sn-space-1);
   overflow: hidden;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--sn-fs-xs);
   text-align: left;
   color: var(--sn-text);
   background: var(--tone-bg);

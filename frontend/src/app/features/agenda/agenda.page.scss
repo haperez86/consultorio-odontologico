@@ -15,9 +15,9 @@
 .views {
   display: grid;
   grid-template-columns: repeat(var(--n, 4), 1fr);
-  gap: 0.25rem;
-  margin-bottom: 0.75rem;
-  padding: 0.25rem;
+  gap: var(--sn-space-1);
+  margin-bottom: var(--sn-space-3);
+  padding: var(--sn-space-1);
   background: var(--sn-white);
   border: 1px solid var(--sn-border);
   border-radius: var(--sn-radius);
@@ -40,56 +40,55 @@
 .datenav {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px auto;
-  gap: 0.5rem;
+  gap: var(--sn-space-2);
   align-items: center;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--sn-space-2);
 }
 .datenav__step {
   padding: 0;
   min-width: 44px;
-  font-size: 1.5rem;
-}
-.datenav__date {
-  min-width: 0;
+  font-size: var(--sn-fs-2xl);
 }
 .datenav__today {
   white-space: nowrap;
-  padding-inline: 0.9rem;
+  padding-inline: var(--sn-space-4);
 }
 .datenav__date input {
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 0.5rem 0.75rem;
+  padding: var(--sn-space-2) var(--sn-space-3);
   font: inherit;
-  font-size: 1rem;
-  border: 2px solid var(--sn-border);
+  font-size: var(--sn-fs-base);
+  border: 1px solid var(--sn-border-strong);
   border-radius: var(--sn-radius);
   background: var(--sn-white);
-  color: var(--sn-text);
 }
 .agenda__heading {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--sn-space-3);
   font-weight: 700;
-  font-size: 1.1rem;
-  &::first-letter { text-transform: uppercase; }
+  font-size: var(--sn-fs-lg);
+}
+.agenda__heading::first-letter,
+.group__head::first-letter,
+.cap::first-letter {
+  text-transform: uppercase;
 }
 
 .appt-list {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--sn-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .group {
-  margin-bottom: 1rem;
+  margin-bottom: var(--sn-space-4);
 }
 .group__head {
-  margin: 0 0 0.5rem;
-  font-size: 1.05rem;
+  margin: 0 0 var(--sn-space-2);
+  font-size: var(--sn-fs-lg);
   color: var(--sn-gold-dark);
-  &::first-letter { text-transform: uppercase; }
 }
 
 /* Botón flotante "Nueva cita": zona del pulgar, sobre la navegación inferior (solo móvil) */
@@ -100,9 +99,9 @@
   z-index: 9;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--sn-space-1);
   min-height: 52px;
-  padding: 0 1.25rem;
+  padding: 0 var(--sn-space-5);
   font-weight: 700;
   text-decoration: none;
   color: var(--sn-black);
@@ -129,9 +128,9 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1.5rem;
-    margin-bottom: 1rem;
-    padding: 0.6rem 0.75rem;
+    gap: var(--sn-space-2) var(--sn-space-6);
+    margin-bottom: var(--sn-space-4);
+    padding: var(--sn-space-2) var(--sn-space-3);
     background: var(--sn-white);
     border: 1px solid var(--sn-border);
     border-radius: var(--sn-radius-lg);
@@ -147,7 +146,6 @@
   .views {
     width: 26rem;
     margin: 0;
-    border-radius: var(--sn-radius);
   }
   .datenav {
     grid-template-columns: 44px 11rem 44px auto;
@@ -161,8 +159,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.25rem 1rem;
-  margin-bottom: 0.6rem;
+  gap: var(--sn-space-1) var(--sn-space-4);
+  margin-bottom: var(--sn-space-2);
   .agenda__heading {
     margin: 0;
   }
@@ -171,15 +169,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1rem;
+  gap: var(--sn-space-1) var(--sn-space-4);
 }
 .opt {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--sn-space-1);
   min-height: 44px;
   font: inherit;
-  font-size: 0.92rem;
+  font-size: var(--sn-fs-md);
   color: var(--sn-text);
   cursor: pointer;
   input {
@@ -189,7 +187,7 @@
   }
 }
 .opt--btn {
-  padding: 0 0.75rem;
+  padding: 0 var(--sn-space-3);
   font-weight: 600;
   background: var(--sn-white);
   border: 1px solid var(--sn-border);
@@ -200,8 +198,8 @@
   }
 }
 .agenda__notice {
-  margin: 0 0 0.75rem;
-  padding: 0.6rem 0.9rem;
+  margin: 0 0 var(--sn-space-3);
+  padding: var(--sn-space-2) var(--sn-space-4);
   font-weight: 600;
   color: var(--sn-ok);
   background: var(--sn-ok-bg);
@@ -209,7 +207,7 @@
   border-radius: var(--sn-radius);
 }
 .agenda__empty {
-  margin-top: 0.75rem;
+  margin-top: var(--sn-space-3);
 }
 
 /* Cuadrícula horaria: altura acotada para que el calendario se desplace por dentro y la cabecera de días quede fija. */
@@ -226,32 +224,29 @@
 }
 
 .sum__status {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--sn-space-3);
 }
 .sum__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--sn-space-2);
+  margin-top: var(--sn-space-4);
 }
 .resched__who {
-  margin: 0 0 0.25rem;
-}
-.cap::first-letter {
-  text-transform: uppercase;
+  margin: 0 0 var(--sn-space-1);
 }
 
 /* Móvil: menos cromo sobre el calendario para dejar más horas visibles. */
 @media (max-width: 767px) {
   .agenda__meta {
-    margin-bottom: 0.25rem;
+    margin-bottom: var(--sn-space-1);
     .agenda__heading {
-      font-size: 1rem;
+      font-size: var(--sn-fs-base);
     }
   }
   .opt {
     min-height: 40px;
-    font-size: 0.85rem;
+    font-size: var(--sn-fs-sm);
   }
   .agenda__grid {
     height: clamp(24rem, calc(100dvh - 19rem), 60rem);
