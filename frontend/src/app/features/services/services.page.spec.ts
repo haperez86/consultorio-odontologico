@@ -141,4 +141,29 @@ describe('ServicesPage', () => {
     fixture.detectChanges();
     respond([]);
   });
+
+  it('con finance:read muestra la tarifa vigente y el botón Tarifas; sin él no aparecen', () => {
+    const { el, fixture, respond } = setup(['service:read', 'finance:read']);
+    respond([
+      svc({ currentPrice: { amount: '700000', priceType: 'FIXED', validFrom: '2026-01-01' }, pendingPrices: 1 }),
+      svc({ id: 's2', name: 'Sin tarifa', currentPrice: null }),
+    ]);
+    const text = el.textContent!.replace(/\u00a0/g, ' ');
+    expect(text).toContain('Tarifa vigente');
+    expect(text).toContain('$ 700.000');
+    expect(text).toContain('Sin tarifa validada');
+    expect(text).toContain('1 pendiente');
+    el.querySelector<HTMLButtonElement>('ul.sn-cards button')!.click();
+    fixture.detectChanges();
+    http.expectOne('/api/services/s1/prices').flush([]);
+    fixture.detectChanges();
+    expect(el.querySelector('app-service-tariffs')).not.toBeNull();
+  });
+
+  it('sin finance:read no hay columna ni botón de tarifas', () => {
+    const { el, respond } = setup(['service:read', 'service:manage']);
+    respond([svc()]);
+    expect(el.textContent).not.toContain('Tarifa vigente');
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Tarifas')).toBe(false);
+  });
 });

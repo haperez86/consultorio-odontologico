@@ -55,13 +55,24 @@
                 @if (s.referencePrice === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ price(s) }}</strong> }
               </p>
             }
-            @if (canManage()) {
+            @if (showTariffs()) {
+              <p>Tarifa vigente:
+                @if (s.currentPrice) { <strong>{{ formatMoney(s.currentPrice.amount) }}</strong> } @else { <span class="sn-na">Sin tarifa validada</span> }
+                @if (s.pendingPrices) { <span class="sn-hint"> · {{ s.pendingPrices }} pendiente(s) de validar</span> }
+              </p>
+            }
+            @if (canManage() || showTariffs()) {
               <div class="sn-item-card__actions">
+                @if (showTariffs()) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="tariffsFor.set(s)">Tarifas</button>
+                }
+                @if (canManage()) {
                 <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(s)">Editar</button>
                 @if (s.active) {
                   <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askDeactivate(s)">Desactivar</button>
                 } @else {
                   <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="activate(s)">Activar</button>
+                }
                 }
               </div>
             }
@@ -80,8 +91,11 @@
               @if (showPrice()) {
                 <th scope="col">Precio de referencia</th>
               }
+              @if (showTariffs()) {
+                <th scope="col">Tarifa vigente</th>
+              }
               <th scope="col">Estado</th>
-              @if (canManage()) {
+              @if (canManage() || showTariffs()) {
                 <th scope="col" class="col-actions">Acciones</th>
               }
             </tr>
@@ -106,15 +120,26 @@
                     @if (s.referencePrice === null) { <span class="sn-na">Sin definir</span> } @else { {{ price(s) }} }
                   </td>
                 }
+                @if (showTariffs()) {
+                  <td>
+                    @if (s.currentPrice) { {{ formatMoney(s.currentPrice.amount) }} } @else { <span class="sn-na">Sin tarifa validada</span> }
+                    @if (s.pendingPrices) { <br /><span class="sn-hint">{{ s.pendingPrices }} pendiente(s)</span> }
+                  </td>
+                }
                 <td><sn-status-badge [label]="s.active ? 'Activo' : 'Inactivo'" [tone]="s.active ? 'ok' : 'muted'" /></td>
-                @if (canManage()) {
+                @if (canManage() || showTariffs()) {
                   <td class="col-actions">
                     <div class="sn-table__actions">
+                      @if (showTariffs()) {
+                        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="tariffsFor.set(s)">Tarifas</button>
+                      }
+                      @if (canManage()) {
                       <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(s)">Editar</button>
                       @if (s.active) {
                         <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askDeactivate(s)">Desactivar</button>
                       } @else {
                         <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="activate(s)">Activar</button>
+                      }
                       }
                     </div>
                   </td>
@@ -193,4 +218,8 @@
       <button type="button" class="sn-btn sn-btn--gold" (click)="deactivate()">Desactivar</button>
     </sn-sticky-actions>
   </sn-sheet>
+}
+
+@if (tariffsFor(); as target) {
+  <app-service-tariffs [service]="target" (changed)="load()" (closed)="tariffsFor.set(null)" />
 }

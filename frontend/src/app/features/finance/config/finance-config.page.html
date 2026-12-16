@@ -1,0 +1,103 @@
+<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<div class="sn-page-head"><h1>Configuración financiera</h1></div>
+
+@if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+
+<section class="sn-card sn-card--flat sn-section" aria-labelledby="cfg-methods-title">
+  <div class="sn-page-head">
+    <h2 id="cfg-methods-title">Medios de pago</h2>
+    <button type="button" class="sn-btn sn-btn--gold" (click)="openEditor('method', null)">Nuevo medio de pago</button>
+  </div>
+  @switch (methods().status) {
+    @case ('loading') { <sn-state kind="loading" message="Cargando medios de pago…" /> }
+    @case ('error') { <sn-state kind="error" [message]="methods().error" (retry)="loadMethods()" /> }
+    @default {
+      @if (methods().items.length === 0) {
+        <sn-state kind="empty" message="No hay medios de pago configurados. Hasta que registres al menos uno no se podrán registrar abonos." />
+      } @else {
+        <ul class="fin-list">
+          @for (m of methods().items; track m.id) {
+            <li class="fin-row" data-test="method-row">
+              <div class="fin-row__main">
+                <strong>{{ m.label }}</strong>
+                <span class="sn-hint">Código {{ m.code }}@if (m.requiresReference) { · Exige referencia }</span>
+                <sn-status-badge [label]="m.active ? 'Activo' : 'Inactivo'" [tone]="m.active ? 'ok' : 'muted'" />
+              </div>
+              <div class="sn-row-actions">
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEditor('method', m)">Editar</button>
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [class.sn-btn--danger]="m.active" (click)="toggleMethod(m)">
+                  {{ m.active ? 'Desactivar' : 'Activar' }}
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</section>
+
+<section class="sn-card sn-card--flat sn-section" aria-labelledby="cfg-cats-title">
+  <div class="sn-page-head">
+    <h2 id="cfg-cats-title">Categorías de servicio</h2>
+    <button type="button" class="sn-btn sn-btn--gold" (click)="openEditor('category', null)">Nueva categoría</button>
+  </div>
+  @switch (categories().status) {
+    @case ('loading') { <sn-state kind="loading" message="Cargando categorías…" /> }
+    @case ('error') { <sn-state kind="error" [message]="categories().error" (retry)="loadCategories()" /> }
+    @default {
+      @if (categories().items.length === 0) {
+        <sn-state kind="empty" message="No hay categorías de servicio configuradas." />
+      } @else {
+        <ul class="fin-list">
+          @for (c of categories().items; track c.id) {
+            <li class="fin-row" data-test="category-row">
+              <div class="fin-row__main">
+                <strong>{{ c.label }}</strong>
+                <span class="sn-hint">Código {{ c.code }}</span>
+                <sn-status-badge [label]="c.active ? 'Activa' : 'Inactiva'" [tone]="c.active ? 'ok' : 'muted'" />
+              </div>
+              <div class="sn-row-actions">
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEditor('category', c)">Editar</button>
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [class.sn-btn--danger]="c.active" (click)="toggleCategory(c)">
+                  {{ c.active ? 'Desactivar' : 'Activar' }}
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</section>
+
+<app-expense-categories />
+
+@if (editor(); as e) {
+  <sn-sheet [heading]="(e.item ? 'Editar ' : 'Nuevo ') + (e.kind === 'method' ? 'medio de pago' : 'categoría')" (closed)="editor.set(null)">
+    @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      @if (!e.item) {
+        <div class="sn-field">
+          <label for="cfg-code">Código</label>
+          <input id="cfg-code" type="text" formControlName="code" maxlength="40" autocomplete="off" [attr.aria-invalid]="codeInvalid() ? 'true' : null" />
+          @if (codeInvalid()) { <p class="sn-error">El código es obligatorio.</p> } @else { <p class="sn-hint">Identificador estable; no se puede cambiar después.</p> }
+        </div>
+      }
+      <div class="sn-field">
+        <label for="cfg-label">Nombre visible</label>
+        <input id="cfg-label" type="text" formControlName="label" maxlength="80" autocomplete="off" [attr.aria-invalid]="labelInvalid() ? 'true' : null" />
+        @if (labelInvalid()) { <p class="sn-error">El nombre es obligatorio.</p> }
+      </div>
+      @if (e.kind === 'method') {
+        <div class="sn-field">
+          <label class="fin-radio"><input type="checkbox" formControlName="requiresReference" /> Exigir referencia al registrar el pago</label>
+        </div>
+      }
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="editor.set(null)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ServiceRequest, ServiceResponse } from './service.models';
+import { ProposePriceRequest, ServicePrice, ServiceRequest, ServiceResponse } from './service.models';
 
 @Injectable({ providedIn: 'root' })
 export class ServicesApi {
@@ -35,5 +35,22 @@ export class ServicesApi {
 
   activate(id: string): Observable<ServiceResponse> {
     return this.http.post<ServiceResponse>(`${this.base}/${id}/activate`, {});
+  }
+
+  // Tarifas con historial (módulo financiero, S7).
+  prices(id: string): Observable<ServicePrice[]> {
+    return this.http.get<ServicePrice[]>(`${this.base}/${id}/prices`);
+  }
+
+  proposePrice(id: string, body: ProposePriceRequest): Observable<ServicePrice> {
+    return this.http.post<ServicePrice>(`${this.base}/${id}/prices`, body);
+  }
+
+  validatePrice(id: string, priceId: string): Observable<ServicePrice> {
+    return this.http.post<ServicePrice>(`${this.base}/${id}/prices/${priceId}/validate`, {});
+  }
+
+  rejectPrice(id: string, priceId: string, reason: string): Observable<ServicePrice> {
+    return this.http.post<ServicePrice>(`${this.base}/${id}/prices/${priceId}/reject`, { reason });
   }
 }

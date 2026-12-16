@@ -6,6 +6,8 @@ import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../shared/ui/sticky-actions.component';
 import { errorMessage } from '../../shared/util/http-errors';
+import { formatMoney } from '../../shared/util/money';
+import { ServiceTariffsComponent } from './service-tariffs.component';
 import { PRICE_TYPE_LABELS, PriceType, ServiceRequest, ServiceResponse } from './service.models';
 import { ServicesApi } from './services-api.service';
 
@@ -19,7 +21,7 @@ type Filter = 'active' | 'inactive' | 'all';
 @Component({
   selector: 'app-services-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, ServiceTariffsComponent],
   templateUrl: './services.page.html',
 })
 export class ServicesPage implements OnInit {
@@ -34,6 +36,13 @@ export class ServicesPage implements OnInit {
     this.session.user();
     return this.session.hasPermission('service:manage');
   });
+  /** Tarifas con historial (módulo financiero): visibles con `finance:read`; propuesta/validación según permiso (el backend autoriza). */
+  protected readonly showTariffs = computed(() => {
+    this.session.user();
+    return this.session.hasPermission('finance:read');
+  });
+  protected readonly tariffsFor = signal<ServiceResponse | null>(null);
+  protected readonly formatMoney = formatMoney;
   protected readonly filter = signal<Filter>('active');
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');

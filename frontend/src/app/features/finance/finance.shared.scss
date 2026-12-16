@@ -1,0 +1,8 @@
+.fin-radios { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-bottom: 0.75rem; }
+.fin-radio { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.fin-radio input { width: 1.25rem; height: 1.25rem; }
+.fin-alloc__row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.fin-alloc__row input { flex: 1 1 8rem; min-width: 0; }
+.fin-alloc__row .sn-btn { min-height: 44px; }
+.fin-item { border: 1px solid var(--sn-border); border-radius: var(--sn-radius); padding: 0.75rem; margin-bottom: 0.75rem; }
+.fin-item h3 { margin: 0 0 0.5rem; font-size: 1rem; }

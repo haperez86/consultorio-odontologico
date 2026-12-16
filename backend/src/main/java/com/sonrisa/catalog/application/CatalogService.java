@@ -35,10 +35,12 @@ public class CatalogService {
 
 	private final ServiceRepository repository;
 	private final AuditService audit;
+	private final TariffService tariffs;
 
-	CatalogService(ServiceRepository repository, AuditService audit) {
+	CatalogService(ServiceRepository repository, AuditService audit, TariffService tariffs) {
 		this.repository = repository;
 		this.audit = audit;
+		this.tariffs = tariffs;
 	}
 
 	@Transactional(readOnly = true)
@@ -88,9 +90,15 @@ public class CatalogService {
 		compare(changed, "suggestedDurationMinutes", before.suggestedDurationMinutes(),
 				requested.suggestedDurationMinutes());
 		compare(changed, "priceType", before.priceType(), requested.priceType());
-		if (!Objects.equals(before.referencePrice() == null ? null : before.referencePrice().stripTrailingZeros(),
-				requested.referencePrice() == null ? null : requested.referencePrice().stripTrailingZeros())) {
+		boolean priceChanged = !Objects.equals(
+				before.referencePrice() == null ? null : before.referencePrice().stripTrailingZeros(),
+				requested.referencePrice() == null ? null : requested.referencePrice().stripTrailingZeros());
+		if (priceChanged) {
 			changed.add("referencePrice");
+		}
+		// The tariff history is never skipped (RF-086): a changed price leaves a validated row with the actor.
+		if (requested.referencePrice() != null && (priceChanged || !Objects.equals(before.priceType(), requested.priceType()))) {
+			tariffs.recordDirectUpdate(actor, id, requested.priceType(), requested.referencePrice());
 		}
 		if (!changed.isEmpty()) {
 			auditChange(actor, id, "updated", changed);

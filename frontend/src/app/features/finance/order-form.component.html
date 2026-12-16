@@ -1,0 +1,99 @@
+<sn-sheet heading="Nueva orden de trabajo" (closed)="closed.emit()">
+  @if (error(); as text) {
+    <div class="sn-alert" role="alert">{{ text }}</div>
+  }
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="sn-field">
+      <label for="ord-desc">Descripción del trabajo</label>
+      <input id="ord-desc" type="text" formControlName="description" maxlength="200" autocomplete="off"
+        [attr.aria-invalid]="submitted() && form.controls.description.invalid ? 'true' : null" />
+      @if (submitted() && form.controls.description.invalid) {
+        <p class="sn-error">La descripción es obligatoria.</p>
+      }
+    </div>
+
+    @if (planState() !== 'hidden') {
+      <div class="sn-field" data-test="plan-item-field">
+        <label for="ord-plan-item">Procedimiento del plan de tratamiento (opcional)</label>
+        @switch (planState()) {
+          @case ('loading') { <p class="sn-hint">Consultando el plan de tratamiento…</p> }
+          @case ('none') { <p class="sn-hint" data-test="plan-none">Sin plan de tratamiento</p> }
+          @case ('error') { <p class="sn-hint" data-test="plan-error">No se pudo consultar el plan de tratamiento. Puedes crear la orden sin asociarla.</p> }
+          @default {
+            <select id="ord-plan-item" [value]="treatmentItemId()" (change)="treatmentItemId.set($any($event.target).value)">
+              <option value="">Sin asociar a un procedimiento</option>
+              @for (o of planItems(); track o.id) {
+                <option [value]="o.id">{{ o.label }}</option>
+              }
+            </select>
+            <p class="sn-hint">Solo vincula la orden con el plan; no crea procedimientos ni modifica la historia clínica.</p>
+          }
+        }
+      </div>
+    }
+
+    <div formArrayName="items">
+      @for (g of items.controls; track g; let i = $index) {
+        <div class="fin-item" [formGroupName]="i">
+          <h3>Ítem {{ i + 1 }}</h3>
+          <div class="sn-form-grid">
+            <div class="sn-field sn-field--wide">
+              <label [for]="'ord-svc-' + i">Servicio del catálogo</label>
+              <select [id]="'ord-svc-' + i" formControlName="serviceId" (change)="onServiceChange(i)">
+                <option value="">Sin servicio del catálogo (precio personalizado)</option>
+                @for (s of priced(); track s.id) {
+                  <option [value]="s.id">{{ s.name }} · {{ formatMoney(s.currentPrice?.amount) }}</option>
+                }
+              </select>
+              @if (priced().length === 0) {
+                <p class="sn-hint">Ningún servicio tiene tarifa vigente validada; usa un precio personalizado con motivo.</p>
+              }
+            </div>
+            <div class="sn-field sn-field--wide">
+              <label [for]="'ord-idesc-' + i">Descripción del ítem</label>
+              <input [id]="'ord-idesc-' + i" type="text" formControlName="description" maxlength="200" autocomplete="off"
+                [attr.aria-invalid]="submitted() && itemErrors(i).description ? 'true' : null" />
+              @if (submitted() && itemErrors(i).description) {
+                <p class="sn-error">La descripción del ítem es obligatoria.</p>
+              }
+            </div>
+            <div class="sn-field">
+              <label [for]="'ord-qty-' + i">Cantidad</label>
+              <input [id]="'ord-qty-' + i" type="number" inputmode="numeric" min="1" step="1" formControlName="quantity" />
+            </div>
+            <div class="sn-field">
+              <label [for]="'ord-amt-' + i">Valor acordado por unidad (COP)</label>
+              <input [id]="'ord-amt-' + i" type="text" inputmode="decimal" autocomplete="off" formControlName="unitAmount"
+                [attr.aria-invalid]="submitted() && itemErrors(i).amount ? 'true' : null" />
+              @if (referenceAmount(i); as ref) {
+                <p class="sn-hint">Tarifa vigente: {{ formatMoney(ref) }}</p>
+              }
+              @if (submitted() && itemErrors(i).amount) {
+                <p class="sn-error">Indica un valor mayor que cero.</p>
+              }
+            </div>
+            @if (reasonRequired(i)) {
+              <div class="sn-field sn-field--wide">
+                <label [for]="'ord-reason-' + i">Motivo del precio personalizado</label>
+                <input [id]="'ord-reason-' + i" type="text" formControlName="reason" maxlength="300" autocomplete="off"
+                  [attr.aria-invalid]="submitted() && itemErrors(i).reason ? 'true' : null" />
+                @if (submitted() && itemErrors(i).reason) {
+                  <p class="sn-error">Indica el motivo (mínimo 5 caracteres).</p>
+                }
+              </div>
+            }
+          </div>
+          @if (items.length > 1) {
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="removeItem(i)">Quitar ítem</button>
+          }
+        </div>
+      }
+    </div>
+    <button type="button" class="sn-btn sn-btn--ghost" (click)="addItem()">Agregar ítem</button>
+
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="closed.emit()">Cancelar</button>
+      <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Creando…' : 'Crear orden' }}</button>
+    </sn-sticky-actions>
+  </form>
+</sn-sheet>
