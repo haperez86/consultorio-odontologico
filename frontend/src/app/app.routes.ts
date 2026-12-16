@@ -87,6 +87,11 @@ export const routes: Routes = [
         loadChildren: () => import('./features/professionals/professionals.routes').then((m) => m.PROFESSIONALS_ROUTES),
       },
       {
+        path: 'administracion',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
+      },
+      {
         path: 'servicios',
         canActivate: [authGuard],
         loadChildren: () => import('./features/services/services.routes').then((m) => m.SERVICES_ROUTES),
