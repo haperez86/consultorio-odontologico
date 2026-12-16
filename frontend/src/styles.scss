@@ -905,3 +905,44 @@ p > sn-status-badge + sn-status-badge {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Menú de usuario de la barra lateral (panel desplegable). Vive aquí para no exceder el presupuesto de estilos del componente. */
+.usermenu__panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.25rem);
+  z-index: 15;
+  width: 16rem;
+  padding: 0.5rem;
+  background: var(--sn-white);
+  color: var(--sn-text);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-lg);
+  box-shadow: var(--sn-shadow-md);
+}
+
+.usermenu__info {
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.5rem 0.5rem;
+  border-bottom: 1px solid var(--sn-border);
+  span {
+    color: var(--sn-text-muted);
+    font-size: var(--sn-fs-sm);
+  }
+}
+
+.usermenu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0.5rem;
+  font-size: var(--sn-fs-base);
+  color: var(--sn-text);
+  text-align: left;
+  text-decoration: none;
+  border: 0;
+  border-radius: var(--sn-radius);
+  &:hover {
+    background: var(--sn-surface);
+  }
+}
