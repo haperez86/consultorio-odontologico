@@ -60,6 +60,17 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/documents/patient/patient-documents.routes').then((m) => m.PATIENT_DOCUMENT_ROUTES),
       },
+      // Módulo financiero: cuenta del paciente (antes de 'pacientes') y /finanzas.
+      {
+        path: 'pacientes/:id/cuenta',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/finance/finance.routes').then((m) => m.PATIENT_ACCOUNT_ROUTES),
+      },
+      {
+        path: 'finanzas',
+        canActivate: [authGuard],
+        loadChildren: () => import('./features/finance/finance.routes').then((m) => m.FINANCE_ROUTES),
+      },
       {
         path: 'documentos',
         canActivate: [authGuard],

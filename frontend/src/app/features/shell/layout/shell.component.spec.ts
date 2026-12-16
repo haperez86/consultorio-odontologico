@@ -65,4 +65,17 @@ describe('ShellComponent', () => {
     expect(panel.textContent).toContain('Cambiar contraseña');
     expect(panel.textContent).toContain('Cerrar sesión');
   });
+
+  it('muestra «Finanzas» solo con finance:read (en la hoja «Más»)', () => {
+    const { el, fixture } = setup(['finance:read']);
+    expect(labels(el, '.sidebar .navlink')).toEqual(['Panel', 'Finanzas']);
+    el.querySelector<HTMLButtonElement>('.bottomnav button')!.click();
+    fixture.detectChanges();
+    expect(el.ownerDocument.querySelector('sn-sheet')!.textContent).toContain('Finanzas');
+  });
+
+  it('sin finance:read no aparece «Finanzas»', () => {
+    const { el } = setup(['patient:read']);
+    expect(labels(el, '.sidebar .navlink')).not.toContain('Finanzas');
+  });
 });

@@ -27,7 +27,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 				.andExpect(jsonPath("$.permissions", containsInAnyOrder("clinic:read", "patient:read", "privacy:read",
 						"service:read", "appointment:read", "appointment:attend", "dashboard:read", "clinical:read",
 						"clinical:write", "clinical:close", "document:read", "document:issue", "document:sign",
-						"document:annul", "template:manage", "template:approve")))
+						"document:annul", "template:manage", "template:approve", "finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export")))
 				.andExpect(jsonPath("$.mustChangePassword").value(false))
 				.andExpect(jsonPath("$.password").doesNotExist())
 				.andExpect(jsonPath("$.passwordHash").doesNotExist())
@@ -181,6 +181,6 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 						"clinic:read", "clinic:update", "audit:read", "file:read", "file:write", "patient:read",
 						"patient:write", "patient:deactivate", "privacy:read", "privacy:write", "service:read",
 						"service:manage", "appointment:read", "appointment:write", "dashboard:read", "template:manage",
-						"professional:link")));
+						"professional:link", "finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export")));
 	}
 }

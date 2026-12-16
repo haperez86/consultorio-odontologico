@@ -84,18 +84,20 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		List<String> adminPermissions = jdbc.sql("""
 				SELECT permission_code FROM app_role_permission WHERE role_code = 'ADMIN' ORDER BY permission_code
 				""").query(String.class).list();
-		assertThat(adminPermissions).containsExactly("appointment:read", "appointment:write", "audit:read",
+		assertThat(adminPermissions).containsExactlyInAnyOrder("appointment:read", "appointment:write", "audit:read",
 				"clinic:read", "clinic:update", "dashboard:read", "file:read", "file:write", "patient:deactivate",
 				"patient:read", "patient:write", "privacy:read", "privacy:write", "professional:link", "role:read",
-				"service:manage", "service:read", "template:manage", "user:manage", "user:read");
-		assertThat(permissionsOf("DENTIST")).containsExactly("appointment:attend", "appointment:read",
+				"service:manage", "service:read", "template:manage", "user:manage", "user:read",
+				// finance (V21): ADMIN and DENTIST everything; ASSISTANT only reads and records payments (P-28, pending ratification)
+				"finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export");
+		assertThat(permissionsOf("DENTIST")).containsExactlyInAnyOrder("appointment:attend", "appointment:read",
 				"clinic:read", "clinical:close", "clinical:read", "clinical:write", "dashboard:read", "document:annul",
 				"document:issue", "document:read", "document:sign", "patient:read", "privacy:read", "service:read",
-				"template:approve", "template:manage");
+				"template:approve", "template:manage", "finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export");
 		// Reception: administrative patient and agenda management; no user, role, audit, file or service-admin access.
-		assertThat(permissionsOf("ASSISTANT")).containsExactly("appointment:read", "appointment:write",
+		assertThat(permissionsOf("ASSISTANT")).containsExactlyInAnyOrder("appointment:read", "appointment:write",
 				"clinic:read", "dashboard:read", "patient:read", "patient:write", "privacy:read", "privacy:write",
-				"service:read");
+				"service:read", "finance:read", "finance:payment:write");
 		assertThat(jdbc.sql("SELECT code FROM app_role ORDER BY code").query(String.class).list())
 				.containsExactly("ADMIN", "ASSISTANT", "DENTIST");
 	}
@@ -114,9 +116,11 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 		assertThat(tables).contains("spring_session", "spring_session_attributes", "app_user", "app_role",
 				"app_permission", "app_role_permission", "app_user_role", "audit_event", "clinic", "clinic_professional",
 				"stored_file");
-		// Phase 2 adds the clinical record and phase 3 the documents; financial tables belong to later phases.
+		// Phase 2 adds the clinical record and phase 3 the documents; the finance module (V21-V23) adds only its own tables.
 		assertThat(tables).contains("clinical_record", "clinical_encounter", "tooth_finding", "treatment_plan");
 		assertThat(tables).contains("document_template_version", "patient_document", "signature_evidence");
-		assertThat(tables).doesNotContain("payment");
+		assertThat(tables).contains("payment", "payment_allocation", "payment_reversal", "refund", "cash_movement", "work_order", "expense", "expense_void", "laboratory", "lab_order", "lab_cost", "lab_payment", "lab_payment_void");
+		// nothing else sensitive exists yet: no invoicing, payroll or cash closing (expenses and laboratory payments exist since V24/V25)
+		assertThat(tables).doesNotContain("invoice", "electronic_invoice", "payroll", "cash_closing");
 	}
 }

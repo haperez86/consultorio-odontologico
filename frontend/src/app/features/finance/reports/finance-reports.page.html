@@ -1,0 +1,236 @@
+<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1>Reportes financieros</h1>
+    <p class="sn-page-head__sub">Reportes de gestión; no son contabilidad ni factura. Las cifras vienen de los movimientos registrados.</p>
+  </div>
+</div>
+
+<form class="rep-filter" [formGroup]="filter" (ngSubmit)="apply()" aria-label="Filtros del reporte" novalidate>
+  <div class="sn-field">
+    <label for="rep-from">{{ active() === 'receivables' ? 'Cartera al día' : 'Desde' }}</label>
+    @if (active() === 'receivables') {
+      <input id="rep-from" type="date" formControlName="to" />
+    } @else {
+      <input id="rep-from" type="date" formControlName="from" />
+    }
+  </div>
+  @if (active() !== 'receivables') {
+    <div class="sn-field">
+      <label for="rep-to">Hasta</label>
+      <input id="rep-to" type="date" formControlName="to" [attr.aria-invalid]="rangeInvalid() ? 'true' : null" />
+      @if (rangeInvalid()) { <p class="sn-error" role="alert">La fecha final no puede ser anterior a la inicial.</p> }
+    </div>
+  }
+  @if (active() === 'summary' || active() === 'orders') {
+    <div class="sn-field" data-test="patient-filter">
+      <label for="rep-patient">Paciente (opcional)</label>
+      @if (patient(); as p) {
+        <p><strong data-test="patient-selected">{{ p.name }}</strong>
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-clear" (click)="clearPatient()">Quitar</button></p>
+      } @else {
+        <input id="rep-patient" type="search" [formControl]="patientQuery" autocomplete="off" placeholder="Nombre o documento"
+               (keydown.enter)="$event.preventDefault(); searchPatients()" />
+        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-search" (click)="searchPatients()">Buscar paciente</button>
+        @if (patientSearchError(); as text) { <p class="sn-error" role="alert">{{ text }}</p> }
+        @if (patientResults().length > 0) {
+          <ul class="fin-list" role="listbox" aria-label="Pacientes encontrados">
+            @for (r of patientResults(); track r.id) {
+              <li><button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-option" (click)="pickPatient(r)">{{ r.firstName }} {{ r.lastName }} · {{ r.documentNumber }}</button></li>
+            }
+          </ul>
+        } @else if (patientSearched()) {
+          <p class="sn-hint">No se encontraron pacientes.</p>
+        }
+      }
+    </div>
+  }
+  @if (active() === 'summary') {
+    <div class="sn-field">
+      <label for="rep-order">Orden (opcional)</label>
+      <select id="rep-order" formControlName="orderId" data-test="order-filter">
+        <option value="">{{ patient() ? 'Todas las órdenes del paciente' : 'Elige primero un paciente' }}</option>
+        @for (o of patientOrders(); track o.id) { <option [value]="o.id">{{ o.number }} · {{ statusLabel(o.status) }}</option> }
+      </select>
+    </div>
+  }
+  @if (active() === 'cash-movements') {
+    <div class="sn-field">
+      <label for="rep-method">Medio de pago (opcional)</label>
+      <select id="rep-method" formControlName="method" data-test="method-filter">
+        <option value="">Todos</option>
+        @for (m of methods(); track m.id) { <option [value]="m.id">{{ m.label }}</option> }
+      </select>
+    </div>
+  }
+  @if (active() === 'orders') {
+    <div class="sn-field">
+      <label for="rep-status">Estado de la orden (opcional)</label>
+      <select id="rep-status" formControlName="status">
+        <option value="">Todos</option>
+        @for (s of orderStatuses; track s) { <option [value]="s">{{ statusLabel(s) }}</option> }
+      </select>
+    </div>
+  }
+  @if (filterError(); as text) { <p class="sn-error" role="alert" data-test="filter-error">{{ text }}</p> }
+  <div class="sn-row-actions">
+    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="rangeInvalid()">Filtrar</button>
+    <button type="button" class="sn-btn sn-btn--ghost" (click)="clear()">Limpiar filtros</button>
+  </div>
+</form>
+
+<div class="rep-tabs" role="tablist" aria-label="Reportes">
+  @for (t of tabs(); track t.kind) {
+    @if (t.visible) {
+      <button type="button" role="tab" class="sn-btn sn-btn--ghost" [attr.aria-selected]="active() === t.kind" (click)="select(t.kind)">{{ t.label }}</button>
+    }
+  }
+</div>
+
+@if (perms().export) {
+  <div class="rep-export">
+    <button type="button" class="sn-btn sn-btn--ghost" data-test="export" [disabled]="exporting() || rangeInvalid()" (click)="exportCurrent()">
+      {{ exporting() ? 'Exportando…' : 'Exportar a Excel' }}
+    </button>
+    @if (exportOk(); as ok) { <span class="sn-hint" role="status">{{ ok }}</span> }
+  </div>
+  @if (exportError(); as text) { <div class="sn-alert" role="alert" data-test="export-error">{{ text }}</div> }
+}
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando reporte…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @case ('ready') {
+    @switch (active()) {
+      @case ('summary') {
+        @if (summary(); as s) {
+          <section class="rep-block" aria-labelledby="rep-acc">
+            <h2 id="rep-acc">Acordado (acumulado, no es dinero recibido)</h2>
+            <p class="sn-hint">Valor de las órdenes de trabajo creadas en el período.</p>
+            <dl class="rep-grid">
+              <div><dt>Valor acordado</dt><dd data-test="agreed">{{ formatMoney(s.accrued.agreedValue) }}</dd></div>
+              <div><dt>Ajustes</dt><dd>{{ formatMoney(s.accrued.adjustments) }}</dd></div>
+              <div><dt>Órdenes</dt><dd>{{ s.accrued.ordersCount }}</dd></div>
+            </dl>
+          </section>
+          <section class="rep-block" aria-labelledby="rep-cash">
+            <h2 id="rep-cash">Movimientos de dinero del período</h2>
+            <p class="sn-hint">Dinero que efectivamente entró o salió; no incluye lo acordado pendiente de cobro.</p>
+            <dl class="rep-grid">
+              <div><dt>Recibido</dt><dd data-test="received">{{ formatMoney(s.cash.received) }}</dd></div>
+              <div><dt>Reversiones</dt><dd>{{ formatMoney(s.cash.reversals) }}</dd></div>
+              <div><dt>Devoluciones</dt><dd>{{ formatMoney(s.cash.refunds) }}</dd></div>
+              <div><dt>Neto recibido</dt><dd>{{ formatMoney(s.cash.netReceived) }}</dd></div>
+              @if (s.cash.expenses !== undefined) { <div><dt>Gastos</dt><dd>{{ formatMoney(s.cash.expenses) }}</dd></div> }
+              @if (s.labSection && s.cash.labPayments !== undefined) { <div><dt>Pagos a laboratorio</dt><dd data-test="lab-payments">{{ formatMoney(s.cash.labPayments) }}</dd></div> }
+              <div class="rep-key"><dt>Resultado de caja</dt><dd data-test="cash-result">{{ formatMoney(s.cash.cashResult) }}</dd></div>
+            </dl>
+          </section>
+          <section class="rep-block" aria-labelledby="rep-bal">
+            <h2 id="rep-bal">Saldos al cierre del período</h2>
+            <dl class="rep-grid">
+              <div><dt>Por cobrar</dt><dd>{{ formatMoney(s.balances.receivable) }}</dd></div>
+              <div><dt>A favor de pacientes</dt><dd>{{ formatMoney(s.balances.credit) }}</dd></div>
+              @if (s.labSection && s.balances.labPayable !== undefined) { <div><dt>Por pagar a laboratorios</dt><dd data-test="lab-payable">{{ formatMoney(s.balances.labPayable) }}</dd></div> }
+            </dl>
+          </section>
+          <section class="sn-notice" aria-labelledby="rep-comp" data-test="completeness">
+            <h2 id="rep-comp">Completitud de la información</h2>
+            @if (!s.completeness.netProfitAvailable) {
+              <p>Utilidad neta no disponible: el período no está marcado como completo y los costos pueden estar sin registrar. El resultado de caja solo suma el dinero movido.</p>
+            }
+            @if (s.labSection && (s.completeness.missingLabCosts ?? 0) > 0) {
+              <p>Hay {{ s.completeness.missingLabCosts }} registro(s) sin costo de laboratorio.</p>
+            }
+            @if (s.completeness.note) { <p>{{ s.completeness.note }}</p> }
+          </section>
+        }
+      }
+      @case ('cash-movements') {
+        @if (emptyRows(cash()?.rows)) {
+          <sn-state kind="empty" message="No hay movimientos de dinero para los filtros elegidos." />
+        } @else {
+          <div class="rep-scroll"><table class="sn-table rep-stack">
+            <caption class="sn-hint">Libro de caja por día y medio de pago</caption>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Medio</th><th scope="col" class="rep-num">Entradas</th><th scope="col" class="rep-num">Salidas</th><th scope="col" class="rep-num">Neto</th></tr></thead>
+            <tbody>
+              @for (r of cash()!.rows; track $index) {
+                <tr data-test="row"><td data-label="Fecha">{{ formatDate(r.date) }}</td><td data-label="Medio">{{ r.method }}</td><td data-label="Entradas" class="rep-num">{{ formatMoney(r.in) }}</td><td data-label="Salidas" class="rep-num">{{ formatMoney(r.out) }}</td><td data-label="Neto" class="rep-num">{{ formatMoney(r.net) }}</td></tr>
+              }
+            </tbody>
+            @if (cash()!.totals; as t) {
+              <tfoot><tr class="rep-total"><th scope="row" colspan="2">Totales</th><td data-label="Entradas" class="rep-num">{{ formatMoney(t.in) }}</td><td data-label="Salidas" class="rep-num">{{ formatMoney(t.out) }}</td><td data-label="Neto" class="rep-num">{{ formatMoney(t.net) }}</td></tr></tfoot>
+            }
+          </table></div>
+        }
+      }
+      @case ('expenses-by-category') {
+        @if (emptyRows(expenses()?.rows)) {
+          <sn-state kind="empty" message="No hay gastos para los filtros elegidos." />
+        } @else {
+          <div class="rep-scroll"><table class="sn-table rep-stack">
+            <caption class="sn-hint">Gastos vigentes por categoría (los anulados no suman)</caption>
+            <thead><tr><th scope="col">Categoría</th><th scope="col" class="rep-num">Gastos</th><th scope="col" class="rep-num">Total</th></tr></thead>
+            <tbody>
+              @for (r of expenses()!.rows; track $index) {
+                <tr data-test="row"><td data-label="Categoría">{{ r.category }}</td><td data-label="Gastos" class="rep-num">{{ r.count ?? '' }}</td><td data-label="Total" class="rep-num">{{ formatMoney(r.total) }}</td></tr>
+              }
+            </tbody>
+          </table></div>
+          @if ((expenses()!.voidedCount ?? 0) > 0) { <p class="sn-hint">{{ expenses()!.voidedCount }} gasto(s) anulado(s) no están incluidos.</p> }
+        }
+      }
+      @case ('laboratories') {
+        @if (emptyRows(labs()?.rows)) {
+          <sn-state kind="empty" message="No hay información de laboratorios para los filtros elegidos." />
+        } @else {
+          <div class="rep-scroll"><table class="sn-table rep-stack">
+            <caption class="sn-hint">Costo registrado, pagado y pendiente por laboratorio</caption>
+            <thead><tr><th scope="col">Laboratorio</th><th scope="col" class="rep-num">Costo registrado</th><th scope="col" class="rep-num">Pagado</th><th scope="col" class="rep-num">Pendiente</th><th scope="col" class="rep-num">Pagos del período</th></tr></thead>
+            <tbody>
+              @for (r of labs()!.rows; track $index) {
+                <tr data-test="row"><td data-label="Laboratorio">{{ r.laboratory }}</td><td data-label="Costo registrado" class="rep-num">{{ formatMoney(r.costRegistered) }}</td><td data-label="Pagado" class="rep-num">{{ formatMoney(r.paid) }}</td><td data-label="Pendiente" class="rep-num">{{ formatMoney(r.outstanding) }}</td><td data-label="Pagos del período" class="rep-num">{{ formatMoney(r.paymentsInPeriod) }}</td></tr>
+              }
+            </tbody>
+          </table></div>
+        }
+      }
+      @case ('orders') {
+        @if (emptyRows(orders()?.rows)) {
+          <sn-state kind="empty" message="No hay órdenes para los filtros elegidos." />
+        } @else {
+          <div class="rep-scroll"><table class="sn-table rep-stack">
+            <caption class="sn-hint">Órdenes con valor acordado, aplicado y saldo</caption>
+            <thead><tr><th scope="col">Orden</th><th scope="col">Estado</th><th scope="col" class="rep-num">Acordado</th><th scope="col" class="rep-num">Aplicado</th><th scope="col" class="rep-num">Saldo</th></tr></thead>
+            <tbody>
+              @for (r of orders()!.rows; track $index) {
+                <tr data-test="row"><td data-label="Orden">{{ r.number }}</td><td data-label="Estado">{{ r.status }}</td><td data-label="Acordado" class="rep-num">{{ formatMoney(r.agreedAmount) }}</td><td data-label="Aplicado" class="rep-num">{{ formatMoney(r.appliedAmount) }}</td><td data-label="Saldo" class="rep-num">{{ formatMoney(r.outstanding) }}</td></tr>
+              }
+            </tbody>
+          </table></div>
+        }
+      }
+      @case ('receivables') {
+        @if (emptyRows(receivables()?.rows)) {
+          <sn-state kind="empty" message="No hay saldos por cobrar a la fecha elegida." />
+        } @else {
+          <div class="rep-scroll"><table class="sn-table rep-stack">
+            <caption class="sn-hint">Cartera por paciente y orden, con antigüedad</caption>
+            <thead><tr><th scope="col">Paciente</th><th scope="col">Orden</th><th scope="col" class="rep-num">Saldo</th><th scope="col" class="rep-num">Días</th><th scope="col">Rango</th></tr></thead>
+            <tbody>
+              @for (r of receivables()!.rows; track $index) {
+                <tr data-test="row"><td data-label="Paciente">{{ r.patientName ?? r.patientId }}</td><td data-label="Orden">{{ r.orderNumber }}</td><td data-label="Saldo" class="rep-num">{{ formatMoney(r.outstanding) }}</td><td data-label="Días" class="rep-num">{{ r.ageDays }}</td><td data-label="Rango">{{ r.bucket }}</td></tr>
+              }
+            </tbody>
+          </table></div>
+        }
+        @if (receivables()?.creditBalances?.length) {
+          <h2 class="rep-block">Saldos a favor de pacientes</h2>
+          <ul>
+            @for (c of receivables()!.creditBalances; track $index) { <li>{{ c.patientName ?? c.patientId }}: {{ formatMoney(c.credit) }}</li> }
+          </ul>
+        }
+      }
+    }
+  }
+}
