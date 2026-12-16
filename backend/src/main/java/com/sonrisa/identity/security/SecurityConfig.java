@@ -90,6 +90,8 @@ class SecurityConfig {
 						// Phase 3 documents and templates: every method carries its own @PreAuthorize permission.
 						.requestMatchers("/api/document-templates", "/api/document-templates/**", "/api/document-rules",
 								"/api/document-rules/**", "/api/patient-documents", "/api/patient-documents/**").authenticated()
+						// Finance (F1+): every method carries its own @PreAuthorize permission (finance:*).
+						.requestMatchers("/api/finance/**").authenticated()
 						// Private files: download only through the backend; permission checked per method.
 						.requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()
 						.anyRequest().denyAll())
