@@ -25,14 +25,16 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   `,
   styles: `
     .state {
-      padding: 1.5rem 1rem;
+      padding: var(--sn-space-8) var(--sn-space-4);
+      font-size: var(--sn-fs-base);
+      color: var(--sn-text-muted);
       text-align: center;
       background: var(--sn-white);
       border: 1px dashed var(--sn-border);
-      border-radius: var(--sn-radius);
+      border-radius: var(--sn-radius-lg);
     }
-    .state--error { border-color: var(--sn-danger); color: var(--sn-danger); border-style: solid; }
-    .state__text { margin: 0 0 0.5rem; }
+    .state--error { border-color: var(--sn-danger); color: var(--sn-danger); background: var(--sn-danger-bg); border-style: solid; }
+    .state__text { margin: 0 0 var(--sn-space-2); }
   `,
 })
 export class StateMessageComponent {

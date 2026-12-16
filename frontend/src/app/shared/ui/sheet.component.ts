@@ -50,21 +50,22 @@ let nextId = 0;
       animation: slide-up 0.18s ease-out;
     }
     .sheet__head {
-      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
-      padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--sn-black); color: var(--sn-white);
-      border-bottom: 3px solid var(--sn-gold);
+      display: flex; align-items: center; justify-content: space-between; gap: var(--sn-space-2);
+      padding: var(--sn-space-2) var(--sn-space-2) var(--sn-space-2) var(--sn-space-5); background: var(--sn-white); color: var(--sn-text);
+      border-top: 3px solid var(--sn-gold); border-bottom: 1px solid var(--sn-border);
     }
-    .sheet__title { margin: 0; font-size: 1.15rem; color: var(--sn-gold-strong); }
+    .sheet__title { margin: 0; font-size: var(--sn-fs-lg); font-weight: 600; color: var(--sn-text); }
     .sheet__close {
-      min-width: 44px; min-height: 44px; font: inherit; color: var(--sn-white);
-      background: transparent; border: 1px solid var(--sn-gold); border-radius: var(--sn-radius); cursor: pointer;
+      min-width: var(--sn-control-h); min-height: var(--sn-control-h); font: inherit; font-size: var(--sn-fs-xl); line-height: 1; color: var(--sn-text);
+      background: transparent; border: 1px solid transparent; border-radius: var(--sn-radius); cursor: pointer;
     }
-    .sheet__body { overflow-y: auto; padding: 1rem; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+    .sheet__close:hover { background: var(--sn-surface-2); border-color: var(--sn-border); }
+    .sheet__body { overflow-y: auto; padding: var(--sn-space-5); padding-bottom: calc(var(--sn-space-5) + env(safe-area-inset-bottom, 0px)); font-size: var(--sn-fs-base); }
     @keyframes slide-up { from { transform: translateY(2rem); opacity: 0.6; } to { transform: none; opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
     @media (min-width: 768px) {
       :host { align-items: center; }
-      .sheet { width: min(36rem, calc(100vw - 2rem)); height: auto; max-height: calc(100dvh - 3rem); border-radius: var(--sn-radius); overflow: hidden; }
+      .sheet { width: min(36rem, calc(100vw - 2rem)); height: auto; max-height: calc(100dvh - 3rem); border-radius: var(--sn-radius-lg); overflow: hidden; box-shadow: var(--sn-shadow-md); }
     }
   `,
 })

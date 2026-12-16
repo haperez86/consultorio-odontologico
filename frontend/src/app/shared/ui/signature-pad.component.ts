@@ -46,18 +46,18 @@ import {
     </div>
   `,
   styles: `
-    .pad { display: grid; gap: 0.5rem; }
+    .pad { display: grid; gap: var(--sn-space-2); }
     .pad__label { margin: 0; font-weight: 600; }
     .pad__canvas {
       width: 100%;
       height: 11rem;
       background: var(--sn-white);
-      border: 2px dashed var(--sn-border);
+      border: 2px dashed var(--sn-border-strong);
       border-radius: var(--sn-radius);
       touch-action: none; /* el trazo no debe desplazar la página */
       cursor: crosshair;
     }
-    .pad__hint { margin: 0; color: var(--sn-text-muted); font-size: 0.9rem; }
+    .pad__hint { margin: 0; color: var(--sn-text-muted); font-size: var(--sn-fs-md); }
   `,
 })
 export class SignaturePadComponent {

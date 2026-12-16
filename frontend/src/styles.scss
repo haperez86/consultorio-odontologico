@@ -1,33 +1,115 @@
-/* Tokens de marca (referencia: negro, dorado y blanco; ajustar al archivo de marca original). */
+/*
+ * Sistema de diseño — Salud & Estética Dental.
+ * Orden: 1) fuente  2) tokens  3) base  4) controles  5) formularios  6) contenedores y tablas  7) utilidades de pantalla.
+ * Regla: las pantallas usan tokens --sn-*; no definen tamaños, espaciados ni colores propios.
+ */
+
+/* 1) Tipografía: Inter autoalojada (licencia OFL, ver public/fonts/inter/OFL.txt). Solo los 4 pesos usados. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/inter/inter-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/inter/inter-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/inter/inter-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/inter/inter-latin-700-normal.woff2') format('woff2');
+}
+
+/* 2) Tokens */
 :root {
+  /* Marca */
   --sn-black: #090909; /* negro de marca: es el fondo del logo oficial */
   --sn-black-soft: #26211a;
   --sn-logo-bg: var(--sn-black); /* el logo se funde con las superficies negras */
   --sn-gold: #c9a24b;
   --sn-gold-strong: #e0b95c;
-  --sn-gold-dark: #7a5c14; /* dorado oscuro: texto sobre fondo claro (contraste AA) */
+  --sn-gold-dark: #7a5c14; /* dorado oscuro: texto sobre fondo claro (7,0:1 sobre blanco) */
+  --sn-gold-soft: rgba(201, 162, 75, 0.14); /* hover/selección sutil */
+
+  /* Superficies y texto */
   --sn-white: #ffffff;
-  --sn-surface: #faf8f4;
-  --sn-border: #d9d3c7;
+  --sn-surface: #faf8f4; /* fondo de página */
+  --sn-surface-2: #f3efe6; /* encabezados de tabla y fondos secundarios */
+  --sn-border: #e2dccf; /* separadores y contenedores */
+  --sn-border-strong: #8f8775; /* borde de controles (>= 3:1 sobre blanco, WCAG 1.4.11) */
   --sn-text: #1b1812;
-  --sn-text-muted: #5b5548;
+  --sn-text-muted: #5b5548; /* 7,2:1 sobre --sn-surface */
+
+  /* Estados (texto sobre su fondo >= 4,5:1) */
   --sn-danger: #a11c1c;
   --sn-danger-bg: #fdecec;
-  --sn-focus: #0b57d0;
   --sn-ok: #1d6b34;
   --sn-ok-bg: #e8f5ec;
   --sn-warn: #7a4a00;
   --sn-warn-bg: #fff3d6;
+  --sn-info: #1d4f91;
+  --sn-info-bg: #e8f0fb;
+  --sn-focus: #0b57d0;
+
+  /* Escala tipográfica */
+  --sn-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sn-fs-xs: 0.75rem; /* 12: encabezados de tabla, insignias pequeñas */
+  --sn-fs-sm: 0.8125rem; /* 13: ayudas, metadatos */
+  --sn-fs-md: 0.875rem; /* 14: etiquetas, texto secundario */
+  --sn-fs-base: 0.9375rem; /* 15: cuerpo, tablas, formularios */
+  --sn-fs-lg: 1.0625rem; /* 17: subtítulos, títulos de tarjeta */
+  --sn-fs-xl: 1.25rem; /* 20: título de sección */
+  --sn-fs-2xl: 1.5rem; /* 24: título de página */
+  --sn-lh-tight: 1.25;
+  --sn-lh-base: 1.5;
+
+  /* Espaciado: múltiplos de 4 px */
+  --sn-space-1: 0.25rem;
+  --sn-space-2: 0.5rem;
+  --sn-space-3: 0.75rem;
+  --sn-space-4: 1rem;
+  --sn-space-5: 1.25rem;
+  --sn-space-6: 1.5rem;
+  --sn-space-8: 2rem;
+  --sn-space-10: 2.5rem;
+
+  /* Controles: 44 px táctil por defecto, 40 px con puntero fino en escritorio */
+  --sn-control-h: 2.75rem;
+  --sn-control-h-sm: 2.25rem;
   --sn-bottomnav-h: 4rem;
+
+  /* Radios y sombras */
+  --sn-radius-sm: 6px;
   --sn-radius: 8px;
   --sn-radius-lg: 12px;
-  --sn-surface-2: #f3efe6; /* encabezados de tabla y fondos secundarios */
-  --sn-gold-soft: rgba(201, 162, 75, 0.14); /* hover/selección sutil con el dorado de marca */
-  --sn-shadow-sm: 0 1px 2px rgba(9, 9, 9, 0.06), 0 1px 3px rgba(9, 9, 9, 0.05);
+  --sn-shadow-sm: 0 1px 2px rgba(9, 9, 9, 0.05);
+  --sn-shadow-md: 0 4px 12px rgba(9, 9, 9, 0.08);
+
   --sn-page-max: 100rem; /* ancho máximo del contenido en pantallas muy grandes */
-  --sn-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
+@media (min-width: 1024px) and (pointer: fine) {
+  :root {
+    --sn-control-h: 2.5rem;
+    --sn-control-h-sm: 2.125rem;
+  }
+}
+
+/* 3) Base */
 *,
 *::before,
 *::after {
@@ -39,17 +121,31 @@ body {
   margin: 0;
   min-height: 100%;
   font-family: var(--sn-font);
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: var(--sn-fs-base);
+  line-height: var(--sn-lh-base);
   color: var(--sn-text);
   background: var(--sn-surface);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* rompe solo si no cabe; no encoge columnas de tabla ni parte fechas */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
+h2,
+h3 {
+  line-height: var(--sn-lh-tight);
+  margin: 0 0 var(--sn-space-2);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+h1 {
+  font-size: var(--sn-fs-2xl);
+}
 h2 {
-  line-height: 1.25;
-  margin: 0 0 0.5rem;
+  font-size: var(--sn-fs-xl);
+}
+h3 {
+  font-size: var(--sn-fs-lg);
 }
 
 :focus-visible {
@@ -57,11 +153,22 @@ h2 {
   outline-offset: 2px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Enlaces: dorado oscuro (contraste AA sobre claro), sin el azul subrayado del navegador. */
 a:not([class]),
 .sn-link {
   color: var(--sn-gold-dark);
-  font-weight: 600;
+  font-weight: 500;
   text-underline-offset: 3px;
   &:hover {
     color: var(--sn-black);
@@ -74,26 +181,32 @@ a:not([class]),
   }
 }
 
+/* 4) Botones: primario negro (por defecto), dorado = acción principal de la vista, ghost = secundario */
 .sn-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.5rem 1.25rem;
-  border: 2px solid transparent;
+  gap: var(--sn-space-2);
+  min-height: var(--sn-control-h);
+  padding: 0 var(--sn-space-5);
+  border: 1px solid transparent;
   border-radius: var(--sn-radius);
   font: inherit;
+  font-size: var(--sn-fs-base);
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   text-decoration: none;
+  white-space: nowrap;
   background: var(--sn-black);
   color: var(--sn-gold-strong);
+  transition: background-color 0.15s, border-color 0.15s;
 
   &:hover:not(:disabled) {
     background: var(--sn-black-soft);
   }
   &:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
   }
   &.sn-btn--gold {
@@ -104,32 +217,68 @@ a:not([class]),
     }
   }
 }
+.sn-btn--ghost {
+  background: var(--sn-white);
+  color: var(--sn-text);
+  border-color: var(--sn-border-strong);
+  &:hover:not(:disabled) {
+    background: var(--sn-surface-2);
+  }
+  &.sn-btn--danger {
+    color: var(--sn-danger);
+    border-color: var(--sn-danger);
+    &:hover:not(:disabled) {
+      background: var(--sn-danger-bg);
+    }
+  }
+}
+.sn-btn--sm {
+  min-height: var(--sn-control-h-sm);
+  padding: 0 var(--sn-space-3);
+  font-size: var(--sn-fs-md);
+}
 
+/* 5) Formularios */
 .sn-field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: 1rem;
+  gap: var(--sn-space-1);
+  margin-bottom: var(--sn-space-4);
 
   label {
+    font-size: var(--sn-fs-md);
     font-weight: 600;
+    color: var(--sn-text);
   }
   input,
   select,
   textarea {
-    min-height: 44px;
-    padding: 0.5rem 0.75rem;
+    min-height: var(--sn-control-h);
+    padding: 0 var(--sn-space-3);
     font: inherit;
-    font-size: 1rem; /* >= 16px: evita el zoom automático de iOS */
-    border: 1.5px solid #b9b1a0;
+    font-size: var(--sn-fs-base);
+    border: 1px solid var(--sn-border-strong);
     border-radius: var(--sn-radius);
     background: var(--sn-white);
     color: var(--sn-text);
     width: 100%;
+    &:hover:not(:disabled) {
+      border-color: var(--sn-black);
+    }
+    &:disabled {
+      background: var(--sn-surface-2);
+      color: var(--sn-text-muted);
+      cursor: not-allowed;
+    }
+    &::placeholder {
+      color: var(--sn-text-muted);
+      opacity: 0.8;
+    }
   }
   textarea {
     resize: vertical;
     min-height: 5.5rem;
+    padding-block: var(--sn-space-2);
   }
   select {
     appearance: none;
@@ -142,22 +291,115 @@ a:not([class]),
   select[aria-invalid='true'],
   textarea[aria-invalid='true'] {
     border-color: var(--sn-danger);
+    box-shadow: inset 0 0 0 1px var(--sn-danger);
   }
 }
-
+/* En pantallas táctiles el texto de entrada es de 16 px para evitar el zoom automático de iOS. */
+@media (pointer: coarse) {
+  .sn-field input,
+  .sn-field select,
+  .sn-field textarea {
+    font-size: 1rem;
+  }
+}
+/* Marca de campo obligatorio: <label>Nombre <span class="sn-req" aria-hidden="true">*</span></label> */
+.sn-req {
+  color: var(--sn-danger);
+  margin-left: 0.15em;
+}
+.sn-field__help {
+  margin: 0;
+  font-size: var(--sn-fs-sm);
+  color: var(--sn-text-muted);
+}
 .sn-error {
   color: var(--sn-danger);
-  font-size: 0.9rem;
+  font-size: var(--sn-fs-sm);
+  font-weight: 500;
   margin: 0;
 }
 
+/* Formularios: una columna en móvil, dos desde tablet */
+.sn-form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: var(--sn-space-5);
+  @media (min-width: 768px) {
+    grid-template-columns: 1fr 1fr;
+    .sn-field--wide {
+      grid-column: 1 / -1;
+    }
+  }
+}
+fieldset.sn-fieldset {
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius);
+  padding: var(--sn-space-4) var(--sn-space-4) var(--sn-space-1);
+  margin: 0 0 var(--sn-space-4);
+  min-width: 0;
+  legend {
+    font-size: var(--sn-fs-md);
+    font-weight: 600;
+    padding: 0 var(--sn-space-1);
+  }
+}
+/* Sección de formulario: título + ayuda a la izquierda y campos a la derecha desde escritorio. */
+.sn-form-section {
+  display: grid;
+  gap: var(--sn-space-3) var(--sn-space-8);
+  padding-block: var(--sn-space-5);
+  border-top: 1px solid var(--sn-border);
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  @media (min-width: 1024px) {
+    grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  }
+  > header h2,
+  > header h3 {
+    margin: 0 0 var(--sn-space-1);
+    font-size: var(--sn-fs-lg);
+  }
+  > header p {
+    margin: 0;
+    font-size: var(--sn-fs-sm);
+    color: var(--sn-text-muted);
+  }
+}
+/* Páginas de formulario: ancho de lectura cómodo en pantallas grandes (no se estiran a 1600 px). */
+.sn-form-page {
+  max-width: 62rem;
+}
+
+/* 6) Contenedores, avisos y tablas */
 .sn-alert {
-  padding: 0.75rem 1rem;
-  margin-bottom: 1rem;
+  padding: var(--sn-space-3) var(--sn-space-4);
+  margin-bottom: var(--sn-space-4);
   border-radius: var(--sn-radius);
   border: 1px solid var(--sn-danger);
   background: var(--sn-danger-bg);
   color: var(--sn-danger);
+  font-size: var(--sn-fs-base);
+}
+.sn-alert--ok {
+  background: var(--sn-ok-bg);
+  color: var(--sn-ok);
+  border-color: var(--sn-ok);
+}
+.sn-notice {
+  padding: var(--sn-space-3) var(--sn-space-4);
+  margin: 0 0 var(--sn-space-4);
+  border-radius: var(--sn-radius);
+  border: 1px solid var(--sn-warn);
+  background: var(--sn-warn-bg);
+  color: var(--sn-warn);
+  font-size: var(--sn-fs-base);
+}
+.sn-hint {
+  margin: 0;
+  font-size: var(--sn-fs-sm);
+  color: var(--sn-text-muted);
 }
 
 .sn-card {
@@ -165,7 +407,13 @@ a:not([class]),
   border: 1px solid var(--sn-border);
   border-radius: var(--sn-radius-lg);
   box-shadow: var(--sn-shadow-sm);
-  padding: 1.5rem;
+  padding: var(--sn-space-5);
+}
+.sn-card--flat {
+  padding: var(--sn-space-4);
+  @media (min-width: 768px) {
+    padding: var(--sn-space-5);
+  }
 }
 
 .sn-visually-hidden {
@@ -178,41 +426,9 @@ a:not([class]),
 }
 
 /*
- * Sistema responsive (S13). Mobile first: estilos base = 360 px.
+ * Sistema responsive. Mobile first: estilos base = 360 px.
  * Puntos de corte compartidos: tablet >= 768px, escritorio >= 1024px.
  */
-
-/* Botones secundarios */
-.sn-btn--ghost {
-  background: var(--sn-white);
-  color: var(--sn-black);
-  border-color: var(--sn-black);
-  &:hover:not(:disabled) {
-    background: var(--sn-surface);
-  }
-  &.sn-btn--danger {
-    color: var(--sn-danger);
-    border-color: var(--sn-danger);
-  }
-}
-.sn-btn--sm {
-  padding: 0.25rem 0.9rem;
-  font-size: 0.95rem;
-}
-
-.sn-hint {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--sn-text-muted);
-}
-.sn-notice {
-  padding: 0.75rem 1rem;
-  margin: 0 0 1rem;
-  border-radius: var(--sn-radius);
-  border: 1px solid var(--sn-warn);
-  background: var(--sn-warn-bg);
-  color: var(--sn-warn);
-}
 
 /* Cabecera de página: título (+ subtítulo) a la izquierda, acciones a la derecha */
 .sn-page-head {
@@ -220,17 +436,16 @@ a:not([class]),
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem 1.5rem;
-  margin-bottom: 1.25rem;
+  gap: var(--sn-space-3) var(--sn-space-6);
+  margin-bottom: var(--sn-space-5);
   h1 {
     margin: 0;
-    font-size: 1.5rem;
-    letter-spacing: -0.01em;
+    font-size: var(--sn-fs-xl);
   }
   @media (min-width: 1024px) {
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--sn-space-6);
     h1 {
-      font-size: 1.75rem;
+      font-size: var(--sn-fs-2xl);
     }
   }
 }
@@ -238,13 +453,14 @@ a:not([class]),
   min-width: 0;
 }
 .sn-page-head__sub {
-  margin: 0.15rem 0 0;
+  margin: var(--sn-space-1) 0 0;
+  font-size: var(--sn-fs-md);
   color: var(--sn-text-muted);
 }
 .sn-page-head__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sn-space-2);
   @media (max-width: 767px) {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -258,15 +474,15 @@ a:not([class]),
 .sn-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+  gap: var(--sn-space-3);
+  margin-bottom: var(--sn-space-4);
   .sn-field {
     margin-bottom: 0;
   }
   @media (min-width: 768px) {
     flex-direction: row;
     align-items: flex-end;
-    padding: 0.9rem 1rem;
+    padding: var(--sn-space-3) var(--sn-space-4);
     background: var(--sn-white);
     border: 1px solid var(--sn-border);
     border-radius: var(--sn-radius-lg);
@@ -276,273 +492,20 @@ a:not([class]),
     }
   }
 }
-
-/* Formularios: una columna en móvil, dos desde tablet */
-.sn-form-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  column-gap: 1rem;
-  @media (min-width: 768px) {
-    grid-template-columns: 1fr 1fr;
-    .sn-field--wide {
-      grid-column: 1 / -1;
-    }
-  }
-}
-fieldset.sn-fieldset {
-  border: 1px solid var(--sn-border);
-  border-radius: var(--sn-radius);
-  padding: 0.75rem 1rem 0.25rem;
-  margin: 0 0 1rem;
-  min-width: 0;
-  legend {
-    font-weight: 700;
-    padding: 0 0.25rem;
-  }
-}
-
-/* Lista responsive: tarjetas en móvil, tabla desde tablet */
-.sn-cards {
-  display: grid;
-  gap: 0.75rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  @media (min-width: 768px) {
-    display: none;
-  }
-}
-.sn-table-wrap {
-  display: none;
-  @media (min-width: 768px) {
-    display: block;
-    overflow-x: auto;
-    background: var(--sn-white);
-    border: 1px solid var(--sn-border);
-    border-radius: var(--sn-radius-lg);
-    box-shadow: var(--sn-shadow-sm);
-  }
-}
-.sn-item-card {
-  background: var(--sn-white);
-  border: 1px solid var(--sn-border);
-  border-radius: var(--sn-radius-lg);
-  box-shadow: var(--sn-shadow-sm);
-  padding: 0.75rem 1rem;
-  h2,
-  h3 {
-    font-size: 1.05rem;
-    margin: 0 0 0.25rem;
-  }
-  p {
-    margin: 0 0 0.25rem;
-  }
-  .sn-item-card__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.5rem;
-  }
-}
-table.sn-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--sn-white);
-  th,
-  td {
-    padding: 0.75rem 1rem;
-    text-align: left;
-    vertical-align: middle;
-    border-bottom: 1px solid var(--sn-border);
-  }
-  thead th {
-    background: var(--sn-surface-2);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--sn-text-muted);
-    white-space: nowrap;
-  }
-  /* Celda de encabezado de fila (nombre del paciente/servicio): texto normal, no estilo de cabecera. */
-  tbody th {
-    font-weight: 600;
-    background: transparent;
-  }
-  a:not([class]) {
-    text-decoration: none;
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-  tbody tr:hover {
-    background: var(--sn-gold-soft);
-  }
-  tbody tr:last-child td {
-    border-bottom: 0;
-  }
-  .sn-table__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-}
-
-/* Listas de definición (ficha) */
-dl.sn-dl {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.5rem 1rem;
-  margin: 0;
-  @media (min-width: 768px) {
-    grid-template-columns: 1fr 1fr;
-  }
-  dt {
-    font-size: 0.85rem;
-    color: var(--sn-text-muted);
-  }
-  dd {
-    margin: 0;
-    font-weight: 600;
-  }
-}
-.sn-section {
-  margin-bottom: 1rem;
-  h2 {
-    font-size: 1.2rem;
-  }
-}
-.sn-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-.sn-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-.sn-card--flat {
-  padding: 1rem;
-  @media (min-width: 768px) {
-    padding: 1.5rem;
-  }
-}
-
-/* Lista de la hoja "Más" del shell */
-.sn-more {
-  list-style: none;
-  margin: 0 0 1rem;
-  padding: 0;
-}
-
-.sn-more__item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  min-height: 52px;
-  padding: 0.5rem;
-  font: inherit;
-  font-size: 1.05rem;
-  color: var(--sn-text);
-  text-align: left;
-  text-decoration: none;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--sn-border);
-  cursor: pointer;
-}
-
-/* Escritorio con puntero: controles más compactos (40 px); en móvil/tablet se mantiene el objetivo táctil de 44 px. */
-@media (min-width: 1024px) and (pointer: fine) {
-  .sn-btn {
-    min-height: 40px;
-    padding: 0.4rem 1.1rem;
-  }
-  .sn-btn--sm {
-    min-height: 34px;
-    padding: 0.2rem 0.8rem;
-  }
-  .sn-field input,
-  .sn-field select {
-    min-height: 40px;
-  }
-}
-
-/* Insignias consecutivas en celdas/párrafos (p. ej. «Activo» + «Menor sin representante»). */
-td > sn-status-badge + sn-status-badge,
-p > sn-status-badge + sn-status-badge {
-  margin-left: 0.4rem;
-}
-
-/* Páginas de formulario: ancho de lectura cómodo en pantallas grandes (no se estiran a 1600 px). */
-.sn-form-page {
-  max-width: 62rem;
-}
-
-/* Buscador con botón (nueva cita) y lista de franjas ocupadas */
-.search-row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
-  input {
-    flex: 1;
-    min-width: 0;
-  }
-  .sn-btn {
-    flex: none;
-    white-space: nowrap;
-  }
-}
-.busy__title {
-  margin: 0.5rem 0;
-  font-size: 1rem;
-}
-.busy {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  li {
-    padding: 0.25rem 0.6rem;
-    font-size: 0.9rem;
-    background: var(--sn-surface-2);
-    border: 1px solid var(--sn-border);
-    border-radius: 999px;
-  }
-}
-
-/* Tablas: columnas secundarias solo desde escritorio (en tablet se priorizan nombre, documento y estado). */
-table.sn-table .col-lg {
-  display: none;
-  @media (min-width: 1024px) {
-    display: table-cell;
-  }
-}
-table.sn-table .nowrap {
-  white-space: nowrap;
-}
-
-/* Barra de filtros en una línea (listados con un solo filtro): etiqueta junto al control, sin altura sobrante. */
+/* Barra de filtros en una línea (listados con un solo filtro): etiqueta junto al control. */
 .sn-toolbar--inline {
   @media (min-width: 768px) {
     flex-direction: row;
     align-items: center;
-    padding: 0.55rem 1rem;
-    gap: 1.25rem;
+    padding: var(--sn-space-2) var(--sn-space-4);
+    gap: var(--sn-space-5);
   }
 }
 .sn-field--inline {
   @media (min-width: 768px) {
     flex-direction: row;
     align-items: center;
-    gap: 0.6rem;
+    gap: var(--sn-space-2);
     label {
       margin: 0;
       white-space: nowrap;
@@ -557,38 +520,283 @@ table.sn-table .nowrap {
 .sn-toolbar__count {
   margin: 0;
   color: var(--sn-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--sn-fs-md);
   @media (min-width: 768px) {
     margin-left: auto;
+  }
+}
+
+/* Lista responsive: tarjetas en móvil, tabla desde tablet */
+.sn-cards {
+  display: grid;
+  gap: var(--sn-space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+.sn-table-wrap {
+  display: none;
+  @media (min-width: 768px) {
+    display: block;
+    overflow-x: auto; /* desplazamiento horizontal controlado si la tabla no cabe */
+    background: var(--sn-white);
+    border: 1px solid var(--sn-border);
+    border-radius: var(--sn-radius-lg);
+    box-shadow: var(--sn-shadow-sm);
+  }
+}
+.sn-item-card {
+  background: var(--sn-white);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-lg);
+  box-shadow: var(--sn-shadow-sm);
+  padding: var(--sn-space-3) var(--sn-space-4);
+  font-size: var(--sn-fs-base);
+  h2,
+  h3 {
+    font-size: var(--sn-fs-lg);
+    margin: 0 0 var(--sn-space-1);
+  }
+  p {
+    margin: 0 0 var(--sn-space-1);
+  }
+  .sn-item-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sn-space-2);
+    margin-top: var(--sn-space-2);
+  }
+}
+table.sn-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--sn-white);
+  font-size: var(--sn-fs-base);
+  font-variant-numeric: tabular-nums;
+  th,
+  td {
+    padding: var(--sn-space-3) var(--sn-space-4);
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--sn-border);
+  }
+  thead th {
+    background: var(--sn-surface-2);
+    font-size: var(--sn-fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--sn-text-muted);
+    white-space: nowrap;
+  }
+  /* Celda de encabezado de fila (nombre del paciente/servicio): texto normal, no estilo de cabecera. */
+  tbody th {
+    font-size: var(--sn-fs-base);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--sn-text);
+    background: transparent;
+  }
+  a:not([class]) {
+    text-decoration: none;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  tbody tr:hover {
+    background: var(--sn-gold-soft);
+  }
+  tbody tr:last-child td,
+  tbody tr:last-child th {
+    border-bottom: 0;
+  }
+  .sn-table__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sn-space-2);
+  }
+  /* Columnas secundarias solo desde escritorio (en tablet se priorizan nombre, documento y estado). */
+  .col-lg {
+    display: none;
+    @media (min-width: 1024px) {
+      display: table-cell;
+    }
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+  /* Columna de acciones ajustada al contenido, sin partir nombres cortos. */
+  .col-actions {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+  }
+}
+table.sn-table--compact {
+  th,
+  td {
+    padding-block: var(--sn-space-2);
+  }
+  thead th,
+  tbody th {
+    white-space: normal;
+  }
+  tbody th {
+    min-width: 11rem;
+  }
+  .sn-table__actions {
+    justify-content: flex-end;
+  }
+  /* Acciones en dos líneas si no caben, en vez de recortar la tabla. */
+  .col-actions {
+    width: auto;
+    min-width: 13rem;
+    white-space: normal;
+  }
+}
+
+/* Selectores sueltos dentro de tablas y tarjetas (p. ej. nivel de una regla): mismo aspecto que .sn-field. */
+table.sn-table select,
+.sn-item-card select {
+  min-height: var(--sn-control-h-sm);
+  max-width: 100%;
+  padding: 0 2rem 0 var(--sn-space-3);
+  font: inherit;
+  font-size: var(--sn-fs-md);
+  color: var(--sn-text);
+  border: 1px solid var(--sn-border-strong);
+  border-radius: var(--sn-radius);
+  background-color: var(--sn-white);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%237a5c14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  appearance: none;
+  &:disabled {
+    background-color: var(--sn-surface-2);
+    color: var(--sn-text-muted);
+  }
+}
+.sn-hint + .sn-chips {
+  margin-top: var(--sn-space-2);
+}
+
+/* Listas de definición (ficha) */
+dl.sn-dl {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sn-space-4) var(--sn-space-6);
+  margin: 0;
+  @media (min-width: 768px) {
+    grid-template-columns: 1fr 1fr;
+  }
+  dt {
+    font-size: var(--sn-fs-sm);
+    color: var(--sn-text-muted);
+  }
+  dd {
+    margin: var(--sn-space-1) 0 0;
+    font-weight: 500;
+  }
+  dd > sn-status-badge,
+  dd > strong + sn-status-badge {
+    margin-left: var(--sn-space-2);
+  }
+}
+.sn-section {
+  margin-bottom: var(--sn-space-4);
+  h2 {
+    font-size: var(--sn-fs-xl);
+  }
+}
+.sn-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sn-space-2);
+  margin-top: var(--sn-space-3);
+}
+.sn-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sn-space-2);
+  margin-top: var(--sn-space-4);
+  font-size: var(--sn-fs-md);
+}
+
+/* Lista de la hoja "Más" del shell */
+.sn-more {
+  list-style: none;
+  margin: 0 0 var(--sn-space-4);
+  padding: 0;
+}
+.sn-more__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sn-space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--sn-space-2);
+  font: inherit;
+  font-size: var(--sn-fs-lg);
+  color: var(--sn-text);
+  text-align: left;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--sn-border);
+  cursor: pointer;
+}
+
+/* Insignias consecutivas en celdas/párrafos (p. ej. «Activo» + «Menor sin representante»). */
+td > sn-status-badge + sn-status-badge,
+p > sn-status-badge + sn-status-badge {
+  margin-left: var(--sn-space-2);
+}
+
+/* 7) Utilidades de pantalla */
+/* Buscador con botón (nueva cita) y lista de franjas ocupadas */
+.search-row {
+  display: flex;
+  gap: var(--sn-space-2);
+  align-items: flex-start;
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+  .sn-btn {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+.busy__title {
+  margin: var(--sn-space-2) 0;
+  font-size: var(--sn-fs-base);
+}
+.busy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sn-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    padding: var(--sn-space-1) var(--sn-space-3);
+    font-size: var(--sn-fs-md);
+    background: var(--sn-surface-2);
+    border: 1px solid var(--sn-border);
+    border-radius: 999px;
   }
 }
 
 /* Valor ausente / pendiente de configurar: menos peso visual que un dato real. */
 .sn-na {
   color: var(--sn-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--sn-fs-md);
   font-style: italic;
-  opacity: 0.85;
-}
-
-/* Tablas compactas con acciones: columna de acciones ajustada al contenido, sin partir nombres cortos. */
-table.sn-table .col-actions {
-  width: 1%;
-  white-space: nowrap;
-  text-align: right;
-}
-table.sn-table--compact {
-  th,
-  td {
-    padding-block: 0.5rem;
-  }
-  tbody th {
-    white-space: nowrap;
-  }
-  .sn-table__actions {
-    flex-wrap: nowrap;
-    justify-content: flex-end;
-  }
 }
 
 /* Ficha de paciente: dos columnas desde 1280 px (datos y representantes | consentimiento y preferencias). */
@@ -597,7 +805,7 @@ table.sn-table--compact {
   @media (min-width: 1280px) {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 0 1.25rem;
+    gap: 0 var(--sn-space-5);
     align-items: start;
   }
 }
@@ -605,33 +813,33 @@ table.sn-table--compact {
   display: block;
 }
 
-/* Historia clínica (F2): bloques plegables, chips y texto preformateado. */
+/* Historia clínica: bloques plegables, chips y texto preformateado. */
 .sn-block {
   border: 1px solid var(--sn-border);
   border-radius: var(--sn-radius);
   background: var(--sn-white);
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--sn-space-3);
   > summary {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    min-height: 44px;
-    padding: 0.5rem 1rem;
-    font-weight: 700;
+    gap: var(--sn-space-2);
+    min-height: var(--sn-control-h);
+    padding: var(--sn-space-2) var(--sn-space-4);
+    font-weight: 600;
     cursor: pointer;
   }
   > .sn-block__body {
-    padding: 0 1rem 1rem;
+    padding: 0 var(--sn-space-4) var(--sn-space-4);
   }
   &[open] > summary {
     border-bottom: 1px solid var(--sn-border);
-    margin-bottom: 1rem;
+    margin-bottom: var(--sn-space-4);
   }
 }
 .sn-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sn-space-2);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -639,13 +847,13 @@ table.sn-table--compact {
 .sn-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  min-height: 2rem;
-  padding: 0.15rem 0.7rem;
+  gap: var(--sn-space-1);
+  min-height: 1.75rem;
+  padding: 0 var(--sn-space-3);
   border: 1px solid currentColor;
-  border-radius: 1rem;
-  font-weight: 600;
-  font-size: 0.9rem;
+  border-radius: 999px;
+  font-weight: 500;
+  font-size: var(--sn-fs-md);
   overflow-wrap: anywhere;
 }
 .sn-prewrap {
@@ -653,47 +861,42 @@ table.sn-table--compact {
   overflow-wrap: anywhere;
 }
 
-/* Profesionales (H-02) */
-.sn-alert--ok {
-  background: var(--sn-ok-bg);
-  color: var(--sn-ok);
-  border-color: var(--sn-ok);
-}
+/* Profesionales */
 .sn-flags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sn-space-2);
   list-style: none;
-  margin: 0.5rem 0 0;
+  margin: var(--sn-space-2) 0 0;
   padding: 0;
 }
 .sn-compare {
   display: grid;
-  gap: 1rem;
-  margin-bottom: 1rem;
+  gap: var(--sn-space-4);
+  margin-bottom: var(--sn-space-4);
   grid-template-columns: 1fr;
   @media (min-width: 768px) {
     grid-template-columns: 1fr 1fr;
   }
   section {
-    border: 1px solid var(--sn-border, #ddd);
-    border-radius: 0.5rem;
-    padding: 0.75rem 1rem;
+    border: 1px solid var(--sn-border);
+    border-radius: var(--sn-radius);
+    padding: var(--sn-space-3) var(--sn-space-4);
   }
   h3 {
-    font-size: 1rem;
-    margin: 0 0 0.5rem;
+    font-size: var(--sn-fs-base);
+    margin: 0 0 var(--sn-space-2);
   }
 }
 .sn-history {
   display: grid;
-  gap: 0.75rem;
-  padding-left: 1.25rem;
+  gap: var(--sn-space-3);
+  padding-left: var(--sn-space-5);
 }
 /* Tarjetas de perfiles: llevan datos y acciones, así que se muestran en tarjetas también en escritorio. */
 .sn-pro-cards {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--sn-space-3);
   list-style: none;
   margin: 0;
   padding: 0;

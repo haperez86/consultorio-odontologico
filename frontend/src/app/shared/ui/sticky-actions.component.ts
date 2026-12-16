@@ -16,11 +16,11 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
       z-index: 5;
       display: flex;
       flex-direction: column-reverse;
-      gap: 0.5rem;
-      padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom, 0px));
+      gap: var(--sn-space-2);
+      padding: var(--sn-space-3) 0 calc(var(--sn-space-3) + env(safe-area-inset-bottom, 0px));
       background: var(--sn-white);
       border-top: 1px solid var(--sn-border);
-      margin-top: 1rem;
+      margin-top: var(--sn-space-4);
     }
     :host ::ng-deep .sn-btn { width: 100%; }
     @media (min-width: 768px) {
@@ -29,6 +29,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
         flex-direction: row;
         justify-content: flex-end;
         border-top: 0;
+        background: transparent;
         padding-bottom: 0;
       }
       :host ::ng-deep .sn-btn { width: auto; }
