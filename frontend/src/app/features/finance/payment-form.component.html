@@ -1,0 +1,134 @@
+<sn-sheet heading="Registrar abono" (closed)="closed.emit()">
+  @if (activeMethods().length === 0) {
+    <div class="sn-notice" role="alert">
+      No hay medios de pago configurados, por eso no es posible registrar abonos.
+      @if (canConfigure()) {
+        <a routerLink="/finanzas/configuracion">Ir a la configuración de medios de pago</a>.
+      } @else {
+        Pide a una persona con permiso de configuración que los registre.
+      }
+    </div>
+  }
+  @if (error(); as text) {
+    <div class="sn-alert" role="alert">{{ text }}</div>
+  }
+  @if (duplicateWarning(); as text) {
+    <div class="sn-notice" role="alert" data-test="duplicate-warning">
+      <p><strong>Posible pago duplicado.</strong> {{ text }}</p>
+      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="saving()" (click)="submit(true)">
+        Confirmar y registrar de todos modos
+      </button>
+    </div>
+  }
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="sn-form-grid">
+      <div class="sn-field">
+        <label for="pay-amount">Valor recibido (COP)</label>
+        <input id="pay-amount" type="text" inputmode="decimal" autocomplete="off" formControlName="amount"
+          (input)="setAmount($any($event.target).value)"
+          [attr.aria-invalid]="amountText() !== '' && !amountValid() ? 'true' : null"
+          [attr.aria-describedby]="amountText() !== '' && !amountValid() ? 'pay-amount-error' : 'pay-amount-hint'" />
+        @if (amountText() !== '' && !amountValid()) {
+          <p class="sn-error" id="pay-amount-error">Indica un valor mayor que cero, con hasta 2 decimales.</p>
+        } @else {
+          <p class="sn-hint" id="pay-amount-hint">Es dinero recibido, no el valor acordado de la orden.</p>
+        }
+      </div>
+      <div class="sn-field">
+        <label for="pay-date">Fecha del pago</label>
+        <input id="pay-date" type="date" formControlName="paidAt" [max]="today" />
+      </div>
+      <div class="sn-field">
+        <label for="pay-method">Medio de pago</label>
+        <select id="pay-method" formControlName="methodId" (change)="setMethod($any($event.target).value)">
+          <option value="">Selecciona…</option>
+          @for (m of activeMethods(); track m.id) {
+            <option [value]="m.id">{{ m.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="sn-field">
+        <label for="pay-ref">Referencia{{ needsReference() ? '' : ' (opcional)' }}</label>
+        <input id="pay-ref" type="text" formControlName="reference" maxlength="80" autocomplete="off"
+          [attr.aria-invalid]="referenceMissing() ? 'true' : null" [attr.aria-describedby]="referenceMissing() ? 'pay-ref-error' : null" />
+        @if (referenceMissing()) {
+          <p class="sn-error" id="pay-ref-error">Este medio de pago exige una referencia.</p>
+        }
+      </div>
+    </div>
+
+    <fieldset class="sn-fieldset">
+      <legend>Quién paga</legend>
+      <div class="fin-radios">
+        <label class="fin-radio">
+          <input type="radio" name="payerType" value="PATIENT" formControlName="payerType" (change)="setPayerType('PATIENT')" />
+          El paciente
+        </label>
+        <label class="fin-radio">
+          <input type="radio" name="payerType" value="OTHER" formControlName="payerType" (change)="setPayerType('OTHER')" />
+          Otra persona
+        </label>
+      </div>
+      @if (payerType() === 'OTHER') {
+        <div class="sn-form-grid">
+          <div class="sn-field">
+            <label for="pay-payer-name">Nombre de quien paga</label>
+            <input id="pay-payer-name" type="text" formControlName="payerName" maxlength="120" autocomplete="off"
+              [attr.aria-invalid]="payerNameMissing() ? 'true' : null" />
+            @if (payerNameMissing()) {
+              <p class="sn-error">El nombre es obligatorio cuando paga otra persona.</p>
+            }
+          </div>
+          <div class="sn-field">
+            <label for="pay-payer-doc">Documento (opcional)</label>
+            <input id="pay-payer-doc" type="text" formControlName="payerDocument" maxlength="40" autocomplete="off" />
+          </div>
+          <div class="sn-field sn-field--wide">
+            <label for="pay-payer-rel">Parentesco o relación (opcional)</label>
+            <input id="pay-payer-rel" type="text" formControlName="payerRelationship" maxlength="60" autocomplete="off" />
+          </div>
+        </div>
+      }
+    </fieldset>
+
+    <fieldset class="sn-fieldset">
+      <legend>Distribución entre órdenes</legend>
+      @if (openOrders().length === 0) {
+        <p class="sn-hint">El paciente no tiene órdenes con saldo pendiente. El pago quedaría sin aplicar.</p>
+      }
+      @for (o of openOrders(); track o.id) {
+        <div class="sn-field fin-alloc">
+          <label [for]="'alloc-' + o.id">{{ o.number }} · pendiente {{ formatMoney(o.outstandingAmount) }}</label>
+          <div class="fin-alloc__row">
+            <input [id]="'alloc-' + o.id" type="text" inputmode="decimal" autocomplete="off" placeholder="0"
+              [value]="alloc()[o.id] ?? ''" (input)="setAlloc(o.id, $any($event.target).value)"
+              [attr.aria-invalid]="allocError(o) ? 'true' : null" [attr.aria-describedby]="allocError(o) ? 'alloc-err-' + o.id : null" />
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="fillOrder(o)">Asignar lo que falta</button>
+          </div>
+          @if (allocError(o); as msg) {
+            <p class="sn-error" [id]="'alloc-err-' + o.id">{{ msg }}</p>
+          }
+        </div>
+      }
+      @if (overAllocated()) {
+        <p class="sn-error" role="alert" data-test="over-allocated">La suma asignada supera el valor del pago.</p>
+      } @else if (amountValid() && hasUnallocated()) {
+        <p class="sn-hint" data-test="unallocated">
+          Quedan {{ unallocatedText() }} sin asignar. Si el consultorio no admite saldo a favor, el servidor pedirá asignar el pago completo.
+        </p>
+      }
+    </fieldset>
+
+    <div class="sn-field">
+      <label for="pay-note">Nota (opcional)</label>
+      <textarea id="pay-note" formControlName="note" maxlength="300" rows="2"></textarea>
+    </div>
+
+    <sn-sticky-actions>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="closed.emit()">Cancelar</button>
+      <button type="submit" class="sn-btn sn-btn--gold" [disabled]="!canSubmit()">
+        {{ saving() ? 'Registrando…' : 'Registrar abono' }}
+      </button>
+    </sn-sticky-actions>
+  </form>
+</sn-sheet>

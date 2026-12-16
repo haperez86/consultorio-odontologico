@@ -66,6 +66,7 @@ export class PatientDetailPage implements OnInit {
       appointments: has('appointment:read'),
       clinicalRead: has('clinical:read'),
       documents: has('document:read') || has('document:issue'),
+      finance: has('finance:read'),
     };
   });
 

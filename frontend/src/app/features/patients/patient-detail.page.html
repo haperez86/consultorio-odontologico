@@ -39,6 +39,16 @@
         </section>
       }
 
+      @if (perms().finance) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="account-entry-title">
+          <h2 id="account-entry-title">Cuenta</h2>
+          <p class="sn-hint">Órdenes de trabajo, abonos, saldos y comprobantes del paciente.</p>
+          <div class="sn-row-actions">
+            <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', p.id, 'cuenta']">Cuenta</a>
+          </div>
+        </section>
+      }
+
       <div class="ficha">
       <div class="ficha__col">
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="data-title">

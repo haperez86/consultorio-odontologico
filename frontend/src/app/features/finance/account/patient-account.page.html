@@ -1,0 +1,162 @@
+<p><a [routerLink]="['/pacientes', id()]">← Volver a la ficha del paciente</a></p>
+
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1>Cuenta del paciente</h1>
+    @if (patientName(); as name) {
+      <p class="sn-page-head__sub">{{ name }}</p>
+    }
+  </div>
+  @if (status() === 'ready' && (perms().orderWrite || perms().paymentWrite)) {
+    <div class="sn-page-head__actions">
+      @if (perms().paymentWrite) {
+        <button type="button" class="sn-btn sn-btn--gold" [disabled]="methods() === null && !methodsError()" (click)="openPayment()">Registrar abono</button>
+      }
+      @if (perms().orderWrite) {
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="openOrder()">Nueva orden</button>
+      }
+    </div>
+  }
+</div>
+
+@if (actionError(); as text) {
+  <div class="sn-alert" role="alert">{{ text }}</div>
+}
+@if (methodsError()) {
+  <div class="sn-notice" role="alert">No se pudieron cargar los medios de pago; no es posible registrar abonos ahora.</div>
+}
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando la cuenta…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (account(); as acc) {
+      <section aria-labelledby="bal-title" class="fin-section">
+        <h2 id="bal-title" class="sn-visually-hidden">Saldos</h2>
+        <dl class="fin-balances">
+          @for (c of balanceCards(); track c.key) {
+            <div class="fin-balance" [attr.data-balance]="c.key">
+              <dt>{{ c.label }}</dt>
+              <dd>{{ formatMoney(c.value) }}</dd>
+              <dd class="sn-hint">{{ c.note }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="orders-title">
+        <h2 id="orders-title">Órdenes de trabajo</h2>
+        @if (acc.orders.length === 0) {
+          <sn-state kind="empty" message="El paciente aún no tiene órdenes de trabajo." />
+        } @else {
+          <ul class="fin-list">
+            @for (o of acc.orders; track o.id) {
+              <li class="fin-row" data-test="order-row">
+                <div class="fin-row__main">
+                  <a [routerLink]="['/finanzas/ordenes', o.id]"><strong>{{ o.number }}</strong></a>
+                  <sn-status-badge [label]="orderStatusLabel(o.status)" [tone]="orderStatusTone(o.status)" />
+                  @if (o.description) { <span class="sn-hint">{{ o.description }}</span> }
+                </div>
+                <dl class="fin-row__nums">
+                  <div><dt>Acordado</dt><dd>{{ formatMoney(o.agreedAmount) }}</dd></div>
+                  <div><dt>Pendiente</dt><dd>{{ formatMoney(o.outstandingAmount) }}</dd></div>
+                </dl>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="pay-title">
+        <h2 id="pay-title">Pagos recibidos</h2>
+        @if (acc.payments.length === 0) {
+          <sn-state kind="empty" message="El paciente aún no tiene pagos registrados." />
+        } @else {
+          <ul class="fin-list">
+            @for (p of acc.payments; track p.id) {
+              <li class="fin-row" data-test="payment-row" [class.fin-row--reversed]="p.status === 'REVERSED'">
+                <div class="fin-row__main">
+                  <strong>{{ p.number }}</strong>
+                  <sn-status-badge [label]="paymentStatusLabel(p)" [tone]="paymentTone(p)" />
+                  <span class="sn-hint">{{ formatDateTime(p.paidAt) }} · {{ p.method.label }}@if (p.reference) { · Ref. {{ p.reference }} }</span>
+                  <span class="sn-hint">
+                    Pagó:
+                    @if (p.payer.type === 'OTHER') {
+                      {{ p.payer.name }}@if (p.payer.relationship) { ({{ p.payer.relationship }}) }@if (p.payer.document) { · {{ p.payer.document }} }
+                    } @else { el paciente }
+                  </span>
+                  @if (p.reversal; as r) {
+                    <span class="sn-hint" data-test="reversal-info">Revertido: {{ r.reason }} · {{ formatDateTime(r.at) }}@if (r.actorName) { · {{ r.actorName }} }</span>
+                  }
+                </div>
+                <dl class="fin-row__nums">
+                  <div><dt>Recibido</dt><dd>{{ formatMoney(p.amount) }}</dd></div>
+                  <div><dt>Aplicado</dt><dd>{{ formatMoney(p.applied) }}</dd></div>
+                  <div><dt>Sin aplicar</dt><dd>{{ formatMoney(p.unapplied) }}</dd></div>
+                  @if (hasRefund(p)) { <div><dt>Devuelto</dt><dd>{{ formatMoney(p.refunded) }}</dd></div> }
+                </dl>
+                @if (p.allocations.length > 0) {
+                  <ul class="fin-allocs" aria-label="Asignaciones del pago {{ p.number }}">
+                    @for (a of p.allocations; track a.id) {
+                      <li>
+                        {{ a.orderNumber }}: {{ formatMoney(a.amount) }}
+                        @if (a.released) { <span class="sn-hint">(liberada)</span> }
+                        @else if (perms().paymentVoid && p.status === 'ACTIVE') {
+                          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="askRelease(p, a.id, a.orderNumber)">Liberar asignación</button>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+                <div class="sn-row-actions">
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="receiptFor.set(p.id)">Comprobante</button>
+                  @if (perms().paymentVoid && p.status === 'ACTIVE') {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askReverse(p)">Revertir pago</button>
+                  }
+                  @if (canApplyCredit(p)) {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="apply-credit" (click)="creditFor.set(p)">Aplicar saldo a favor</button>
+                  }
+                  @if (canRefund(p)) {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="refundFor.set(p)">Devolución</button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+  }
+}
+
+@if (paymentOpen() && account()) {
+  <app-payment-form
+    [patientId]="id()"
+    [orders]="account()!.orders"
+    [methods]="methods() ?? []"
+    [canConfigure]="perms().config"
+    (saved)="onPaymentSaved()"
+    (closed)="paymentOpen.set(false)" />
+}
+@if (orderOpen()) {
+  <app-order-form [patientId]="id()" [services]="orderServices()" (saved)="onOrderSaved()" (closed)="orderOpen.set(false)" />
+}
+@if (refundFor(); as p) {
+  <app-refund-form [payment]="p" [methods]="methods() ?? []" (saved)="onRefundSaved()" (closed)="refundFor.set(null)" />
+}
+@if (creditFor(); as p) {
+  <app-credit-form [payment]="p" [orders]="account()?.orders ?? []" (saved)="onCreditSaved()" (closed)="creditFor.set(null)" />
+}
+@if (receiptFor(); as pid) {
+  <app-receipt-sheet [paymentId]="pid" (closed)="receiptFor.set(null)" />
+}
+@if (reasonAction(); as a) {
+  <app-reason-dialog
+    [heading]="reasonHeading(a)"
+    [hint]="reasonHint(a)"
+    [confirmLabel]="a.kind === 'reverse' ? 'Revertir pago' : 'Liberar asignación'"
+    [busy]="busy()"
+    [error]="dialogError()"
+    (confirmed)="confirmReason($event)"
+    (closed)="reasonAction.set(null)" />
+}

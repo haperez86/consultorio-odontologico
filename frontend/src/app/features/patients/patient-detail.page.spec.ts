@@ -142,4 +142,18 @@ describe('PatientDetailPage', () => {
     expect(el.querySelector('a[href="/pacientes/p1/historia"]')).toBeNull();
     expect(el.textContent).not.toContain('Historia clínica');
   });
+
+  it('con finance:read muestra el enlace a la cuenta y sin él no', () => {
+    const { el, loadPatient, sections } = setup(['patient:read', 'finance:read']);
+    loadPatient();
+    sections(false);
+    expect(el.querySelector('a[href="/pacientes/p1/cuenta"]')?.textContent).toContain('Cuenta');
+  });
+
+  it('sin finance:read no hay enlace a la cuenta', () => {
+    const { el, loadPatient, sections } = setup(['patient:read']);
+    loadPatient();
+    sections(false);
+    expect(el.querySelector('a[href="/pacientes/p1/cuenta"]')).toBeNull();
+  });
 });
