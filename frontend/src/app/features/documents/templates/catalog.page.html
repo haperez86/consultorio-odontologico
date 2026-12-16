@@ -42,20 +42,28 @@
       <p class="sn-hint" aria-live="polite">{{ filtered().length }} {{ filtered().length === 1 ? 'plantilla' : 'plantillas' }}</p>
       <ul class="sn-cards" aria-labelledby="catalog-title">
         @for (t of filtered(); track t.id) {
-          <li class="sn-item-card">
-            <h2>{{ t.name }}</h2>
-            <p class="sn-hint">{{ t.code }} · {{ classLabel[t.docClass] }}</p>
-            <p><sn-status-badge [label]="t.active ? 'Activa' : 'Inactiva'" [tone]="t.active ? 'ok' : 'muted'" /></p>
-            <p>Versión vigente:
-              @if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { <strong>{{ t.currentVersionNo }}</strong> (aprobada el {{ formatDate(t.approvedAt) }}) }
-            </p>
-            <p>Última versión:
-              @if (t.latestVersionNo === null) { <span class="sn-na">Sin versiones</span> } @else {
-                {{ t.latestVersionNo }} <sn-status-badge [label]="statusLabel(t.latestStatus)" [tone]="statusTone(t.latestStatus)" />
-              }
-            </p>
+          <li class="sn-item-card tpl">
+            <div class="tpl__head">
+              <div class="tpl__title">
+                <h2>{{ t.name }}</h2>
+                <p class="sn-hint">{{ t.code }} · {{ classLabel[t.docClass] }}</p>
+              </div>
+              <sn-status-badge [label]="t.active ? 'Activa' : 'Inactiva'" [tone]="t.active ? 'ok' : 'muted'" />
+            </div>
+            <dl class="tpl__versions">
+              <div>
+                <dt>Versión vigente</dt>
+                <dd>@if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { <strong>{{ t.currentVersionNo }}</strong> <span class="sn-hint">(aprobada el {{ formatDate(t.approvedAt) }})</span> }</dd>
+              </div>
+              <div>
+                <dt>Última versión</dt>
+                <dd>@if (t.latestVersionNo === null) { <span class="sn-na">Sin versiones</span> } @else {
+                  {{ t.latestVersionNo }} <sn-status-badge [label]="statusLabel(t.latestStatus)" [tone]="statusTone(t.latestStatus)" />
+                }</dd>
+              </div>
+            </dl>
             @if (link(t); as target) {
-              <div class="sn-item-card__actions">
+              <div class="tpl__actions">
                 <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="target" [attr.aria-label]="'Abrir ' + t.name">Abrir</a>
               </div>
             }
@@ -63,18 +71,18 @@
         }
       </ul>
 
-      <div class="sn-table-wrap">
+      <div class="sn-table-wrap tpl-table">
         <table class="sn-table sn-table--compact">
           <caption class="sn-visually-hidden">Catálogo de plantillas documentales</caption>
           <thead>
             <tr>
-              <th scope="col">Código</th>
-              <th scope="col">Nombre</th>
-              <th scope="col">Clase</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Versión vigente</th>
-              <th scope="col">Última versión</th>
-              <th scope="col">Aprobada</th>
+              <th scope="col" class="c-code">Código</th>
+              <th scope="col" class="c-name">Nombre</th>
+              <th scope="col" class="c-class">Clase</th>
+              <th scope="col" class="c-status">Estado</th>
+              <th scope="col" class="c-num">Versión vigente</th>
+              <th scope="col" class="c-last">Última versión</th>
+              <th scope="col" class="c-date">Aprobada</th>
               <th scope="col" class="col-actions">Acciones</th>
             </tr>
           </thead>

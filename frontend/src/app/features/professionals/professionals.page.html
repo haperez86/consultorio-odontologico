@@ -4,7 +4,7 @@
     <button type="button" class="sn-btn sn-btn--gold" (click)="openCreate()">Nuevo profesional</button>
   }
 </div>
-<p class="sn-hint">Perfiles de los odontólogos del consultorio y el usuario que firma con cada uno. Los documentos emitidos conservan los datos del perfil tal como estaban al emitir.</p>
+<p class="sn-hint pro-intro">Perfiles de los odontólogos del consultorio y el usuario que firma con cada uno. Los documentos emitidos conservan los datos del perfil tal como estaban al emitir.</p>
 
 @if (notice(); as text) {
   <div class="sn-alert sn-alert--ok" role="status">{{ text }}</div>
@@ -27,30 +27,32 @@
     @if (professionals().length === 0) {
       <sn-state kind="empty" message="Aún no hay perfiles profesionales." />
     } @else {
-      <ul class="sn-pro-cards" aria-labelledby="prof-title">
+      <ul class="pro-grid" aria-labelledby="prof-title">
         @for (p of professionals(); track p.id) {
-          <li class="sn-item-card" [attr.data-testid]="'prof-' + p.id">
-            <h2>{{ p.title ? p.title + ' ' : '' }}{{ p.fullName }}</h2>
-            <p>
-              <sn-status-badge [label]="p.active ? 'Activo' : 'Inactivo'" [tone]="p.active ? 'ok' : 'muted'" />
-              @if (canLink()) {
-                @if (linkedTo(p); as l) {
-                  <sn-status-badge label="Asociado" tone="ok" />
-                } @else {
-                  <sn-status-badge label="Sin usuario asociado" tone="warn" />
+          <li class="pro" [attr.data-testid]="'prof-' + p.id">
+            <div class="pro__head">
+              <h2>@if (p.title) {<span class="pro__title">{{ p.title + ' ' }}</span>}{{ p.fullName }}</h2>
+              <p class="pro__badges">
+                <sn-status-badge [label]="p.active ? 'Activo' : 'Inactivo'" [tone]="p.active ? 'ok' : 'muted'" />
+                @if (canLink()) {
+                  @if (linkedTo(p); as l) {
+                    <sn-status-badge label="Asociado" tone="ok" />
+                  } @else {
+                    <sn-status-badge label="Sin usuario asociado" tone="warn" />
+                  }
                 }
-              }
-            </p>
-            <dl class="sn-dl">
+              </p>
+            </div>
+            <dl class="pro__meta">
               <div><dt>Especialidad</dt><dd>@if (p.specialty) { {{ p.specialty }} } @else { <span class="sn-na">Sin definir</span> }</dd></div>
               <div><dt>Registro profesional</dt><dd>@if (p.licenseNumber) { {{ p.licenseNumber }} } @else { <span class="sn-na">Sin definir</span> }</dd></div>
               @if (canLink()) {
-                <div>
+                <div class="pro__user">
                   <dt>Usuario asociado</dt>
                   <dd>
                     @if (linkedTo(p); as l) {
                       {{ l.userDisplayName }} · {{ l.userEmail }}
-                      <span class="sn-hint">desde {{ l.linkedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                      <span class="pro__since">desde {{ l.linkedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
                     } @else {
                       <span class="sn-na">Ninguno</span>
                     }
@@ -70,27 +72,36 @@
                 }
               }
             }
-            <div class="sn-item-card__actions">
-              @if (canEdit()) {
-                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(p)">Editar</button>
-                @if (p.active) {
-                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askToggle(p)">Desactivar</button>
-                } @else {
-                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="askToggle(p)">Activar</button>
+            <div class="pro__actions">
+              <div class="pro__group">
+                @if (canEdit()) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(p)">Editar</button>
                 }
-              }
-              @if (canLink()) {
-                @if (linkedTo(p); as l) {
-                  @if (isOwn(l)) {
-                    <span class="sn-hint">No puede desvincular su propio usuario.</span>
-                  } @else {
-                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="openUnlink(l)">Desvincular</button>
+                @if (canLink()) {
+                  @if (!linkedTo(p)) {
+                    <button type="button" class="sn-btn sn-btn--gold sn-btn--sm" [disabled]="!p.active" (click)="openLink(p)">Asociar usuario</button>
                   }
-                } @else {
-                  <button type="button" class="sn-btn sn-btn--gold sn-btn--sm" [disabled]="!p.active" (click)="openLink(p)">Asociar usuario</button>
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="historyOf.set(p)">Historial ({{ links().filter(x => x.professionalId === p.id).length }})</button>
                 }
-                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="historyOf.set(p)">Historial ({{ links().filter(x => x.professionalId === p.id).length }})</button>
-              }
+              </div>
+              <div class="pro__group pro__group--end">
+                @if (canLink()) {
+                  @if (linkedTo(p); as l) {
+                    @if (isOwn(l)) {
+                      <span class="sn-hint">No puede desvincular su propio usuario.</span>
+                    } @else {
+                      <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="openUnlink(l)">Desvincular</button>
+                    }
+                  }
+                }
+                @if (canEdit()) {
+                  @if (p.active) {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askToggle(p)">Desactivar</button>
+                  } @else {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="askToggle(p)">Activar</button>
+                  }
+                }
+              </div>
             </div>
           </li>
         }

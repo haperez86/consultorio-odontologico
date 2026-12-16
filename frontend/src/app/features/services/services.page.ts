@@ -25,10 +25,25 @@ type Filter = 'active' | 'inactive' | 'all';
   templateUrl: './services.page.html',
   /* En tablet la tabla de siete columnas no cabe: tarjetas en cuadrícula hasta 1024 px. */
   styles: `
-    @media (max-width: 1023px) {
+    @media (max-width: 1199px) {
       .sn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
       .sn-table-wrap { display: none; }
     }
+    @media (min-width: 1200px) { .sn-cards { display: none; } }
+    .svc-table .sn-na { font-size: var(--sn-fs-sm); white-space: nowrap; }
+    .svc-table td, .svc-table th { padding-inline: var(--sn-space-2); }
+    .svc-table .sn-table--compact tbody th { min-width: 12rem; }
+    .svc-table .sn-table--compact .col-actions { width: 1%; min-width: 0; white-space: nowrap; }
+    .svc-table .sn-table__actions { flex-wrap: nowrap; gap: var(--sn-space-2); }
+    .svc-table .sn-btn--danger { border-color: transparent; }
+    .svc-card { display: grid; gap: var(--sn-space-2); }
+    .svc-card h2 { margin: 0; }
+    .svc-card p { margin: 0; }
+    .svc-card__facts p { display: grid; gap: 0.125rem; font-size: var(--sn-fs-sm); color: var(--sn-text-muted); }
+    .svc-card__facts strong { font-size: var(--sn-fs-base); color: var(--sn-text); }
+    .svc-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sn-space-3); }
+    .svc-card__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sn-space-2) var(--sn-space-4); margin: 0; padding-top: var(--sn-space-2); border-top: 1px solid var(--sn-border); }
+    .svc-card__actions { margin-top: var(--sn-space-2); padding-top: var(--sn-space-3); border-top: 1px solid var(--sn-border); }
   `,
 })
 export class ServicesPage implements OnInit {

@@ -35,6 +35,36 @@ export function isDocx(name: string): boolean {
     StickyActionsComponent,
   ],
   templateUrl: './catalog.page.html',
+  styles: `
+    .tpl { display: grid; gap: var(--sn-space-3); }
+    .tpl__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sn-space-3); }
+    .tpl__title { min-width: 0; }
+    .tpl__title h2 { margin: 0; overflow-wrap: anywhere; }
+    .tpl__title p { margin: 0; }
+    .tpl__versions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sn-space-3); margin: 0; padding-top: var(--sn-space-3); border-top: 1px solid var(--sn-border); }
+    .tpl__versions dt { font-size: var(--sn-fs-sm); color: var(--sn-text-muted); }
+    .tpl__versions dd { margin: 0; }
+    .tpl__actions { display: flex; justify-content: flex-end; }
+    @media (max-width: 479px) { .tpl__versions { grid-template-columns: 1fr; } }
+    @media (max-width: 1199px) {
+      .sn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+      .sn-table-wrap { display: none; }
+    }
+    @media (min-width: 1200px) { .sn-cards { display: none; } }
+    /* Escritorio: tabla de ancho completo con columnas proporcionadas; sin desplazamiento horizontal. */
+    .tpl-table .sn-table { table-layout: fixed; width: 100%; }
+    .tpl-table th, .tpl-table td { overflow-wrap: anywhere; padding-inline: var(--sn-space-2); }
+    .tpl-table td:nth-child(4) { overflow: visible; }
+    .tpl-table .c-code { width: 12%; }
+    .tpl-table .c-name { width: 22%; }
+    .tpl-table .c-class { width: 14%; }
+    .tpl-table .c-status { width: 11%; }
+    .tpl-table .c-num { width: 8%; }
+    .tpl-table .c-last { width: 14%; }
+    .tpl-table .c-date { width: 11%; white-space: nowrap; }
+    .tpl-table .sn-table--compact tbody th { min-width: 0; }
+    .tpl-table .sn-table--compact .col-actions { width: 8%; min-width: 0; white-space: nowrap; }
+  `,
 })
 export class CatalogPage implements OnInit {
   private readonly api = inject(DocumentsApi);

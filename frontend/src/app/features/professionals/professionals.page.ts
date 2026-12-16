@@ -31,6 +31,22 @@ type LinkStep = 'choose' | 'confirm';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, DatePipe, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './professionals.page.html',
+  styles: `
+    .pro-intro { max-width: 78ch; margin-bottom: var(--sn-space-4); }
+    .pro-grid { display: grid; gap: var(--sn-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); list-style: none; margin: 0; padding: 0; }
+    .pro { display: flex; flex-direction: column; gap: var(--sn-space-3); min-width: 0; padding: var(--sn-space-4); background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-lg); }
+    .pro__head { display: grid; gap: var(--sn-space-2); }
+    .pro h2 { margin: 0; font-size: var(--sn-fs-lg); line-height: 1.25; overflow-wrap: anywhere; }
+    .pro__title { font-weight: 500; color: var(--sn-text-muted); }
+    .pro__badges { display: flex; flex-wrap: wrap; gap: var(--sn-space-1); margin: 0; }
+    .pro__meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--sn-space-3) var(--sn-space-4); margin: 0; padding-top: var(--sn-space-3); border-top: 1px solid var(--sn-border); }
+    .pro__meta dt { font-size: var(--sn-fs-sm); color: var(--sn-text-muted); }
+    .pro__meta dd { margin: 0; overflow-wrap: anywhere; }
+    .pro__since { display: block; font-size: var(--sn-fs-sm); color: var(--sn-text-muted); }
+    .pro__actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sn-space-2); margin-top: auto; padding-top: var(--sn-space-3); border-top: 1px solid var(--sn-border); }
+    .pro__group { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); }
+    .pro__group--end .sn-btn--danger { border-color: transparent; }
+  `,
 })
 export class ProfessionalsPage implements OnInit {
   private readonly api = inject(ProfessionalsApi);

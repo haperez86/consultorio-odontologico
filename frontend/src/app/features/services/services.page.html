@@ -36,43 +36,45 @@
     } @else {
       <ul class="sn-cards" aria-labelledby="services-title">
         @for (s of services(); track s.id) {
-          <li class="sn-item-card">
-            <h2>{{ s.name }}</h2>
-            <p>
+          <li class="sn-item-card svc-card">
+            <div class="svc-card__top">
+              <h2>{{ s.name }}</h2>
               <sn-status-badge [label]="s.active ? 'Activo' : 'Inactivo'" [tone]="s.active ? 'ok' : 'muted'" />
-            </p>
+            </div>
             @if (s.category) {
               <p class="sn-hint">{{ s.category }}</p>
             }
             @if (s.description) {
               <p>{{ s.description }}</p>
             }
-            <p>Duración sugerida:
-              @if (s.suggestedDurationMinutes === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ duration(s) }}</strong> }
-            </p>
-            @if (showPrice()) {
-              <p>Precio de referencia:
-                @if (s.referencePrice === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ price(s) }}</strong> }
+            <div class="svc-card__facts">
+              <p>Duración sugerida:
+                @if (s.suggestedDurationMinutes === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ duration(s) }}</strong> }
               </p>
-            }
-            @if (showTariffs()) {
-              <p>Tarifa vigente:
-                @if (s.currentPrice) { <strong>{{ formatMoney(s.currentPrice.amount) }}</strong> } @else { <span class="sn-na">Sin tarifa validada</span> }
-                @if (s.pendingPrices) { <span class="sn-hint"> · {{ s.pendingPrices }} pendiente(s) de validar</span> }
-              </p>
-            }
+              @if (showPrice()) {
+                <p>Precio de referencia:
+                  @if (s.referencePrice === null) { <span class="sn-na">Sin definir</span> } @else { <strong>{{ price(s) }}</strong> }
+                </p>
+              }
+              @if (showTariffs()) {
+                <p>Tarifa vigente:
+                  @if (s.currentPrice) { <strong>{{ formatMoney(s.currentPrice.amount) }}</strong> } @else { <span class="sn-na">Sin tarifa validada</span> }
+                  @if (s.pendingPrices) { <span class="sn-hint"> · {{ s.pendingPrices }} pendiente(s) de validar</span> }
+                </p>
+              }
+            </div>
             @if (canManage() || showTariffs()) {
-              <div class="sn-item-card__actions">
+              <div class="sn-item-card__actions svc-card__actions">
                 @if (showTariffs()) {
                   <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="tariffsFor.set(s)">Tarifas</button>
                 }
                 @if (canManage()) {
-                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(s)">Editar</button>
-                @if (s.active) {
-                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askDeactivate(s)">Desactivar</button>
-                } @else {
-                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="activate(s)">Activar</button>
-                }
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(s)">Editar</button>
+                  @if (s.active) {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askDeactivate(s)">Desactivar</button>
+                  } @else {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="activate(s)">Activar</button>
+                  }
                 }
               </div>
             }
@@ -80,7 +82,7 @@
         }
       </ul>
 
-      <div class="sn-table-wrap">
+      <div class="sn-table-wrap svc-table">
         <table class="sn-table sn-table--compact">
           <caption class="sn-visually-hidden">Catálogo de servicios</caption>
           <thead>
