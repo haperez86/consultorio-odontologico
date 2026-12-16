@@ -1,0 +1,228 @@
+<p><a [routerLink]="order() ? ['/pacientes', order()!.patientId, 'cuenta'] : ['/finanzas']">← Volver a la cuenta del paciente</a></p>
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando la orden…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (order(); as o) {
+      <div class="sn-page-head">
+        <div class="sn-page-head__title">
+          <h1>Orden {{ o.number }}</h1>
+          <p class="sn-page-head__sub">{{ o.description }}</p>
+          @if (procedureLabel(); as proc) {
+            <p class="sn-hint" data-test="order-procedure">Procedimiento del plan: {{ proc }}</p>
+          }
+        </div>
+        <sn-status-badge [label]="orderStatusLabel(o.status)" [tone]="orderStatusTone(o.status)" />
+      </div>
+
+      @if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+
+      <section aria-labelledby="ord-bal-title" class="fin-section">
+        <h2 id="ord-bal-title" class="sn-visually-hidden">Valores de la orden</h2>
+        <dl class="fin-balances">
+          <div class="fin-balance"><dt>Valor acordado</dt><dd>{{ formatMoney(o.agreedAmount) }}</dd><dd class="sn-hint">Ítems más ajustes</dd></div>
+          <div class="fin-balance"><dt>Aplicado</dt><dd>{{ formatMoney(o.appliedAmount) }}</dd><dd class="sn-hint">Dinero recibido asignado</dd></div>
+          <div class="fin-balance"><dt>Saldo pendiente</dt><dd>{{ formatMoney(o.outstandingAmount) }}</dd><dd class="sn-hint">Acordado menos aplicado</dd></div>
+        </dl>
+      </section>
+
+      @if (transitions().length > 0 || cancellable()) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="ord-state-title">
+          <h2 id="ord-state-title">Cambiar estado</h2>
+          <div class="sn-row-actions">
+            @for (t of transitions(); track t) {
+              <button type="button" class="sn-btn sn-btn--gold" [attr.data-transition]="t" (click)="startTransition(t)">{{ orderStatusLabel(t) }}</button>
+            }
+            @if (cancellable()) {
+              <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" (click)="openCancel()">Cancelar orden</button>
+            }
+          </div>
+        </section>
+      }
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="ord-items-title">
+        <h2 id="ord-items-title">Ítems</h2>
+        <ul class="fin-list">
+          @for (i of o.items; track i.id) {
+            <li class="fin-row" data-test="item-row">
+              <div class="fin-row__main">
+                <strong>{{ i.description }}</strong>
+                @if (i.serviceName) { <span class="sn-hint">Servicio: {{ i.serviceName }}</span> }
+                @if (i.priceSource === 'CUSTOM') { <span class="sn-hint">Precio personalizado: {{ i.customReason }}</span> }
+                @else if (i.customReason) { <span class="sn-hint">Valor distinto de la tarifa: {{ i.customReason }}</span> }
+              </div>
+              <dl class="fin-row__nums">
+                <div><dt>Cantidad</dt><dd>{{ i.quantity }}</dd></div>
+                <div><dt>Valor unitario acordado</dt><dd>{{ formatMoney(i.unitAmount) }}</dd></div>
+                @if (i.referenceAmount !== null) { <div><dt>Tarifa al crear</dt><dd>{{ formatMoney(i.referenceAmount) }}</dd></div> }
+                <div><dt>Total</dt><dd>{{ formatMoney(i.lineAmount) }}</dd></div>
+              </dl>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="ord-adj-title">
+        <h2 id="ord-adj-title">Ajustes de valor</h2>
+        @if (o.adjustments.length === 0) {
+          <p class="sn-hint">Sin ajustes. Los ajustes no se editan: cada uno queda registrado con su motivo.</p>
+        } @else {
+          <ul class="fin-list">
+            @for (a of o.adjustments; track $index) {
+              <li class="fin-row" data-test="adjustment-row">
+                <div class="fin-row__main">
+                  <strong>{{ adjustmentSign(a.kind) }}: {{ formatMoney(a.amount) }}</strong>
+                  <span class="sn-hint">{{ a.reason }} · {{ formatDateTime(a.at) }}@if (a.actorName) { · {{ a.actorName }} }</span>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+        @if (canWrite() && o.status !== 'CANCELADA' && o.status !== 'ENTREGADA') {
+          <div class="sn-row-actions"><button type="button" class="sn-btn sn-btn--ghost" (click)="openAdjust()">Agregar ajuste</button></div>
+        }
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="ord-dates-title">
+        <h2 id="ord-dates-title">Fechas</h2>
+        <dl class="sn-dl">
+          <div><dt>Toma de impresión</dt><dd>{{ formatDateTime(o.dates.impressionTakenAt) }}</dd></div>
+          <div><dt>Envío al laboratorio</dt><dd>{{ formatDateTime(o.dates.sentToLabAt) }}</dd></div>
+          <div><dt>Recepción del laboratorio</dt><dd>{{ formatDateTime(o.dates.receivedFromLabAt) }}</dd></div>
+          <div><dt>Entrega prevista</dt><dd>{{ formatDate(o.dates.expectedDeliveryOn) }}</dd></div>
+          <div><dt>Entrega real</dt><dd>{{ formatDateTime(o.dates.deliveredAt) }}</dd></div>
+          <div><dt>Recibe el paciente o tercero</dt><dd>{{ o.dates.receivedByName ?? '—' }}</dd></div>
+        </dl>
+      </section>
+
+      <app-order-labs [orderId]="o.id" [items]="o.items" />
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="ord-log-title">
+        <h2 id="ord-log-title">Bitácora</h2>
+        @if (o.events.length === 0) {
+          <p class="sn-hint">Sin eventos registrados.</p>
+        } @else {
+          <ol class="fin-list">
+            @for (e of o.events; track $index) {
+              <li class="fin-row" data-test="event-row">
+                <div class="fin-row__main">
+                  <strong>{{ eventLabel(e) }}</strong>
+                  <span class="sn-hint">{{ formatDateTime(e.at) }}@if (e.actorName) { · {{ e.actorName }} }</span>
+                  @if (e.reason) { <span>{{ e.reason }}</span> }
+                </div>
+              </li>
+            }
+          </ol>
+        }
+      </section>
+    }
+  }
+}
+
+@if (adjustOpen()) {
+  <sn-sheet heading="Agregar ajuste de valor" (closed)="adjustOpen.set(false)">
+    @if (adjustError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="adjustForm" (ngSubmit)="saveAdjustment()" novalidate>
+      <div class="sn-field">
+        <label for="adj-kind">Tipo de ajuste</label>
+        <select id="adj-kind" formControlName="kind">
+          <option value="INCREASE">Aumento del valor acordado</option>
+          <option value="DECREASE">Descuento del valor acordado</option>
+        </select>
+      </div>
+      <div class="sn-field">
+        <label for="adj-amount">Valor (COP)</label>
+        <input id="adj-amount" type="text" inputmode="decimal" autocomplete="off" formControlName="amount"
+          [attr.aria-invalid]="adjustAmountInvalid() ? 'true' : null" />
+        @if (adjustAmountInvalid()) { <p class="sn-error">Indica un valor mayor que cero.</p> }
+      </div>
+      <div class="sn-field">
+        <label for="adj-reason">Motivo</label>
+        <textarea id="adj-reason" formControlName="reason" maxlength="300" rows="3" [attr.aria-invalid]="adjustReasonInvalid() ? 'true' : null"></textarea>
+        @if (adjustReasonInvalid()) { <p class="sn-error">Indica un motivo de al menos 5 caracteres.</p> }
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="adjustOpen.set(false)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Guardar ajuste' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (transitionTo(); as to) {
+  <sn-sheet [heading]="'Pasar a: ' + orderStatusLabel(to)" (closed)="transitionTo.set(null)">
+    @if (to === 'ENTREGADA' && hasBalance()) {
+      <div class="sn-notice" role="note" data-test="balance-notice">
+        La orden tiene saldo pendiente de {{ formatMoney(order()!.outstandingAmount) }}. Según la configuración del consultorio, la entrega puede requerir confirmación o estar bloqueada.
+      </div>
+    }
+    @if (transitionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    @if (balanceWarning(); as text) {
+      <div class="sn-notice" role="alert" data-test="balance-warning">
+        <p><strong>Saldo pendiente.</strong> {{ text }}</p>
+        <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="submitTransition(true)">Confirmar entrega con saldo pendiente</button>
+      </div>
+    }
+    <form [formGroup]="transitionForm" (ngSubmit)="submitTransition()" novalidate>
+      @if (dateShown()) {
+        <div class="sn-field">
+          <label for="tr-date">{{ dateLabel() }}</label>
+          <input id="tr-date" type="date" formControlName="occurredAt"
+            [attr.aria-invalid]="transitionSubmitted() && dateMissing() ? 'true' : null" />
+          @if (transitionSubmitted() && dateMissing()) { <p class="sn-error">La fecha es obligatoria para este estado.</p> }
+        </div>
+      }
+      @if (to === 'ENTREGADA') {
+        <div class="sn-field">
+          <label for="tr-received">Nombre de quien recibe el trabajo</label>
+          <input id="tr-received" type="text" formControlName="receivedByName" maxlength="120" autocomplete="off"
+            [attr.aria-invalid]="transitionSubmitted() && receiverMissing() ? 'true' : null" />
+          @if (transitionSubmitted() && receiverMissing()) { <p class="sn-error">Registra quién recibe el trabajo.</p> }
+        </div>
+        <div class="sn-field">
+          <label for="tr-delivered">Entregado por (opcional)</label>
+          <input id="tr-delivered" type="text" formControlName="deliveredByName" maxlength="120" autocomplete="off" />
+        </div>
+      }
+      <div class="sn-field">
+        <label for="tr-reason">Motivo o nota (opcional)</label>
+        <textarea id="tr-reason" formControlName="reason" maxlength="300" rows="2"></textarea>
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="transitionTo.set(null)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Confirmar cambio de estado' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (cancelOpen()) {
+  <sn-sheet heading="Cancelar orden" (closed)="cancelOpen.set(false)">
+    <p>La cancelación es definitiva: la orden no se reabre ni se elimina, y queda registrada con su motivo.</p>
+    @if (cancelError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="cancelForm" (ngSubmit)="submitCancel()" novalidate>
+      <div class="sn-field">
+        <label for="cn-reason">Motivo de la cancelación</label>
+        <textarea id="cn-reason" formControlName="reason" maxlength="300" rows="3"
+          [attr.aria-invalid]="cancelSubmitted() && cancelForm.controls.reason.invalid ? 'true' : null"></textarea>
+        @if (cancelSubmitted() && cancelForm.controls.reason.invalid) { <p class="sn-error">Indica un motivo de al menos 5 caracteres.</p> }
+      </div>
+      @if (hasApplied()) {
+        <div class="sn-notice" role="note">Esta orden tiene pagos aplicados por {{ formatMoney(order()!.appliedAmount) }}. Indica qué hacer con ese dinero.</div>
+        <div class="sn-field">
+          <label for="cn-disp">Destino de los pagos aplicados</label>
+          <select id="cn-disp" formControlName="paymentsDisposition" [attr.aria-invalid]="dispositionMissing() ? 'true' : null">
+            <option value="">Selecciona…</option>
+            @for (d of dispositionLabels; track d[0]) { <option [value]="d[0]">{{ d[1] }}</option> }
+          </select>
+          @if (dispositionMissing()) { <p class="sn-error">Selecciona qué hacer con los pagos aplicados.</p> }
+        </div>
+      }
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="cancelOpen.set(false)">Volver</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Cancelando…' : 'Cancelar orden' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}

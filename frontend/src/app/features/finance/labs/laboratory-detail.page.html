@@ -1,0 +1,234 @@
+<p><a routerLink="/finanzas/laboratorios">← Volver a Laboratorios</a></p>
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando el laboratorio…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (balance(); as b) {
+      <div class="sn-page-head">
+        <div class="sn-page-head__title">
+          <h1>{{ labName() ?? 'Laboratorio' }}</h1>
+          <p class="sn-page-head__sub">El costo registrado no es dinero pagado: son cifras distintas.</p>
+        </div>
+        @if (perms().pay) {
+          <div class="sn-page-head__actions">
+            <button type="button" class="sn-btn sn-btn--gold" (click)="paymentOpen.set(true)">Registrar pago</button>
+          </div>
+        }
+      </div>
+
+      @if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+
+      <section aria-labelledby="lab-bal-title" class="fin-section">
+        <h2 id="lab-bal-title" class="sn-visually-hidden">Saldo con el laboratorio</h2>
+        <dl class="fin-balances">
+          @for (c of cards(); track c.key) {
+            <div class="fin-balance" [attr.data-balance]="c.key">
+              <dt>{{ c.label }}</dt>
+              <dd>{{ formatMoney(c.value) }}</dd>
+              <dd class="sn-hint">{{ c.note }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="lab-jobs-title">
+        <h2 id="lab-jobs-title">Trabajos</h2>
+        @if (b.orders.length === 0) {
+          <sn-state kind="empty" message="Este laboratorio aún no tiene trabajos asociados." />
+        } @else {
+          <ul class="fin-list">
+            @for (o of b.orders; track o.id) {
+              <li class="fin-row" data-test="job-row">
+                <div class="fin-row__main">
+                  <strong>
+                    @if (o.workOrderId) { <a [routerLink]="['/finanzas/ordenes', o.workOrderId]">{{ o.workOrderNumber ?? 'Orden de trabajo' }}</a> }
+                    @else { Trabajo }
+                  </strong>
+                  @if (o.note) { <span class="sn-hint">{{ o.note }}</span> }
+                </div>
+                <dl class="fin-row__nums">
+                  <div><dt>Solicitado</dt><dd data-test="job-requested">{{ formatDate(o.dates.requestedOn) }}</dd></div>
+                  <div><dt>Recibido</dt><dd data-test="job-received">{{ formatDate(o.dates.receivedOn) }}</dd></div>
+                  <div><dt>Entregado</dt><dd data-test="job-delivered">{{ formatDate(o.dates.deliveredOn) }}</dd></div>
+                  <div><dt>Costo vigente</dt><dd data-test="job-cost">{{ formatMoney(o.cost) }}</dd></div>
+                  <div><dt>Pagado</dt><dd data-test="job-paid">{{ formatMoney(o.paid) }}</dd></div>
+                  <div><dt>Pendiente</dt><dd data-test="job-outstanding">{{ formatMoney(o.outstanding) }}</dd></div>
+                </dl>
+                <div class="sn-row-actions">
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openDetail(o)">Historial</button>
+                  @if (perms().write) {
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openCost(o)">{{ hasCost(o) ? 'Ajustar costo' : 'Registrar costo' }}</button>
+                    <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openDates(o)">Fechas</button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="lab-pay-title">
+        <h2 id="lab-pay-title">Pagos al laboratorio</h2>
+        @switch (payStatus()) {
+          @case ('loading') { <sn-state kind="loading" message="Cargando pagos…" /> }
+          @case ('error') { <sn-state kind="error" [message]="payError()" (retry)="loadPayments()" /> }
+          @default {
+            @if (payments().length === 0) {
+              <sn-state kind="empty" message="Aún no hay pagos registrados a este laboratorio." />
+            } @else {
+              <ul class="fin-list">
+                @for (p of payments(); track p.id) {
+                  <li class="fin-row" data-test="lab-payment-row" [class.fin-row--reversed]="isVoided(p)">
+                    <div class="fin-row__main">
+                      <strong>{{ p.number }}</strong>
+                      <sn-status-badge [label]="isVoided(p) ? 'Anulado' : 'Vigente'" [tone]="isVoided(p) ? 'danger' : 'ok'" />
+                      <span class="sn-hint">{{ formatDateTime(p.paidAt) }}@if (p.method) { · {{ p.method.label }} }@if (p.reference) { · Ref. {{ p.reference }} }</span>
+                      @if (p.allocations.length > 0) {
+                        <span class="sn-hint" data-test="lab-allocations">Asignado a: @for (a of p.allocations; track $index) {<span>{{ allocationLabel(a) }} ({{ formatMoney(a.amount) }})@if (!$last) {, }</span>}</span>
+                      }
+                      @if (p.voided; as v) {
+                        <span class="sn-hint" data-test="lab-void-info">Anulado: {{ v.reason }} · {{ formatDateTime(v.at) }}@if (v.actorName) { · {{ v.actorName }} }</span>
+                      }
+                    </div>
+                    <dl class="fin-row__nums"><div><dt>Valor pagado</dt><dd>{{ formatMoney(p.amount) }}</dd></div></dl>
+                    @if (perms().void && !isVoided(p)) {
+                      <div class="sn-row-actions">
+                        <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askVoid(p)">Anular pago</button>
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          }
+        }
+      </section>
+    }
+  }
+}
+
+@if (detail(); as d) {
+  <sn-sheet heading="Historial del trabajo" (closed)="detail.set(null)">
+    @if (detailError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <dl class="sn-dl">
+      <div><dt>Costo vigente</dt><dd>{{ formatMoney(d.cost) }}</dd></div>
+      <div><dt>Pagado</dt><dd>{{ formatMoney(d.paid) }}</dd></div>
+      <div><dt>Pendiente</dt><dd>{{ formatMoney(d.outstanding) }}</dd></div>
+    </dl>
+    <h3>Historial de costos</h3>
+    @if (d.costs.length === 0) {
+      <p class="sn-hint">Sin costos registrados.</p>
+    } @else {
+      <ul class="fin-list">
+        @for (c of d.costs; track $index) {
+          <li class="fin-row" data-test="cost-entry">
+            <div class="fin-row__main">
+              <strong>{{ costKindLabel(c.kind) }}: {{ formatMoney(c.amount) }}</strong>
+              <span class="sn-hint">{{ formatDateTime(c.at) }}@if (c.actorName) { · {{ c.actorName }} }</span>
+              @if (c.reason) { <span>{{ c.reason }}</span> }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+    <h3>Cambios de fechas</h3>
+    @if (d.dateEvents.length === 0) {
+      <p class="sn-hint">Sin cambios de fechas registrados.</p>
+    } @else {
+      <ul class="fin-list">
+        @for (ev of d.dateEvents; track $index) {
+          <li class="fin-row" data-test="date-event">
+            <div class="fin-row__main">
+              <strong>{{ dateEventLabel(ev.kind) }}: {{ formatDate(ev.previousOn) }} → {{ formatDate(ev.occurredOn) }}</strong>
+              <span class="sn-hint">{{ formatDateTime(ev.at) }}@if (ev.actorName) { · {{ ev.actorName }} }</span>
+              @if (ev.reason) { <span>{{ ev.reason }}</span> }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+    <div class="sn-row-actions"><button type="button" class="sn-btn sn-btn--ghost" (click)="detail.set(null)">Cerrar</button></div>
+  </sn-sheet>
+}
+
+@if (costFor(); as o) {
+  <sn-sheet [heading]="hasCost(o) ? 'Ajustar costo del trabajo' : 'Registrar costo del trabajo'" (closed)="costFor.set(null)">
+    @if (costError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <p class="sn-hint">
+      @if (hasCost(o)) {
+        Costo vigente actual: {{ formatMoney(o.cost) }}. El ajuste registra el nuevo costo vigente y conserva el anterior en el historial.
+      } @else {
+        Es lo que el laboratorio cobra por el trabajo. Registrarlo no significa que se haya pagado.
+      }
+    </p>
+    <form [formGroup]="costForm" (ngSubmit)="saveCost()" novalidate>
+      <div class="sn-field">
+        <label for="lc-amount">{{ hasCost(o) ? 'Nuevo costo vigente (COP)' : 'Costo acordado (COP)' }}</label>
+        <input id="lc-amount" type="text" inputmode="decimal" autocomplete="off" formControlName="amount" [attr.aria-invalid]="costAmountInvalid() ? 'true' : null" />
+        @if (costAmountInvalid()) { <p class="sn-error">Indica un valor mayor que cero, con hasta 2 decimales.</p> }
+      </div>
+      <div class="sn-field">
+        <label for="lc-reason">Motivo{{ hasCost(o) ? '' : ' (opcional)' }}</label>
+        <textarea id="lc-reason" formControlName="reason" maxlength="300" rows="3" [attr.aria-invalid]="costSubmitted() && costReasonMissing() ? 'true' : null"></textarea>
+        @if (costSubmitted() && costReasonMissing()) { <p class="sn-error">Un ajuste exige un motivo de al menos 5 caracteres.</p> }
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="costFor.set(null)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Guardar costo' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (datesFor(); as o) {
+  <sn-sheet heading="Fechas del trabajo" (closed)="datesFor.set(null)">
+    @if (datesError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <p class="sn-hint">Son tres fechas independientes. Cada una se fija una vez; cambiar una ya registrada exige un motivo y queda en el historial.</p>
+    <form [formGroup]="datesForm" (ngSubmit)="saveDates()" novalidate>
+      <div class="sn-form-grid">
+        <div class="sn-field">
+          <label for="ld-requested">Fecha de solicitud</label>
+          <input id="ld-requested" type="date" formControlName="requestedOn" />
+        </div>
+        <div class="sn-field">
+          <label for="ld-received">Fecha de recepción</label>
+          <input id="ld-received" type="date" formControlName="receivedOn" />
+        </div>
+        <div class="sn-field">
+          <label for="ld-delivered">Fecha de entrega</label>
+          <input id="ld-delivered" type="date" formControlName="deliveredOn" />
+        </div>
+      </div>
+      <div class="sn-field">
+        <label for="ld-reason">Motivo del cambio (obligatorio si cambias una fecha ya registrada)</label>
+        <textarea id="ld-reason" formControlName="reason" maxlength="300" rows="2"></textarea>
+      </div>
+      @if (datesIssue(); as issue) { <p class="sn-error" role="alert" data-test="dates-issue">{{ issue }}</p> }
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="datesFor.set(null)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Guardar fechas' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (paymentOpen() && balance()) {
+  <app-lab-payment-form
+    [laboratoryId]="id()"
+    [orders]="balance()!.orders"
+    [methods]="methods()"
+    (saved)="onPaymentSaved()"
+    (closed)="paymentOpen.set(false)" />
+}
+
+@if (voidFor(); as p) {
+  <app-reason-dialog
+    [heading]="'Anular pago ' + p.number"
+    hint="La anulación conserva el pago original, registra el motivo y quién lo anuló, y deja sin efecto sus asignaciones a trabajos. No se puede deshacer."
+    confirmLabel="Anular pago"
+    [busy]="busy()"
+    [error]="voidError()"
+    (confirmed)="confirmVoid($event)"
+    (closed)="voidFor.set(null)" />
+}

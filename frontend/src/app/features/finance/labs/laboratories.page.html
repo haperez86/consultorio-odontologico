@@ -1,0 +1,71 @@
+<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1>Laboratorios</h1>
+    <p class="sn-page-head__sub">El costo registrado de un trabajo no es dinero pagado: aquí se muestran por separado.</p>
+  </div>
+  @if (canWrite()) {
+    <div class="sn-page-head__actions">
+      <button type="button" class="sn-btn sn-btn--gold" (click)="openEditor(null)">Nuevo laboratorio</button>
+    </div>
+  }
+</div>
+
+@if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando laboratorios…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (items().length === 0) {
+      <sn-state kind="empty" message="Aún no hay laboratorios registrados." />
+    } @else {
+      <ul class="fin-list">
+        @for (l of items(); track l.id) {
+          <li class="fin-row" data-test="lab-row">
+            <div class="fin-row__main">
+              <a [routerLink]="['/finanzas/laboratorios', l.id]"><strong>{{ l.name }}</strong></a>
+              <sn-status-badge [label]="l.active ? 'Activo' : 'Inactivo'" [tone]="l.active ? 'ok' : 'muted'" />
+              @if (l.contact) { <span class="sn-hint">{{ l.contact }}</span> }
+            </div>
+            <dl class="fin-row__nums">
+              <div><dt>Costo registrado</dt><dd data-test="lab-cost">{{ formatMoney(l.costRegistered) }}</dd></div>
+              <div><dt>Pagado</dt><dd data-test="lab-paid">{{ formatMoney(l.paid) }}</dd></div>
+              <div><dt>Pendiente</dt><dd data-test="lab-outstanding">{{ formatMoney(l.outstanding) }}</dd></div>
+            </dl>
+            <div class="sn-row-actions">
+              <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="['/finanzas/laboratorios', l.id]">Ver trabajos y pagos</a>
+              @if (canWrite()) {
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEditor(l)">Editar</button>
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [class.sn-btn--danger]="l.active" (click)="toggle(l)">
+                  {{ l.active ? 'Desactivar' : 'Activar' }}
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+}
+
+@if (editor(); as e) {
+  <sn-sheet [heading]="e.item ? 'Editar laboratorio' : 'Nuevo laboratorio'" (closed)="editor.set(null)">
+    @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="sn-field">
+        <label for="lab-name">Nombre</label>
+        <input id="lab-name" type="text" formControlName="name" maxlength="120" autocomplete="off" [attr.aria-invalid]="nameInvalid() ? 'true' : null" />
+        @if (nameInvalid()) { <p class="sn-error">El nombre es obligatorio.</p> }
+      </div>
+      <div class="sn-field">
+        <label for="lab-contact">Contacto (opcional)</label>
+        <input id="lab-contact" type="text" formControlName="contact" maxlength="200" autocomplete="off" />
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="editor.set(null)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
