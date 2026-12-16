@@ -1,0 +1,173 @@
+<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1>Gastos</h1>
+    <p class="sn-page-head__sub">Gastos del consultorio. Los pagos a laboratorios se registran en Laboratorios, no aquí.</p>
+  </div>
+  @if (perms().write) {
+    <div class="sn-page-head__actions">
+      <button type="button" class="sn-btn sn-btn--gold" (click)="openCreate()">Registrar gasto</button>
+    </div>
+  }
+</div>
+
+@if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+@if (lookupError()) {
+  <div class="sn-notice" role="alert">No se pudieron cargar las categorías o los medios de pago; es posible que no puedas registrar gastos ahora.</div>
+}
+
+<form class="fin-filter" [formGroup]="filter" (ngSubmit)="applyFilter()" aria-label="Filtros de gastos" novalidate>
+  <div class="sn-field">
+    <label for="ex-from">Desde</label>
+    <input id="ex-from" type="date" formControlName="from" />
+  </div>
+  <div class="sn-field">
+    <label for="ex-to">Hasta</label>
+    <input id="ex-to" type="date" formControlName="to" [attr.aria-invalid]="rangeInvalid() ? 'true' : null" />
+    @if (rangeInvalid()) { <p class="sn-error" role="alert">La fecha final no puede ser anterior a la inicial.</p> }
+  </div>
+  <div class="sn-field">
+    <label for="ex-cat">Categoría</label>
+    <select id="ex-cat" formControlName="categoryId">
+      <option value="">Todas</option>
+      @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.label }}{{ c.active ? '' : ' (inactiva)' }}</option> }
+    </select>
+  </div>
+  <div class="sn-field">
+    <label class="fin-radio"><input type="checkbox" formControlName="includeVoided" /> Incluir anulados</label>
+  </div>
+  <div class="sn-row-actions">
+    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="rangeInvalid()">Filtrar</button>
+    <button type="button" class="sn-btn sn-btn--ghost" (click)="clearFilter()">Limpiar filtros</button>
+  </div>
+</form>
+
+@switch (status()) {
+  @case ('loading') { <sn-state kind="loading" message="Cargando gastos…" /> }
+  @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
+  @default {
+    @if (items().length === 0) {
+      <sn-state kind="empty" message="No hay gastos para los filtros elegidos." />
+    } @else {
+      <p class="fin-total" data-test="expense-total">
+        Total de gastos vigentes: {{ formatMoney(activeTotal()) }}
+        @if (voidedCount() > 0) { <span class="sn-hint">· {{ voidedCount() }} anulado(s) no suman</span> }
+      </p>
+      <ul class="fin-list">
+        @for (e of items(); track e.id) {
+          <li class="fin-row" data-test="expense-row" [class.fin-row--void]="isVoided(e)">
+            <div class="fin-row__main">
+              <strong>{{ e.concept }}</strong>
+              <sn-status-badge [label]="isVoided(e) ? 'Anulado' : 'Vigente'" [tone]="isVoided(e) ? 'danger' : 'ok'" />
+              <span class="sn-hint">
+                @if (e.number) { {{ e.number }} · }{{ formatDate(e.expenseDate) }} · {{ categoryLabel(e) }} · {{ methodLabel(e) }}
+              </span>
+              <span class="sn-hint">Responsable: {{ e.responsibleName }}@if (e.supplierName) { · Proveedor: {{ e.supplierName }} }</span>
+              @if (e.note) { <span class="sn-hint">{{ e.note }}</span> }
+              @if (e.voided; as v) {
+                <span class="sn-hint" data-test="void-info">Anulado: {{ v.reason }} · {{ formatDateTime(v.at) }}@if (v.actorName) { · {{ v.actorName }} }</span>
+              }
+            </div>
+            <dl class="fin-row__nums">
+              <div><dt>Valor</dt><dd>{{ formatMoney(e.amount) }}</dd></div>
+            </dl>
+            <div class="sn-row-actions">
+              @if (e.attachment) {
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openAttachment(e)">Ver adjunto</button>
+              }
+              @if (perms().void && !isVoided(e)) {
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger sn-btn--sm" (click)="askVoid(e)">Anular</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+}
+
+@if (createOpen()) {
+  <sn-sheet heading="Registrar gasto" (closed)="createOpen.set(false)">
+    @if (activeCategories().length === 0) {
+      <div class="sn-notice" role="alert">
+        No hay categorías de gasto configuradas.
+        @if (perms().config) { <a routerLink="/finanzas/configuracion">Ir a la configuración</a>. }
+        @else { Pide a una persona con permiso de configuración que las registre. }
+      </div>
+    }
+    @if (activeMethods().length === 0) {
+      <div class="sn-notice" role="alert">No hay medios de pago configurados.</div>
+    }
+    @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="sn-form-grid">
+        <div class="sn-field">
+          <label for="ex-date">Fecha del gasto</label>
+          <input id="ex-date" type="date" formControlName="expenseDate" [max]="today" [attr.aria-invalid]="fieldInvalid('expenseDate') || dateInFuture() ? 'true' : null" />
+          @if (dateInFuture()) { <p class="sn-error">La fecha no puede ser futura.</p> }
+        </div>
+        <div class="sn-field">
+          <label for="ex-amount">Valor (COP)</label>
+          <input id="ex-amount" type="text" inputmode="decimal" autocomplete="off" formControlName="amount" [attr.aria-invalid]="amountInvalid() ? 'true' : null" />
+          @if (amountInvalid()) { <p class="sn-error">Indica un valor mayor que cero, con hasta 2 decimales.</p> }
+        </div>
+        <div class="sn-field sn-field--wide">
+          <label for="ex-concept">Concepto</label>
+          <input id="ex-concept" type="text" formControlName="concept" maxlength="200" autocomplete="off" [attr.aria-invalid]="fieldInvalid('concept') ? 'true' : null" />
+          @if (fieldInvalid('concept')) { <p class="sn-error">El concepto es obligatorio.</p> }
+        </div>
+        <div class="sn-field">
+          <label for="ex-category">Categoría</label>
+          <select id="ex-category" formControlName="categoryId" [attr.aria-invalid]="fieldInvalid('categoryId') ? 'true' : null">
+            <option value="">Selecciona…</option>
+            @for (c of activeCategories(); track c.id) { <option [value]="c.id">{{ c.label }}</option> }
+          </select>
+          @if (fieldInvalid('categoryId')) { <p class="sn-error">Selecciona una categoría.</p> }
+        </div>
+        <div class="sn-field">
+          <label for="ex-method">Medio de pago</label>
+          <select id="ex-method" formControlName="methodId" [attr.aria-invalid]="fieldInvalid('methodId') ? 'true' : null">
+            <option value="">Selecciona…</option>
+            @for (m of activeMethods(); track m.id) { <option [value]="m.id">{{ m.label }}</option> }
+          </select>
+          @if (fieldInvalid('methodId')) { <p class="sn-error">Selecciona un medio de pago.</p> }
+        </div>
+        <div class="sn-field">
+          <label for="ex-resp">Responsable</label>
+          <input id="ex-resp" type="text" formControlName="responsibleName" maxlength="120" autocomplete="off" [attr.aria-invalid]="fieldInvalid('responsibleName') ? 'true' : null" />
+          @if (fieldInvalid('responsibleName')) { <p class="sn-error">Indica quién realizó el gasto.</p> }
+        </div>
+        <div class="sn-field">
+          <label for="ex-supplier">Proveedor (opcional)</label>
+          <input id="ex-supplier" type="text" formControlName="supplierName" maxlength="120" autocomplete="off" />
+        </div>
+      </div>
+      <div class="sn-field">
+        <label for="ex-note">Nota (opcional)</label>
+        <textarea id="ex-note" formControlName="note" maxlength="300" rows="2"></textarea>
+      </div>
+      <div class="sn-field">
+        <label for="ex-file">Adjunto (opcional, PDF o imagen)</label>
+        <input id="ex-file" type="file" [accept]="attachmentAccept" #fileInput (change)="onFile(fileInput)" />
+        @if (fileError(); as text) { <p class="sn-error" role="alert">{{ text }}</p> }
+      </div>
+      <sn-sticky-actions>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="createOpen.set(false)">Cancelar</button>
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving() || activeCategories().length === 0 || activeMethods().length === 0">
+          {{ saving() ? 'Registrando…' : 'Registrar gasto' }}
+        </button>
+      </sn-sticky-actions>
+    </form>
+  </sn-sheet>
+}
+
+@if (voidFor(); as e) {
+  <app-reason-dialog
+    [heading]="'Anular gasto: ' + e.concept"
+    hint="La anulación conserva el gasto original, registra el motivo y quién lo anuló, y devuelve el valor a caja. No se puede deshacer."
+    confirmLabel="Anular gasto"
+    [busy]="voidBusy()"
+    [error]="voidError()"
+    (confirmed)="confirmVoid($event)"
+    (closed)="voidFor.set(null)" />
+}

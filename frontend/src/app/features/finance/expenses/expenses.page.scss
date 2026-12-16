@@ -1,0 +1,7 @@
+.fin-filter { display: grid; gap: 0.75rem; grid-template-columns: 1fr; margin-bottom: 1rem;
+  @media (min-width: 768px) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fin-filter .sn-field { margin-bottom: 0; }
+.fin-filter .sn-row-actions { grid-column: 1 / -1; }
+.fin-row--void { background: var(--sn-surface); }
+.fin-row--void .fin-row__main strong, .fin-row--void .fin-row__nums dd { text-decoration: line-through; }
+.fin-total { margin: 0 0 0.75rem; font-weight: 600; }
