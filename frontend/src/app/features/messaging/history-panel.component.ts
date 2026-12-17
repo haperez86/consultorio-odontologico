@@ -104,7 +104,15 @@ import {
     <ng-template #actions let-m>
       <button type="button" class="sn-btn sn-btn--ghost" (click)="openHistory(m)" [attr.aria-label]="'Ver historial del mensaje de ' + name(m)">Ver historial</button>
       @if (canSend()) {
-        @if (m.status === 'FAILED' || m.status === 'DEAD') {
+        @if (m.status === 'FAILED' && m.errorCode === 'OUTCOME_UNKNOWN') {
+          @if (confirmingId() !== m.id) {
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="confirmingId.set(m.id)" [attr.aria-label]="'Revisar el resultado incierto del mensaje de ' + name(m)">Revisar y reintentar</button>
+          } @else {
+            <p class="meta" role="alert">Meta pudo haber recibido este mensaje. Si lo reenvía, el paciente puede recibir un duplicado. Verifique en WhatsApp Manager antes de continuar.</p>
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="retry(m)" [attr.aria-label]="'Aceptar el riesgo de duplicado y reenviar el mensaje de ' + name(m)">Acepto el riesgo: reenviar</button>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmingId.set(null)">Dejarlo como está</button>
+          }
+        } @else if (m.status === 'FAILED' || m.status === 'DEAD') {
           <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="retry(m)" [attr.aria-label]="'Reintentar el mensaje de ' + name(m)">Reintentar</button>
         }
         @if (m.status === 'PENDING') {
@@ -172,6 +180,8 @@ export class HistoryPanelComponent implements OnInit {
   protected readonly messages = signal<OutboundMessage[]>([]);
   protected readonly filter = signal<MessageStatus | null>(null);
   protected readonly busy = signal(false);
+  /** The message whose uncertain outcome the person is reviewing before confirming a retry. */
+  protected readonly confirmingId = signal<string | null>(null);
   protected readonly processResult = signal<ProcessResult | null>(null);
   protected readonly actionError = signal<string | null>(null);
 
@@ -247,7 +257,8 @@ export class HistoryPanelComponent implements OnInit {
   }
 
   protected retry(m: OutboundMessage): void {
-    this.run(this.api.retry(m.id), () => this.afterAction(), 'No se pudo reintentar el mensaje.');
+    const uncertain = m.status === 'FAILED' && m.errorCode === 'OUTCOME_UNKNOWN';
+    this.run(this.api.retry(m.id, uncertain), () => this.afterAction(), 'No se pudo reintentar el mensaje.');
   }
 
   protected cancel(m: OutboundMessage): void {
@@ -255,6 +266,7 @@ export class HistoryPanelComponent implements OnInit {
   }
 
   private afterAction(): void {
+    this.confirmingId.set(null);
     this.processResult.set(null);
   }
 

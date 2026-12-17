@@ -200,8 +200,9 @@ class MessagingController {
 
 	@PostMapping("/messages/{id}/retry")
 	@PreAuthorize("hasAuthority('messaging:send')")
-	MessageResponse retry(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id) {
-		OutboundMessage m = service.retry(actor, id);
+	MessageResponse retry(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@RequestParam(defaultValue = "false") boolean confirmUncertain) {
+		OutboundMessage m = service.retry(actor, id, confirmUncertain);
 		return response(m, patients.briefs(List.of(m.patientId())).get(m.patientId()));
 	}
 

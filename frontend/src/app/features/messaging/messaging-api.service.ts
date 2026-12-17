@@ -64,8 +64,10 @@ export class MessagingApi {
     return this.http.post<ProcessResult>(`${this.base}/messages/process`, {});
   }
 
-  retry(id: string): Observable<OutboundMessage> {
-    return this.http.post<OutboundMessage>(`${this.base}/messages/${id}/retry`, {});
+  /** `confirmUncertain` is required when the send outcome is unknown (the message may already have gone out). */
+  retry(id: string, confirmUncertain = false): Observable<OutboundMessage> {
+    const url = `${this.base}/messages/${id}/retry`;
+    return this.http.post<OutboundMessage>(confirmUncertain ? `${url}?confirmUncertain=true` : url, {});
   }
 
   cancel(id: string): Observable<OutboundMessage> {

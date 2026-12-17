@@ -37,6 +37,7 @@ import com.sonrisa.messaging.domain.WhatsAppConnection;
 import com.sonrisa.messaging.persistence.MessagingRepository;
 import com.sonrisa.messaging.provider.MetaCloudConfig;
 import com.sonrisa.messaging.provider.MetaGraphClient;
+import com.sonrisa.messaging.port.SendResult;
 import com.sonrisa.messaging.provider.WhatsAppCloudProvider;
 import com.sonrisa.patient.application.CommunicationCheck;
 import com.sonrisa.patient.application.PatientBrief;
@@ -375,15 +376,50 @@ public class MessagingService {
 
 	@Transactional
 	public OutboundMessage retry(SonrisaUserDetails actor, UUID id) {
+		return retry(actor, id, false);
+	}
+
+	/**
+	 * A send whose outcome is uncertain (the answer was lost after the request left) may already have reached the patient, and the
+	 * Cloud API has no idempotency key: retrying it blindly could send the message twice. It is therefore never retried
+	 * automatically, and a manual retry needs {@code confirmUncertain}: the administrator was warned that Meta may have received
+	 * it and that resending can duplicate it, and accepted that risk. Both the warning and the confirmation are audited.
+	 */
+	@Transactional(noRollbackFor = ApiException.class)
+	public OutboundMessage retry(SonrisaUserDetails actor, UUID id, boolean confirmUncertain) {
 		OutboundMessage m = message(id);
 		Instant now = Instant.now(clock);
+		boolean uncertain = m.status() == MessageStatus.FAILED && SendResult.OUTCOME_UNKNOWN.equals(m.errorCode());
+		if (uncertain && !confirmUncertain) {
+			// The warning itself is audited (this transaction is kept despite the 409, see noRollbackFor).
+			audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.FAILURE, actor.id(), actor.email(), null,
+					retryDetails(id, m, true, false));
+			throw new ApiException(HttpStatus.CONFLICT, UNCERTAIN_RETRY_WARNING);
+		}
 		if (!m.status().retryableByHand() || !repository.setStatus(id, m.status(), MessageStatus.PENDING, null, now, true, now)) {
 			throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden reintentar mensajes fallidos o agotados.");
 		}
-		repository.addHistory(id, MessageStatus.PENDING.name(), "Reintento manual", now);
+		repository.addHistory(id, MessageStatus.PENDING.name(), uncertain
+				? "Reintento manual confirmado por la persona administradora: Meta pudo haber recibido el mensaje y el reenvío puede generar un duplicado"
+				: "Reintento manual", now);
 		audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
-				Map.of("messageId", id.toString(), "from", m.status().name()));
+				retryDetails(id, m, uncertain, uncertain));
 		return message(id);
+	}
+
+	/** Shown to the administrator before an uncertain send is resent; it never claims the message did not go out. */
+	static final String UNCERTAIN_RETRY_WARNING = "Meta pudo haber recibido este mensaje. Si lo reenvía, el paciente puede recibir un "
+			+ "duplicado. Verifique en WhatsApp Manager y reenvíe solo si acepta ese riesgo.";
+
+	private static Map<String, Object> retryDetails(UUID id, OutboundMessage m, boolean uncertain, boolean confirmed) {
+		Map<String, Object> details = new LinkedHashMap<>();
+		details.put("messageId", id.toString());
+		details.put("from", m.status().name());
+		if (uncertain) {
+			details.put("warning", "META_MAY_HAVE_RECEIVED_DUPLICATE_RISK");
+			details.put("confirmedByAdministrator", confirmed);
+		}
+		return details;
 	}
 
 	@Transactional

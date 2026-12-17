@@ -170,7 +170,7 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 	}
 
 	@Test
-	void aLostAnswerIsNeverRetriedAutomaticallyAndStaysUncertainWithoutCorrelation() throws Exception {
+	void aLostAnswerIsNeverRetriedAutomaticallyAndNeedsAConfirmedManualRetry() throws Exception {
 		META.respond(c -> new Reply(200, "{\"messages\":[{\"id\":\"wamid.LOST\"}]}", 2500));
 		enable("DELIVER");
 		ApiClient assistant = assistant();
@@ -183,12 +183,43 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 		JsonNode message = onlyMessage(admin(), appointment);
 		assertThat(message.get("status").asString()).isEqualTo("FAILED");
 		assertThat(message.get("errorCode").asString()).isEqualTo("OUTCOME_UNKNOWN");
+		String id = message.get("id").asString();
 
 		// Without the correlation value a status for a message we never got an id for cannot be matched: it stays uncertain.
 		webhook(statusPayload("wamid.LOST", "delivered", null, null)).andExpect(status().isOk());
 		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("FAILED");
+
+		// The administrator must confirm: a blind retry could send the message twice.
+		admin().post("/api/messaging/messages/" + id + "/retry", "{}").andExpect(status().isConflict());
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("FAILED");
+		META.respond(c -> META.okSend());
+		admin().post("/api/messaging/messages/" + id + "/retry?confirmUncertain=true", "{}").andExpect(status().isOk());
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("PENDING");
 		dispatcher.processDue();
-		assertThat(META.calls()).hasSize(1);
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("SENT");
+		assertThat(META.calls()).hasSize(2);
+		assertThat(jdbc.sql("SELECT count(*) FROM message_status_history WHERE outbox_id = :m AND detail LIKE '%Meta pudo haber recibido el mensaje y el reenv%duplicado%'")
+				.param("m", UUID.fromString(id)).query(Long.class).single()).isEqualTo(1L);
+		// both the warning (the unconfirmed attempt) and the administrator's confirmation are audited, never the claim that it did not go out
+		assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = 'MESSAGE_RETRY_REQUESTED' AND outcome = 'FAILURE' "
+				+ "AND details->>'messageId' = :m AND details->>'warning' = 'META_MAY_HAVE_RECEIVED_DUPLICATE_RISK' AND details->>'confirmedByAdministrator' = 'false'")
+				.param("m", id).query(Long.class).single()).isEqualTo(1L);
+		assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = 'MESSAGE_RETRY_REQUESTED' AND outcome = 'SUCCESS' "
+				+ "AND details->>'messageId' = :m AND details->>'warning' = 'META_MAY_HAVE_RECEIVED_DUPLICATE_RISK' AND details->>'confirmedByAdministrator' = 'true'")
+				.param("m", id).query(Long.class).single()).isEqualTo(1L);
+	}
+
+	@Test
+	void aPermanentlyFailedMessageDoesNotNeedTheUncertainConfirmation() throws Exception {
+		META.respond(c -> Reply.json(400, "{\"error\":{\"code\":131026,\"message\":\"x\"}}"));
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+		dispatcher.processDue();
+		JsonNode message = onlyMessage(admin(), appointment);
+		assertThat(message.get("errorCode").asString()).isEqualTo("RECIPIENT_INVALID");
+		META.respond(c -> META.okSend());
+		admin().post("/api/messaging/messages/" + message.get("id").asString() + "/retry", "{}").andExpect(status().isOk());
 	}
 
 	@Test

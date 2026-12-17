@@ -108,6 +108,31 @@ describe('WhatsappPage', () => {
     expect(el.querySelector('[aria-label="Cancelar el mensaje de Paciente Demo"]')).not.toBeNull();
   });
 
+  it('asks for a confirmation before retrying a message whose outcome is uncertain', () => {
+    const uncertain = message({ status: 'FAILED', errorCode: 'OUTCOME_UNKNOWN' });
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:send'], [uncertain]);
+    expect(el.querySelector('[aria-label="Reintentar el mensaje de Paciente Demo"]')).toBeNull();
+    (el.querySelector('[aria-label^="Revisar el resultado incierto"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Meta pudo haber recibido este mensaje');
+    expect(el.textContent).toContain('puede recibir un duplicado');
+    expect(el.textContent).not.toContain('no salió');
+    http.expectNone((r) => r.url.endsWith('/retry'));
+    (el.querySelector('[aria-label^="Aceptar el riesgo de duplicado"]') as HTMLButtonElement).click();
+    const req = http.expectOne((r) => r.url.startsWith('/api/messaging/messages/m-1/retry'));
+    expect(req.request.urlWithParams).toBe('/api/messaging/messages/m-1/retry?confirmUncertain=true');
+    req.flush(message({ status: 'PENDING' }));
+  });
+
+  it('retries an ordinary failure without the uncertain-outcome confirmation', () => {
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:send'], [message({ status: 'FAILED', errorCode: 'RECIPIENT_INVALID' })]);
+    (el.querySelector('[aria-label="Reintentar el mensaje de Paciente Demo"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const req = http.expectOne((r) => r.url.startsWith('/api/messaging/messages/m-1/retry'));
+    expect(req.request.urlWithParams).toBe('/api/messaging/messages/m-1/retry');
+    req.flush(message({ status: 'PENDING' }));
+  });
+
   it('sends the edited settings with PUT /settings', () => {
     const { fixture, http, el } = setup(['messaging:read', 'messaging:config']);
     (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Editar notificaciones')) as HTMLButtonElement).click();
