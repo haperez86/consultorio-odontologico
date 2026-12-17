@@ -96,6 +96,27 @@ class DocumentApprovalV22Test extends DocumentTestSupport {
 		assertThat(statusOf(c.id())).isEqualTo("FIRMADO");
 	}
 
+	@Test
+	void aSignedDocumentDoesNotShowTheReviewGateAsFailed() throws Exception {
+		Case c = pending("V22_SIGNED_VIEW");
+		approvalPost(c.dentist(), c.id(), "approve", checklist(), 200);
+		sign(c, 200);
+		JsonNode view = approval(c.dentist(), c.id());
+		assertThat(view.get("state").asString()).isEqualTo("APPROVED");
+		JsonNode state = null;
+		for (JsonNode check : view.get("automaticChecks")) {
+			if ("STATE".equals(check.get("code").asString())) {
+				state = check;
+			}
+		}
+		assertThat(state).isNotNull();
+		// The gate only matters while the document waits for review; afterwards it must not read as a failure.
+		assertThat(state.get("passed").asBoolean()).isTrue();
+		assertThat(state.get("detail").asString()).contains("firma");
+		// Nobody can decide anymore on a signed document.
+		assertThat(view.get("canDecide").asBoolean()).isFalse();
+	}
+
 	// ---- 2..5. who may approve ---------------------------------------------------------------------------------------
 
 	@Test

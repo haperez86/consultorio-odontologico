@@ -166,6 +166,14 @@ public class DocumentApprovalService {
 		boolean canDecide = false;
 		if (DocumentService.has(actor, DocumentService.ISSUE)) {
 			checks = automaticChecks(doc, actor, live);
+			if (state.equals(APPROVED)) {
+				// The "issued and unsigned" gate only guards the decision. Once the document is approved and signing started
+				// it is history, so it is shown as met instead of a misleading failure on a signed document.
+				checks = checks.stream().map(c -> "STATE".equals(c.code())
+						? new AutomaticCheck(c.code(), "El documento fue aprobado antes de iniciar la firma", true,
+								"La revisión se cerró con la aprobación; después solo se registran firmas.")
+						: c).toList();
+			}
 			String why = notDecidable(doc);
 			if (why != null) {
 				blockers.add(why);
