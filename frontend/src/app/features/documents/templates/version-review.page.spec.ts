@@ -433,4 +433,55 @@ describe('VersionReviewPage', () => {
     fixture.detectChanges();
     http.expectOne(URL).flush(detail());
   });
+
+  describe('revisión del importador', () => {
+    const REVIEW = {
+      review: {
+        fields: [
+          { key: 'campo_a', label: 'Campo A', type: 'TEXT', recognized: true },
+          { key: 'campo_b', label: 'Campo B', type: 'TEXT', recognized: false },
+        ],
+        signers: [], selections: [], dates: [], signatureBoxes: [], notes: [],
+      },
+      pdfSignatures: [],
+      pdfMeasured: false,
+    };
+
+    it('no consulta la revisión hasta que se pide y la muestra al pedirla', () => {
+      const { el, fixture, button } = setup(['template:manage']);
+      expect(el.querySelector('app-import-review-panel')).toBeNull();
+      button('Ver revisión del importador')!.click();
+      http.expectOne(`${URL}/import-review`).flush(REVIEW);
+      fixture.detectChanges();
+      expect(el.querySelector('app-import-review-panel')).not.toBeNull();
+      expect(el.textContent).toContain('Pendiente de revisión');
+    });
+
+    it('descartar un campo sugerido lo quita del editor sin guardar hasta pulsar Guardar campos', () => {
+      const { el, fixture, button } = setup(['template:manage']);
+      button('Ver revisión del importador')!.click();
+      http.expectOne(`${URL}/import-review`).flush(REVIEW);
+      fixture.detectChanges();
+      expect(el.querySelectorAll('.editor-row').length).toBeGreaterThanOrEqual(2);
+      const before = el.querySelectorAll('h3 code').length;
+      button('Descartar campo')!.click();
+      fixture.detectChanges();
+      expect(el.querySelectorAll('h3 code').length).toBe(before - 1);
+      expect(el.textContent).toContain('Pulsa «Guardar campos»');
+      http.expectNone(`${URL}/fields`);
+    });
+
+    it('un error al leer la revisión se anuncia como alerta', () => {
+      const { el, fixture, button } = setup(['template:manage']);
+      button('Ver revisión del importador')!.click();
+      http.expectOne(`${URL}/import-review`).flush({ message: 'x' }, { status: 500, statusText: 'err' });
+      fixture.detectChanges();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('error en el servidor');
+    });
+
+    it('quien no gestiona plantillas no ve la revisión', () => {
+      const { el } = setup(['document:issue']);
+      expect(el.textContent).not.toContain('Ver revisión del importador');
+    });
+  });
 });

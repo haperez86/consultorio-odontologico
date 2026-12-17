@@ -15,7 +15,7 @@
 .notice-fixed { margin: 0 0 var(--sn-space-3); padding: var(--sn-space-2) var(--sn-space-3); background: var(--sn-info-bg); border-left: 3px solid var(--sn-info); border-radius: var(--sn-radius-sm); }
 code { font-size: var(--sn-fs-md); }
 .editor-row { display: grid; gap: var(--sn-space-2); padding: var(--sn-space-3) var(--sn-space-4); margin: 0 0 var(--sn-space-3); background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-lg); box-shadow: var(--sn-shadow-sm); }
-.editor-row h3 { margin: 0; font-size: var(--sn-fs-base); }
+.editor-row h3 { margin: 0; font-size: var(--sn-fs-base); overflow-wrap: anywhere; }
 .editor-row .sn-field { margin: 0; }
 .check { display: flex; align-items: center; gap: var(--sn-space-2); min-height: 44px; }
 .check input { width: 1.25rem; height: 1.25rem; }

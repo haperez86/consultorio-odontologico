@@ -592,3 +592,25 @@ export const CLINICAL_MISSING_LABEL: Record<ClinicalMissingReason, string> = {
   ENTERED: 'Sin confirmar',
   INVALID: 'Dato no válido',
 };
+
+// ---- Revisión del importador (vista derivada del original; nada se persiste) ---------------------------------------
+
+export interface ImportFieldReview { key: string; label: string; type: string; recognized: boolean }
+export interface ImportSignerSuggestion {
+  role: SignerRole; label: string; optionalMention: boolean; source: string; confident: boolean; alternative: SignerRole | null;
+}
+export interface ImportSelection { key: string; label: string; kind: string; options: string[] }
+export interface ImportDate { label: string; format: string; fieldKey: string | null }
+export interface ImportSignatureBox { caption: string; role: SignerRole; widthPt: number | null; freeHeightPt: number | null; status: string; reason: string }
+export interface ImportNote { code: string; text: string }
+export interface PdfSignatureAssessment {
+  spec: { key?: string; role?: string } | null; status: string; widthPt: number | null; heightPt: number | null; reason: string; occupiedBy: string[];
+}
+export interface ImportReviewView {
+  review: {
+    fields: ImportFieldReview[]; signers: ImportSignerSuggestion[]; selections: ImportSelection[]; dates: ImportDate[];
+    signatureBoxes: ImportSignatureBox[]; notes: ImportNote[];
+  };
+  pdfSignatures: PdfSignatureAssessment[];
+  pdfMeasured: boolean;
+}

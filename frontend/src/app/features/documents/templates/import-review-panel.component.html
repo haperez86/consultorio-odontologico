@@ -1,0 +1,147 @@
+<section class="review" aria-labelledby="review-title">
+  <h2 id="review-title">Revisión del importador</h2>
+  <p class="sn-hint">
+    Son sugerencias calculadas desde el documento original; no cambian el borrador por sí solas. Nada es obligatorio ni queda aprobado
+    por estar aquí.
+  </p>
+  <p class="review__count" role="status">
+    @if (pending() > 0) {
+      <sn-status-badge tone="warn" [label]="pending() + ' elementos necesitan tu revisión'" />
+    } @else {
+      <sn-status-badge tone="ok" label="Sin elementos pendientes en esta vista" />
+    }
+  </p>
+
+  @if (manual().length > 0) {
+    <h3>Requieren revisión manual</h3>
+    <ul class="review__list">
+      @for (n of manual(); track $index) {
+        <li>
+          <sn-status-badge tone="warn" label="Revisión manual" />
+          <span>{{ manualNotes[n.code] }} @if (n.code !== 'DRAWN_SHAPES') { <q>{{ n.text }}</q> } @else { ({{ n.text }}) }</span>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Campos</h3>
+  @if (fields().length === 0) {
+    <p class="sn-hint">No se detectaron campos.</p>
+  } @else {
+    <ul class="review__list">
+      @for (f of fields(); track f.key) {
+        <li>
+          <sn-status-badge [tone]="f.status.tone" [label]="f.status.label" />
+          <span>
+            <strong>{{ f.label }}</strong> <code>{{ f.key }}</code> · {{ f.type }}
+            @if (f.status.label === 'No está en el borrador') {
+              <small>El borrador guardado no tiene este campo (se importó con otra versión del importador). Compáralo con la lista de campos.</small>
+            }
+          </span>
+          @if (canDiscard() && f.declared && !f.recognized) {
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="discard.emit(f.key)" [attr.aria-label]="'Descartar campo ' + f.label">
+              Descartar campo
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Descartados por el importador</h3>
+  @if (discarded().length === 0) {
+    <p class="sn-hint">No se descartó ningún texto.</p>
+  } @else {
+    <ul class="review__list">
+      @for (n of discarded(); track $index) {
+        <li>
+          <sn-status-badge tone="muted" label="Descartado" />
+          <span><q>{{ n.text }}</q> — {{ n.label }}. {{ n.help }}</span>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Firmantes detectados</h3>
+  @if (view().review.signers.length === 0) {
+    <p class="sn-hint">No se detectaron firmantes.</p>
+  } @else {
+    <ul class="review__list">
+      @for (s of view().review.signers; track $index) {
+        <li>
+          @if (s.confident) {
+            <sn-status-badge tone="ok" label="Detectado" />
+          } @else {
+            <sn-status-badge tone="warn" label="Confirmar el rol" />
+          }
+          <span>
+            <strong>{{ roleLabel[s.role] }}</strong>
+            @if (s.optionalMention) { · el documento lo marca como opcional }
+            @if (s.alternative) { · también podría ser {{ roleLabel[s.alternative] }} }
+            <small>Rótulo impreso: {{ s.label }}. La obligatoriedad la decide el odontólogo responsable.</small>
+          </span>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Fechas</h3>
+  @if (view().review.dates.length === 0) {
+    <p class="sn-hint">No se detectaron espacios de fecha.</p>
+  } @else {
+    <ul class="review__list">
+      @for (d of view().review.dates; track $index) {
+        <li>
+          <sn-status-badge tone="ok" label="Fecha" />
+          <span>{{ d.label }} @if (d.fieldKey) { <code>{{ d.fieldKey }}</code> } @else { (dentro de un recuadro de firma) }</span>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Opciones y casillas</h3>
+  @if (view().review.selections.length === 0) {
+    <p class="sn-hint">No se detectaron grupos de opciones.</p>
+  } @else {
+    <ul class="review__list">
+      @for (s of view().review.selections; track $index) {
+        <li>
+          <sn-status-badge tone="warn" label="Confirmar el grupo" />
+          <span>
+            <strong>{{ s.label }}</strong> · {{ selectionKind[s.kind] ?? s.kind }}
+            <small>Opciones: {{ s.options.join(' / ') }}</small>
+            <small>Ninguna viene marcada.</small>
+          </span>
+        </li>
+      }
+    </ul>
+  }
+
+  <h3>Espacios de firma</h3>
+  @if (pdf().length > 0) {
+    <p class="sn-hint">Medidos sobre el PDF base de esta versión (mínimo legible: 60 × 24 pt).</p>
+    <ul class="review__list">
+      @for (a of pdf(); track a.n) {
+        <li>
+          <sn-status-badge [tone]="a.mark.tone" [label]="a.mark.label" />
+          <span>Área {{ a.n }}: {{ size(a.widthPt, a.heightPt) }}. {{ geometryText(a.status, a.occupiedBy) }}</span>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="sn-hint">
+      Esta versión no tiene un mapa de campos adjunto, así que la medida real sobre el PDF aún no existe. Lo siguiente es solo lo que declara
+      el documento Word.
+    </p>
+  }
+  @if (boxes().length > 0) {
+    <ul class="review__list">
+      @for (b of boxes(); track $index) {
+        <li>
+          <sn-status-badge [tone]="b.mark.tone" [label]="b.mark.label" />
+          <span>{{ b.caption || 'Recuadro de firma' }} ({{ roleLabel[b.role] }}): {{ size(b.widthPt, b.freeHeightPt) }}. {{ geometryText(b.status) }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>

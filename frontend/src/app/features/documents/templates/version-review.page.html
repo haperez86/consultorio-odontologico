@@ -136,6 +136,26 @@
         </p>
       }
 
+      @if (canManage()) {
+        <section aria-labelledby="review-launch-title">
+          <h2 id="review-launch-title">Qué reconoció el importador</h2>
+          <p class="sn-hint">Revisa campos, firmantes, fechas, opciones y espacios de firma antes de preparar la plantilla.</p>
+          @if (!review()) {
+            <div class="section-actions">
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="reviewBusy()" (click)="loadReview()">
+                {{ reviewBusy() ? 'Leyendo…' : 'Ver revisión del importador' }}
+              </button>
+            </div>
+          }
+          @if (reviewError(); as text) {
+            <div class="sn-alert" role="alert">{{ text }}</div>
+          }
+          @if (review(); as r) {
+            <app-import-review-panel [view]="r" [declaredKeys]="declaredKeys()" [discardedKeys]="discardedKeys()" [canDiscard]="editable()" (discard)="discardField($event)" />
+          }
+        </section>
+      }
+
       <section aria-labelledby="fields-title">
         <h2 id="fields-title">Campos</h2>
         @if (fieldRows().length === 0) {

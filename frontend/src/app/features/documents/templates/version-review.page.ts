@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { ImportReviewPanelComponent } from './import-review-panel.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -12,6 +13,7 @@ import {
   FidelityState,
   FieldInput,
   FieldType,
+  ImportReviewView,
   ROLE_LABEL,
   SignerInput,
   SignerRole,
@@ -63,7 +65,7 @@ const CHOICE_TYPES: FieldType[] = ['SINGLE_CHOICE', 'MULTI_CHOICE'];
 @Component({
   selector: 'app-version-review-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [RouterLink, ImportReviewPanelComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './version-review.page.html',
   styleUrl: './version-review.page.scss',
 })
@@ -119,6 +121,11 @@ export class VersionReviewPage implements OnInit {
   protected readonly fidelityError = signal<string | null>(null);
   protected readonly fidelityChecks = signal<FidelityCheck[] | null>(null);
   protected readonly fieldMapFile = signal<File | null>(null);
+  protected readonly review = signal<ImportReviewView | null>(null);
+  protected readonly reviewBusy = signal(false);
+  protected readonly reviewError = signal<string | null>(null);
+  protected readonly discardedKeys = signal<string[]>([]);
+  protected readonly declaredKeys = computed(() => this.fieldRows().map((r) => r.key));
   protected readonly fieldMapLink = computed(() => this.api.fieldMapUrl(this.templateId, this.versionId));
   protected readonly basePdfLink = computed(() => this.api.basePdfUrl(this.templateId, this.versionId));
 
@@ -266,6 +273,33 @@ export class VersionReviewPage implements OnInit {
   protected updateField(index: number, patch: Partial<FieldRow>): void {
     this.fieldRows.update((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
     this.dirty.set(true);
+  }
+
+  /** Lee la revisión del importador (solo lectura, derivada del original). */
+  protected loadReview(): void {
+    if (this.reviewBusy()) {
+      return;
+    }
+    this.reviewBusy.set(true);
+    this.reviewError.set(null);
+    this.api.importReview(this.templateId, this.versionId).subscribe({
+      next: (r) => {
+        this.review.set(r);
+        this.reviewBusy.set(false);
+      },
+      error: (e) => {
+        this.reviewError.set(errorMessage(e, 'No se pudo leer la revisión del importador.'));
+        this.reviewBusy.set(false);
+      },
+    });
+  }
+
+  /** Quita un campo sugerido del borrador; solo se guarda al pulsar «Guardar campos». El texto del documento no cambia. */
+  protected discardField(key: string): void {
+    this.fieldRows.update((rows) => rows.filter((r) => r.key !== key));
+    this.discardedKeys.update((keys) => [...keys, key]);
+    this.dirty.set(true);
+    this.message.set('Campo descartado del borrador. Pulsa «Guardar campos» para conservar el cambio.');
   }
 
   protected updateSigner(index: number, decision: string): void {

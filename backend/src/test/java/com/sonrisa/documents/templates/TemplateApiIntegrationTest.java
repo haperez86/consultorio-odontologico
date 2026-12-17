@@ -164,6 +164,39 @@ public class TemplateApiIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
+	void aNewVersionKeepsTheKeysOfThePreviousOneAndTheReviewIsReadableFromTheDraft() throws Exception {
+		ApiClient client = dentist();
+		byte[] docx = syntheticDocx(paragraph("Comprendo que debo:") + paragraph("Antecedente especial: ____")
+				+ paragraph("Fecha: __/__/____"));
+		JsonNode v1 = upload(client, "SYNTH_KEYS", docx, 201);
+		java.util.List<String> keys1 = v1.get("fields").valueStream().map(f -> f.get("key").asString()).toList();
+
+		// The same document again as a new version: identical keys, in the same order, nothing new.
+		JsonNode v2 = newVersion(client, v1.get("templateId").asString(), docx);
+		assertThat(v2.get("fields").valueStream().map(f -> f.get("key").asString()).toList()).isEqualTo(keys1);
+
+		// The review is a read-only view of the stored original: declarations discarded, ambiguous fields pending.
+		JsonNode review = JSON.readTree(client.get(path(v2) + "/import-review").andExpect(status().isOk()).andReturn()
+				.getResponse().getContentAsString(StandardCharsets.UTF_8));
+		assertThat(review.get("review").get("notes")).anySatisfy(n -> assertThat(n.get("code").asString()).isEqualTo("SENTENCE"));
+		assertThat(review.get("review").get("fields")).anySatisfy(f -> {
+			assertThat(f.get("label").asString()).isEqualTo("Antecedente especial");
+			assertThat(f.get("recognized").asBoolean()).isFalse();
+		});
+		assertThat(review.get("review").get("dates")).isNotEmpty();
+		assertThat(review.get("pdfMeasured").asBoolean()).isFalse();
+		// The view changes nothing: the draft is as it was.
+		assertThat(JSON.readTree(client.get(path(v2)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8))
+				.get("fields").size()).isEqualTo(keys1.size());
+	}
+
+	@Test
+	void theImportReviewIsOnlyForTemplateManagers() throws Exception {
+		JsonNode v = upload(dentist(), "SYNTH_REVPERM", syntheticDocx(""), 201);
+		loggedIn(createUser("ASSISTANT")).get(path(v) + "/import-review").andExpect(status().isForbidden());
+	}
+
+	@Test
 	void permissionsFollowTheProvisionalMatrix() throws Exception {
 		byte[] docx = syntheticDocx("");
 		ApiClient assistant = loggedIn(createUser("ASSISTANT"));

@@ -22,6 +22,7 @@ import {
   SignerInput,
   TemplateCatalogEntry,
   TemplateDetail,
+  ImportReviewView,
   VersionDetail,
   Verification,
 } from './document.models';
@@ -47,6 +48,10 @@ export class DocumentsApi {
 
   version(templateId: string, versionId: string): Observable<VersionDetail> {
     return this.http.get<VersionDetail>(`${this.templates}/${templateId}/versions/${versionId}`);
+  }
+
+  importReview(templateId: string, versionId: string): Observable<ImportReviewView> {
+    return this.http.get<ImportReviewView>(`${this.templates}/${templateId}/versions/${versionId}/import-review`);
   }
 
   uploadTemplate(code: string, name: string, docClass: string, file: File): Observable<VersionDetail> {

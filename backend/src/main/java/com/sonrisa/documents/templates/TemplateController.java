@@ -98,6 +98,13 @@ class TemplateController {
 		return service.version(actor, id, versionId);
 	}
 
+	@GetMapping("/{id}/versions/{versionId}/import-review")
+	@PreAuthorize(MANAGE)
+	TemplateService.ImportReviewView importReview(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@PathVariable UUID versionId) {
+		return service.importReview(actor, id, versionId);
+	}
+
 	@PutMapping("/{id}/versions/{versionId}/fields")
 	@PreAuthorize(MANAGE)
 	VersionDetail fields(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
