@@ -38,7 +38,7 @@ Migración `V28__whatsapp_meta_cloud.sql` (necesidad demostrada): `communication
 1. **Cloud API directa**, sin BSP (decisión de la Fase 1). Solo plantillas, nunca texto libre.
 2. **Envío real con varias llaves independientes** (todas deben cumplirse): proveedor `WHATSAPP_CLOUD` seleccionado, `real-send-enabled=true`, token y Phone Number ID, notificaciones activadas en la pantalla, plantilla `APPROVED`, consentimiento vigente y destinatario permitido. Seleccionar el proveedor o tener credenciales **nunca** activa el envío. Valor por defecto: proveedor simulado y todo apagado.
 3. **Destinatarios**: lista de números de prueba (`allowed-recipients`). Vacía y `allow-any-recipient=false` ⇒ nadie recibe. Un destinatario fuera de la lista queda `BLOCKED / RECIPIENT_NOT_ALLOWED` antes de cualquier llamada.
-4. **Sin doble envío**: la Cloud API no tiene clave de idempotencia. Si la conexión nunca se abrió → error reintentable (no se envió nada). Si la respuesta se perdió (timeout, corte) → `FAILED / OUTCOME_UNKNOWN`, **no se reintenta solo**. Cada envío lleva `biz_opaque_callback_data` = clave interna; el webhook de estado la devuelve y recupera el mensaje aunque se perdiera la respuesta. El reintento manual queda a cargo de la persona administradora.
+4. **Sin doble envío**: la Cloud API no tiene clave de idempotencia. Si la conexión nunca se abrió → error reintentable (no se envió nada). Si la respuesta se perdió (timeout, corte) → `FAILED / OUTCOME_UNKNOWN`, **no se reintenta solo**. Con `SONRISA_WHATSAPP_CORRELATION_DATA_ENABLED=true` (apagado por defecto desde la Fase 2.2) cada envío lleva `biz_opaque_callback_data` = clave interna y el webhook de estado la devuelve y recupera el mensaje aunque se perdiera la respuesta; apagado, el mensaje queda `FAILED / OUTCOME_UNKNOWN` hasta que la persona administradora lo revise. El reintento manual de un resultado incierto exige confirmación explícita tras advertir que Meta pudo haber recibido el mensaje y que reenviarlo puede duplicarlo (`?confirmUncertain=true`; advertencia y confirmación auditadas; ver `WHATSAPP_FASE2_2_HARDENING.md`).
 5. **Estados**: `sent < delivered < read`; nunca retroceden. Una falla tardía no deshace una entrega. Duplicados, repetidos o desordenados no cambian nada ni agregan historial (actualización con condición sobre el estado previo). *Aceptado por la API ≠ entregado*: la cola marca `SENT` al ser aceptado y `DELIVERED/READ` solo por webhook.
 6. **Plantillas**: los parámetros se envían en el orden de aparición en el cuerpo (`{{1}}`, `{{2}}`…). Al crear la plantilla en Meta, el cuerpo debe seguir el orden de `body_preview` (ver `V27`). Una plantilla interna `APPROVED` no implica aprobación de Meta: el estado lo fija el webhook `message_template_status_update` o «Sincronizar plantillas». Solo se envía `APPROVED`.
 7. **Bajas**: una respuesta de texto que sea exactamente una palabra de baja (por defecto `BAJA`, `STOP`; se ignoran mayúsculas, tildes y puntuación) registra `OPT_OUT` (origen WhatsApp, idempotente). El texto libre no se interpreta. Cada mensaje en cola revalida el consentimiento al enviarse, así que los reintentos respetan la baja.
@@ -62,6 +62,7 @@ Convención del proyecto: prefijo `SONRISA_`. Los secretos solo en el entorno, n
 | `SONRISA_META_GRAPH_BASE_URL` | solo para pruebas | `https://graph.facebook.com` |
 | `SONRISA_WHATSAPP_ALLOWED_RECIPIENTS` | números de prueba, E.164 separados por coma | vacío |
 | `SONRISA_WHATSAPP_ALLOW_ANY_RECIPIENT` | abrir el envío a cualquier paciente | `false` |
+| `SONRISA_WHATSAPP_CORRELATION_DATA_ENABLED` | incluir `biz_opaque_callback_data` en el envío (posición en el cuerpo **no confirmada** por Meta; activar solo tras la primera prueba) | `false` |
 
 Rotar credenciales = cambiar la variable y reiniciar el servicio; no hay que tocar código. Ninguna respuesta de la API, log ni excepción incluye token, secretos, teléfonos completos ni textos de mensajes.
 
@@ -89,10 +90,10 @@ HTTPS obligatorio en el endpoint público (lo termina el proxy/balanceador; Meta
 1. Portfolio comercial de Meta y **verificación del negocio**.
 2. Cuenta de WhatsApp Business (WABA) y **número empresarial** registrado y verificado (sin migrarlo ni vincularlo hasta que el responsable lo autorice) y nombre visible aprobado.
 3. App de Meta tipo Business con el producto WhatsApp.
-4. **Usuario del sistema** con token de larga duración y permisos mínimos: `whatsapp_business_messaging` (enviar) y `whatsapp_business_management` (leer número y plantillas).
+4. **Usuario del sistema** con token de larga duración y permisos mínimos: `whatsapp_business_messaging` (enviar), `whatsapp_business_management` (leer número y plantillas) y `business_management` (según la guía de Meta para usuarios del sistema). Fuente: `WHATSAPP_FASE2_1_PREPARACION_META.md`, sección 7.
 5. Método de pago en la cuenta.
 6. Crear las 4 plantillas en **español**, categoría **Utility**, con el nombre de Meta igual a `meta_name` de `V27` (`cita_confirmacion`, `cita_recordatorio`, `cita_cancelada`, `cita_reprogramada`) y el cuerpo en el orden de `body_preview`. Esperar su aprobación.
-7. Configurar el webhook: URL `https://<dominio>/api/public/whatsapp/webhook`, token de verificación igual a `SONRISA_META_WEBHOOK_VERIFY_TOKEN`, suscripción a los campos `messages` y `message_template_status_update`.
+7. Configurar el webhook: URL `https://<dominio>/api/public/whatsapp/webhook`, token de verificación igual a `SONRISA_META_WEBHOOK_VERIFY_TOKEN`, suscripción a los campos `messages`, `message_template_status_update`, `template_category_update` y `message_template_quality_update`, y suscribir la app a la cuenta (`POST /{waba-id}/subscribed_apps`). Con la app en modo desarrollo algunos webhooks no se envían.
 8. Revisar con asesoría el **texto de consentimiento** y la política de bajas.
 
 ## 7. Costos
@@ -100,6 +101,8 @@ HTTPS obligatorio en el endpoint público (lo termina el proxy/balanceador; Meta
 No se incluyen importes. Consultar las tarifas vigentes de Colombia en la página oficial de precios de WhatsApp Business Platform (https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/). Hallazgos de la investigación: Meta cobra por mensaje de plantilla entregado; las tarifas se publican por mercado y categoría y pueden actualizarse cada trimestre; los mensajes de utilidad enviados dentro de una ventana de servicio abierta pasan a cobrarse desde el 1 de octubre de 2026.
 
 ## 8. Pruebas
+
+> Fase 2.2 (`WHATSAPP_FASE2_2_HARDENING.md`) añade la migración `V29` (calidad y categoría de plantillas, hora del evento), `MetaCorrelationDataIntegrationTest` y 10 pruebas más en `MetaCloudIntegrationTest`; los conteos de abajo son los de la Fase 2.
 
 Sin credenciales reales: servidor HTTP local que imita Graph API (`MetaMockServer`) y base de datos real.
 
@@ -112,11 +115,11 @@ Alcance de la verificación de esta fase: pruebas focalizadas del backend (paque
 
 ## 9. Limitaciones y puntos por confirmar en la primera prueba real
 
-- `biz_opaque_callback_data` en la raíz del cuerpo de envío y los nombres de los campos del webhook de plantillas (`message_template_status_update`: `event`, `message_template_name`, `message_template_language`, `reason`) **no se pudieron confirmar en la documentación consultada**; deben verificarse con el primer envío de prueba. Si Meta rechazara el campo, el envío fallaría con `INVALID_PARAMETERS` sin enviar nada.
+- `biz_opaque_callback_data`: Meta documenta cómo vuelve en los webhooks de estado, pero **no** su posición, largo ni soporte en plantillas dentro del cuerpo de envío. Desde la Fase 2.2 **no se envía por defecto**; se activa con `SONRISA_WHATSAPP_CORRELATION_DATA_ENABLED=true` solo después de que la primera prueba controlada muestre que Meta lo acepta (si lo rechazara, el envío fallaría con `INVALID_PARAMETERS` sin enviar nada). Los campos del webhook `message_template_status_update` (`event`, `message_template_name`, `message_template_language`, `reason`) **sí** quedaron confirmados en la Fase 2.1.
 - La versión de Graph API (`v24.0`) aparece en la documentación vigente; confirmar la última estable al habilitar y ajustar la variable.
 - Los recordatorios siguen desactivados: la anticipación y la ventana de envío las define el consultorio.
-- Las respuestas de usuarios con nombre de usuario sin teléfono (sin `from`) no pueden asociarse a un paciente.
-- No hay panel de «resultado incierto» dedicado: aparece como `FAILED / OUTCOME_UNKNOWN` con una explicación en el historial.
+- Las respuestas de usuarios con nombre de usuario sin teléfono (sin `from`) solo se asocian a un paciente si el contacto de la notificación trae un `wa_id` numérico (Fase 2.2); si no, la baja no se puede aplicar y queda una advertencia en el registro del servidor, sin datos personales.
+- El «resultado incierto» aparece como `FAILED / OUTCOME_UNKNOWN` con una explicación en el historial. Desde la Fase 2.2 el reintento exige confirmación explícita en la pantalla (botón «Revisar y reintentar», aviso de duplicado y «Acepto el riesgo: reenviar»); sigue sin haber un panel aparte.
 
 ## 10. Checklist para habilitar la primera prueba real
 
