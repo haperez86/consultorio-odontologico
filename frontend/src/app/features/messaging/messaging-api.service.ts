@@ -27,6 +27,15 @@ export class MessagingApi {
     return this.http.put<Connection>(`${this.base}/connection`, body);
   }
 
+  /** Read-only check against Meta. It never sends a message nor enables sending. */
+  validateConnection(): Observable<Connection> {
+    return this.http.post<Connection>(`${this.base}/connection/validate`, {});
+  }
+
+  syncTemplates(): Observable<{ updated: number }> {
+    return this.http.post<{ updated: number }>(`${this.base}/templates/sync`, {});
+  }
+
   settings(): Observable<MessagingSettings> {
     return this.http.get<MessagingSettings>(`${this.base}/settings`);
   }

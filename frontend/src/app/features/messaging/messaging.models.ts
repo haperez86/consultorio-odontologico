@@ -4,6 +4,12 @@ export type MessageStatus = 'PENDING' | 'SENDING' | 'SENT' | 'DELIVERED' | 'READ
 export type MessageKind = 'REMINDER' | 'CREATED_NOTICE' | 'CANCELLED_NOTICE' | 'RESCHEDULED_NOTICE';
 export type SimulationOutcome = 'DELIVER' | 'FAIL_TRANSIENT' | 'FAIL_PERMANENT';
 export type ApprovalStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'PAUSED' | 'DISABLED';
+export type Readiness =
+  | 'NOT_CONFIGURED'
+  | 'CONFIGURED_DISABLED'
+  | 'SIMULATION_ACTIVE'
+  | 'CONNECTION_VALIDATED'
+  | 'REAL_SEND_ENABLED';
 export type BadgeToneName = 'ok' | 'warn' | 'danger' | 'muted';
 
 export interface Connection {
@@ -17,6 +23,14 @@ export interface Connection {
   qualityRating: string | null;
   tokenConfigured: boolean;
   lastCheckedAt: string | null;
+  readiness: Readiness;
+  realSendEnabled: boolean;
+  appSecretConfigured: boolean;
+  verifyTokenConfigured: boolean;
+  allowedRecipients: number;
+  allowAnyRecipient: boolean;
+  graphApiVersion: string;
+  lastCheckError: string | null;
 }
 
 export interface ConnectionUpdate {
@@ -190,4 +204,13 @@ export const APPROVAL_LABELS: Record<ApprovalStatus, { label: string; tone: Badg
   REJECTED: { label: 'Rechazada', tone: 'danger' },
   PAUSED: { label: 'En pausa', tone: 'warn' },
   DISABLED: { label: 'Deshabilitada', tone: 'danger' },
+};
+
+/** Where the account stands. A validated connection is never permission to send. */
+export const READINESS: Record<Readiness, { label: string; tone: BadgeToneName; help: string }> = {
+  NOT_CONFIGURED: { label: 'No configurado', tone: 'muted', help: 'Faltan credenciales o el número empresarial en el servidor.' },
+  CONFIGURED_DISABLED: { label: 'Configurado pero desactivado', tone: 'warn', help: 'Hay credenciales, pero el envío real no está habilitado.' },
+  SIMULATION_ACTIVE: { label: 'Simulación activa', tone: 'warn', help: 'No se envía nada a pacientes reales.' },
+  CONNECTION_VALIDATED: { label: 'Conexión real validada', tone: 'ok', help: 'Meta respondió. Validar la conexión no autoriza enviar mensajes.' },
+  REAL_SEND_ENABLED: { label: 'Envíos reales habilitados', tone: 'danger', help: 'Los mensajes de la cola salen a Meta.' },
 };

@@ -7,7 +7,7 @@ import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../shared/ui/sticky-actions.component';
 import { errorMessage } from '../../shared/util/http-errors';
 import { MessagingApi } from './messaging-api.service';
-import { CONNECTION_STATUS, Connection, PROVIDER_LABELS, ProviderCode } from './messaging.models';
+import { CONNECTION_STATUS, Connection, PROVIDER_LABELS, ProviderCode, READINESS } from './messaging.models';
 
 /** Connection summary; editing needs `messaging:config`. The access token is never requested nor shown. */
 @Component({
@@ -19,9 +19,22 @@ import { CONNECTION_STATUS, Connection, PROVIDER_LABELS, ProviderCode } from './
       <header class="panel__head">
         <h2 id="wa-conn-h">Conexión</h2>
         @if (canConfig()) {
-          <button type="button" class="sn-btn sn-btn--ghost" (click)="openEdit()">Editar conexión</button>
+          <div class="panel__actions">
+            @if (!connection().simulation) {
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="validate()">Validar conexión</button>
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="sync()">Sincronizar plantillas</button>
+            }
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="openEdit()">Editar conexión</button>
+          </div>
         }
       </header>
+      <div class="mode" [class.mode--danger]="readiness().tone === 'danger'">
+        <sn-status-badge [tone]="readiness().tone" [label]="readiness().label" />
+        <span>{{ readiness().help }}</span>
+      </div>
+      @if (connection().lastCheckError; as err) {
+        <div class="sn-alert" role="alert">La validación con Meta falló ({{ err }}). Revise las credenciales en el servidor.</div>
+      }
       @if (savedNotice(); as text) {
         <div class="sn-alert sn-alert--ok" role="status">{{ text }}</div>
       }
@@ -36,6 +49,12 @@ import { CONNECTION_STATUS, Connection, PROVIDER_LABELS, ProviderCode } from './
         <div><dt>Identificador de cuenta (WABA)</dt><dd>@if (connection().wabaId; as v) { {{ v }} } @else { <em class="none">Sin definir</em> }</dd></div>
         <div><dt>Identificador del número</dt><dd>@if (connection().phoneNumberId; as v) { {{ v }} } @else { <em class="none">Sin definir</em> }</dd></div>
         <div><dt>Token de acceso</dt><dd>{{ connection().tokenConfigured ? 'Configurado' : 'No configurado' }}</dd></div>
+        @if (!connection().simulation) {
+          <div><dt>Envío real</dt><dd>{{ connection().realSendEnabled ? 'Habilitado en el servidor' : 'Desactivado' }}</dd></div>
+          <div><dt>Webhook (secreto de la app / token de verificación)</dt><dd>{{ connection().appSecretConfigured ? 'Secreto sí' : 'Secreto no' }} · {{ connection().verifyTokenConfigured ? 'Verificación sí' : 'Verificación no' }}</dd></div>
+          <div><dt>Destinatarios permitidos</dt><dd>{{ connection().allowAnyRecipient ? 'Cualquiera' : connection().allowedRecipients + ' número(s) de prueba' }}</dd></div>
+          <div><dt>Versión de Graph API</dt><dd>{{ connection().graphApiVersion }}</dd></div>
+        }
         <div><dt>Calidad del número</dt><dd>@if (connection().qualityRating; as v) { {{ v }} } @else { <em class="none">Sin definir</em> }</dd></div>
         @if (connection().lastCheckedAt; as at) {
           <div><dt>Última verificación</dt><dd>{{ at | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
@@ -92,6 +111,8 @@ import { CONNECTION_STATUS, Connection, PROVIDER_LABELS, ProviderCode } from './
     .facts > div { min-width: 0; overflow-wrap: anywhere; }
     dt { font-size: var(--sn-fs-sm); color: var(--sn-text-muted); }
     dd { margin: 0; font-weight: 600; }
+    .panel__actions { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); }
+    .mode { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); align-items: center; margin-bottom: var(--sn-space-3); }
     .none { font-weight: 400; color: var(--sn-text-muted); }
     @media (min-width: 768px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (min-width: 1200px) { .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -107,6 +128,7 @@ export class ConnectionPanelComponent {
 
   protected readonly canConfig = computed(() => (this.session.user(), this.session.hasPermission('messaging:config')));
   protected readonly status = computed(() => CONNECTION_STATUS[this.connection().status]);
+  protected readonly readiness = computed(() => READINESS[this.connection().readiness]);
   protected readonly providerLabel = computed(() => PROVIDER_LABELS[this.connection().provider]);
   protected readonly editOpen = signal(false);
   protected readonly busy = signal(false);
@@ -132,6 +154,37 @@ export class ConnectionPanelComponent {
     });
     this.formError.set(null);
     this.editOpen.set(true);
+  }
+
+  protected validate(): void {
+    this.busy.set(true);
+    this.savedNotice.set(null);
+    this.api.validateConnection().subscribe({
+      next: (c) => {
+        this.busy.set(false);
+        this.savedNotice.set(c.status === 'CONNECTED' ? 'Conexión validada. Esto no habilita el envío de mensajes.' : null);
+        this.saved.emit(c);
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.formError.set(errorMessage(e, 'No se pudo validar la conexión.'));
+      },
+    });
+  }
+
+  protected sync(): void {
+    this.busy.set(true);
+    this.savedNotice.set(null);
+    this.api.syncTemplates().subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.savedNotice.set(`Plantillas sincronizadas: ${r.updated} actualizada(s). Recargue la pestaña de plantillas para verlas.`);
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.savedNotice.set(errorMessage(e, 'No se pudo sincronizar las plantillas.'));
+      },
+    });
   }
 
   protected save(): void {

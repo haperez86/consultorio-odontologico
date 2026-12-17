@@ -10,6 +10,8 @@ import { WhatsappPage } from './whatsapp.page';
 const CONNECTION: Connection = {
   provider: 'SIMULATED', simulation: true, status: 'SIMULATED', displayPhone: null, displayName: null,
   wabaId: null, phoneNumberId: null, qualityRating: null, tokenConfigured: false, lastCheckedAt: null,
+  readiness: 'SIMULATION_ACTIVE', realSendEnabled: false, appSecretConfigured: false, verifyTokenConfigured: false,
+  allowedRecipients: 0, allowAnyRecipient: false, graphApiVersion: 'v24.0', lastCheckError: null,
 };
 const SETTINGS: MessagingSettings = {
   notificationsEnabled: false, notifyOnCreate: false, notifyOnCancel: false, notifyOnReschedule: false,
@@ -49,6 +51,26 @@ function setup(permissions: string[], messages: OutboundMessage[] = [message()],
 }
 
 describe('WhatsappPage', () => {
+  it('separates a validated real connection from enabled real sending and never shows secrets', () => {
+    const cloud: Connection = {
+      ...CONNECTION, provider: 'WHATSAPP_CLOUD', simulation: false, status: 'CONNECTED', tokenConfigured: true,
+      displayPhone: '*********4567', readiness: 'CONNECTION_VALIDATED', graphApiVersion: 'v24.0',
+    };
+    const { el } = setup(['messaging:read', 'messaging:config'], [], SETTINGS, cloud);
+    expect(el.textContent).toContain('Conexión real validada');
+    expect(el.textContent).toContain('no autoriza enviar mensajes');
+    expect(el.textContent).not.toContain('Envíos reales habilitados');
+    expect(el.textContent).toContain('Validar conexión');
+    expect(el.textContent).toContain('Sincronizar plantillas');
+    expect(el.textContent).toContain('4567');
+  });
+
+  it('shows real sending only when the server reports it', () => {
+    const cloud: Connection = { ...CONNECTION, provider: 'WHATSAPP_CLOUD', simulation: false, readiness: 'REAL_SEND_ENABLED', realSendEnabled: true };
+    const { el } = setup(['messaging:read'], [], SETTINGS, cloud);
+    expect(el.textContent).toContain('Envíos reales habilitados');
+  });
+
   it('shows the simulation notice and labels simulated messages as simulated', () => {
     const { el } = setup(['messaging:read']);
     expect(el.querySelector('h1')?.textContent).toBe('WhatsApp');
