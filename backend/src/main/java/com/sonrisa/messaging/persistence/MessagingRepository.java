@@ -247,6 +247,55 @@ public class MessagingRepository {
 				.param("appt", appointmentId).param("now", utc(now)).query(UUID.class).list();
 	}
 
+
+	// ---- provider notifications (webhooks) ----------------------------------------------------------
+
+	public Optional<OutboundMessage> findByProviderMessageId(String providerMessageId) {
+		return jdbc.sql("SELECT " + MESSAGE_COLUMNS + " FROM message_outbox WHERE provider_message_id = :p")
+				.param("p", providerMessageId).query(MessagingRepository::message).optional();
+	}
+
+	/**
+	 * Applies a provider status only when the row is still in {@code from} (optimistic guard), so concurrent or repeated
+	 * notifications change a message at most once. Returns false when nothing changed.
+	 */
+	public boolean applyProviderStatus(UUID id, MessageStatus from, MessageStatus to, String providerMessageId, Instant at,
+			String errorCode, String errorDetail, Instant now) {
+		return jdbc.sql("""
+				UPDATE message_outbox SET status = :to,
+				       provider_message_id = COALESCE(provider_message_id, :pmid),
+				       sent_at = CASE WHEN :to IN ('SENT', 'DELIVERED', 'READ') THEN COALESCE(sent_at, :at) ELSE sent_at END,
+				       delivered_at = CASE WHEN :to IN ('DELIVERED', 'READ') THEN COALESCE(delivered_at, :at) ELSE delivered_at END,
+				       read_at = CASE WHEN :to = 'READ' THEN COALESCE(read_at, :at) ELSE read_at END,
+				       error_code = :ecode, error_detail = :edetail, updated_at = :now
+				WHERE id = :id AND status = :from""")
+				.param("id", id).param("from", from.name()).param("to", to.name())
+				.param("pmid", providerMessageId, Types.VARCHAR).param("at", utc(at))
+				.param("ecode", errorCode, Types.VARCHAR).param("edetail", errorDetail, Types.VARCHAR)
+				.param("now", utc(now)).update() == 1;
+	}
+
+	/** Records the template approval Meta reported. Returns false when no template matches the name and language. */
+	public boolean updateTemplateStatus(String metaName, String language, String approvalStatus, String reason, Instant now) {
+		return jdbc.sql("""
+				UPDATE message_template SET approval_status = :status, status_reason = :reason, status_synced_at = :now,
+				       updated_at = :now
+				WHERE meta_name = :name AND language = :lang""")
+				.param("status", approvalStatus).param("reason", reason, Types.VARCHAR).param("now", utc(now))
+				.param("name", metaName).param("lang", language).update() == 1;
+	}
+
+	public void updateConnectionCheck(String status, String displayPhone, String displayName, String qualityRating, Instant now) {
+		jdbc.sql("""
+				UPDATE whatsapp_connection SET status = :status,
+				       display_phone = COALESCE(NULLIF(:phone, ''), display_phone),
+				       display_name = COALESCE(NULLIF(:name, ''), display_name),
+				       quality_rating = NULLIF(:quality, ''), last_checked_at = :now, updated_at = :now
+				WHERE id = 1""")
+				.param("status", status).param("phone", displayPhone, Types.VARCHAR).param("name", displayName, Types.VARCHAR)
+				.param("quality", qualityRating, Types.VARCHAR).param("now", utc(now)).update();
+	}
+
 	// ---- history ----------------------------------------------------------------------------------
 
 	public void addHistory(UUID outboxId, String status, String detail, Instant now) {

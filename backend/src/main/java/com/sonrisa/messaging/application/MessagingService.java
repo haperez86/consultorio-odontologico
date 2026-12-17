@@ -35,6 +35,8 @@ import com.sonrisa.messaging.domain.ProviderKind;
 import com.sonrisa.messaging.domain.StatusChange;
 import com.sonrisa.messaging.domain.WhatsAppConnection;
 import com.sonrisa.messaging.persistence.MessagingRepository;
+import com.sonrisa.messaging.provider.MetaCloudConfig;
+import com.sonrisa.messaging.provider.MetaGraphClient;
 import com.sonrisa.messaging.provider.WhatsAppCloudProvider;
 import com.sonrisa.patient.application.CommunicationCheck;
 import com.sonrisa.patient.application.PatientBrief;
@@ -62,11 +64,14 @@ public class MessagingService {
 	private final AuditService audit;
 	private final Clock clock;
 	private final WhatsAppCloudProvider cloud;
+	private final MetaCloudConfig metaConfig;
+	private final MetaGraphClient graph;
 	private final int maxAttempts;
 	private final String defaultCountryCode;
 
 	MessagingService(MessagingRepository repository, PatientService patients, ClinicService clinic, AuditService audit,
-			Clock clock, WhatsAppCloudProvider cloud, @Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
+			Clock clock, WhatsAppCloudProvider cloud, MetaCloudConfig metaConfig, MetaGraphClient graph,
+			@Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
 			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode) {
 		this.repository = repository;
 		this.patients = patients;
@@ -74,13 +79,21 @@ public class MessagingService {
 		this.audit = audit;
 		this.clock = clock;
 		this.cloud = cloud;
+		this.metaConfig = metaConfig;
+		this.graph = graph;
 		this.maxAttempts = maxAttempts;
 		this.defaultCountryCode = defaultCountryCode;
 	}
 
 	// ---- configuration ----------------------------------------------------------------------------
 
-	public record ConnectionView(WhatsAppConnection connection, boolean simulation, boolean tokenConfigured) {
+	/**
+	 * {@code readiness} says where the account stands: NOT_CONFIGURED, CONFIGURED_DISABLED, SIMULATION_ACTIVE,
+	 * CONNECTION_VALIDATED (Meta answered, sending still off) or REAL_SEND_ENABLED. A validated connection is never permission to send.
+	 */
+	public record ConnectionView(WhatsAppConnection connection, boolean simulation, boolean tokenConfigured, String readiness,
+			boolean realSendEnabled, boolean appSecretConfigured, boolean verifyTokenConfigured, int allowedRecipients,
+			boolean allowAnyRecipient, String graphApiVersion, String lastCheckError) {
 	}
 
 	public record ConnectionCommand(ProviderKind provider, String displayPhone, String displayName, String wabaId,
@@ -99,7 +112,86 @@ public class MessagingService {
 	@Transactional(readOnly = true)
 	public ConnectionView connection() {
 		WhatsAppConnection c = repository.connection();
-		return new ConnectionView(c, c.provider() == ProviderKind.SIMULATED, cloud.tokenConfigured());
+		return view(c, null);
+	}
+
+	private ConnectionView view(WhatsAppConnection c, String lastCheckError) {
+		boolean simulation = c.provider() == ProviderKind.SIMULATED;
+		String readiness;
+		if (simulation) {
+			readiness = "SIMULATION_ACTIVE";
+		}
+		else if (!cloud.tokenConfigured() || cloud.phoneNumberId().isBlank()) {
+			readiness = "NOT_CONFIGURED";
+		}
+		else if (cloud.ready() && repository.settings().notificationsEnabled()) {
+			readiness = "REAL_SEND_ENABLED";
+		}
+		else if ("CONNECTED".equals(c.status())) {
+			readiness = "CONNECTION_VALIDATED";
+		}
+		else {
+			readiness = "CONFIGURED_DISABLED";
+		}
+		return new ConnectionView(c, simulation, cloud.tokenConfigured(), readiness, metaConfig.realSendEnabled(),
+				metaConfig.hasAppSecret(), metaConfig.hasVerifyToken(), metaConfig.allowedRecipientCount(),
+				metaConfig.allowAnyRecipient(), metaConfig.apiVersion(), lastCheckError);
+	}
+
+	/**
+	 * Asks Meta (read-only) for the business number's data. It proves the credentials work; it neither sends anything nor
+	 * enables sending. A failure leaves the status ERROR and returns why, never the token.
+	 */
+	@Transactional
+	public ConnectionView validateConnection(SonrisaUserDetails actor) {
+		WhatsAppConnection c = repository.connection();
+		if (c.provider() != ProviderKind.WHATSAPP_CLOUD) {
+			throw new ApiException(HttpStatus.CONFLICT, "Seleccione el proveedor WhatsApp Cloud API para validar la conexión.");
+		}
+		if (!cloud.tokenConfigured() || cloud.phoneNumberId().isBlank()) {
+			throw new ApiException(HttpStatus.CONFLICT, "Faltan el token de acceso o el identificador del número en el servidor.");
+		}
+		Instant now = Instant.now(clock);
+		String error = null;
+		String status = "CONNECTED";
+		try {
+			MetaGraphClient.PhoneInfo info = graph.phoneInfo(cloud.phoneNumberId());
+			repository.updateConnectionCheck(status, info.displayPhone(), info.verifiedName(), info.qualityRating(), now);
+		}
+		catch (MetaGraphClient.MetaApiException ex) {
+			status = "ERROR";
+			error = ex.internalCode();
+			repository.updateConnectionCheck(status, null, null, null, now);
+		}
+		audit.record(AuditEventType.MESSAGING_CONNECTION_CHANGED, error == null ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE,
+				actor.id(), actor.email(), null, Map.of("provider", ProviderKind.WHATSAPP_CLOUD.name(), "status", status));
+		return view(repository.connection(), error);
+	}
+
+	/** Reads the approval status Meta holds for the clinic's templates and stores it. Returns how many templates changed status. */
+	@Transactional
+	public int syncTemplates(SonrisaUserDetails actor) {
+		WhatsAppConnection c = repository.connection();
+		String waba = c.wabaId() != null && !c.wabaId().isBlank() ? c.wabaId() : metaConfig.envWabaId();
+		if (c.provider() != ProviderKind.WHATSAPP_CLOUD || !cloud.tokenConfigured() || waba.isBlank()) {
+			throw new ApiException(HttpStatus.CONFLICT, "Faltan el proveedor Meta, el token o el identificador de la cuenta (WABA ID).");
+		}
+		Instant now = Instant.now(clock);
+		int updated = 0;
+		try {
+			for (MetaGraphClient.RemoteTemplate t : graph.templates(waba)) {
+				var mapped = MetaTemplateStatus.map(t.status());
+				if (mapped.isPresent() && repository.updateTemplateStatus(t.name(), t.language(), mapped.get(), null, now)) {
+					updated++;
+				}
+			}
+		}
+		catch (MetaGraphClient.MetaApiException ex) {
+			throw new ApiException(HttpStatus.BAD_GATEWAY, "No se pudo consultar las plantillas en Meta (" + ex.internalCode() + ").");
+		}
+		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				Map.of("templatesSynced", updated));
+		return updated;
 	}
 
 	@Transactional

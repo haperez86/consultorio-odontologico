@@ -161,11 +161,23 @@ public class OutboxDispatcher {
 			return block(message, "TEMPLATE_NOT_APPROVED", now);
 		}
 
+		if (!provider.recipientAllowed(phone.get())) {
+			return block(message, "RECIPIENT_NOT_ALLOWED", now);
+		}
+		Map<String, String> variables = Map.of();
+		if (provider.kind() == ProviderKind.WHATSAPP_CLOUD) {
+			Optional<Map<String, String>> extracted = TemplateVariables.extract(template.bodyPreview(), message.renderedText());
+			if (extracted.isEmpty()) {
+				return block(message, "TEMPLATE_RENDER_MISMATCH", now);
+			}
+			variables = extracted.get();
+		}
+
 		// (2) provider call, outside any transaction.
 		SendResult result;
 		try {
 			result = provider.send(new OutboundRequest(message.dedupeKey(), template.metaName(), template.language(),
-					Map.of(), phone.get(), message.renderedText()));
+					variables, phone.get(), message.renderedText()));
 		}
 		catch (RuntimeException ex) {
 			result = SendResult.failure("PROVIDER_ERROR", "El proveedor falló de forma inesperada.", true);
@@ -213,9 +225,11 @@ public class OutboxDispatcher {
 		MessageStatus terminal = result.retryable() ? MessageStatus.DEAD : MessageStatus.FAILED;
 		repository.recordSendResult(message.id(), terminal, null, null, null, null, result.errorCode(),
 				result.errorDetail(), now);
-		repository.addHistory(message.id(), terminal.name(),
-				terminal == MessageStatus.DEAD ? "Intentos agotados (" + result.errorCode() + ")" : "Falla permanente (" + result.errorCode() + ")",
-				now);
+		String detail = terminal == MessageStatus.DEAD ? "Intentos agotados (" + result.errorCode() + ")"
+				: SendResult.OUTCOME_UNKNOWN.equals(result.errorCode())
+						? "Resultado incierto: Meta pudo haber recibido el mensaje. Revise el estado antes de reintentar."
+						: "Falla permanente (" + result.errorCode() + ")";
+		repository.addHistory(message.id(), terminal.name(), detail, now);
 		audit.record(AuditEventType.MESSAGE_FAILED, AuditOutcome.FAILURE, null, null, null,
 				MessagingService.auditDetails(message.id(), message.kind(), message.appointmentId(), message.provider(),
 						result.errorCode()));

@@ -60,7 +60,7 @@ class SecurityConfig {
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(csrfRepository)
 						// Remote signing carries no cookie: the one-time token and OTP in the body are the only credential.
-						.ignoringRequestMatchers("/api/public/signing/**")
+						.ignoringRequestMatchers("/api/public/signing/**", "/api/public/whatsapp/webhook")
 						// The token only travels in the cookie and the header, so no BREACH masking is needed.
 						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
 				.securityContext(context -> context.securityContextRepository(contextRepository))
@@ -78,6 +78,9 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, "/api/public/branding").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/public/signing/open", "/api/public/signing/document",
 								"/api/public/signing/sign", "/api/public/signing/reject").permitAll()
+						// Meta's webhooks: no session; the verify token (GET) and the HMAC signature (POST) are checked in the controller.
+						.requestMatchers(HttpMethod.GET, "/api/public/whatsapp/webhook").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/public/whatsapp/webhook").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
 						.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/change-password")

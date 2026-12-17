@@ -25,8 +25,8 @@ public class PrivacyRepository {
 
 	private static final String PREFERENCE_SELECT = """
 			SELECT c.id, c.patient_id, c.channel, c.status, c.source, c.note, c.recorded_at,
-			       u.display_name AS recorded_by_name
-			FROM communication_preference c JOIN app_user u ON u.id = c.recorded_by""";
+			       COALESCE(u.display_name, 'Paciente (por WhatsApp)') AS recorded_by_name
+			FROM communication_preference c LEFT JOIN app_user u ON u.id = c.recorded_by""";
 
 	private final JdbcClient jdbc;
 
@@ -68,7 +68,7 @@ public class PrivacyRepository {
 				INSERT INTO communication_preference (id, patient_id, channel, status, source, note, recorded_by)
 				VALUES (:id, :patientId, :channel, :status, :source, :note, :recordedBy)""")
 				.param("id", id).param("patientId", patientId).param("channel", channel).param("status", status)
-				.param("source", source).param("note", note).param("recordedBy", recordedBy).update();
+				.param("source", source).param("note", note).param("recordedBy", recordedBy, java.sql.Types.OTHER).update();
 	}
 
 	/** Most recent first. */

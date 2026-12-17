@@ -15,6 +15,17 @@ public record SendResult(boolean accepted, String providerMessageId, boolean del
 		return new SendResult(true, providerMessageId, true, null, null, false);
 	}
 
+	/**
+	 * The request may have reached the provider but its answer was lost (timeout, broken connection). It is NOT retryable on
+	 * its own: sending again could deliver the message twice. An administrator retries by hand after checking the delivery
+	 * state, or a provider status notification resolves it.
+	 */
+	public static SendResult unknown(String errorDetail) {
+		return new SendResult(false, null, false, OUTCOME_UNKNOWN, errorDetail, false);
+	}
+
+	public static final String OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN";
+
 	public static SendResult failure(String errorCode, String errorDetail, boolean retryable) {
 		return new SendResult(false, null, false, errorCode, errorDetail, retryable);
 	}

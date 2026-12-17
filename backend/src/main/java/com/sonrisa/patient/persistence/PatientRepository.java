@@ -198,4 +198,13 @@ public class PatientRepository {
 				rs.getBoolean("rep_in_force"), rs.getObject("created_at", OffsetDateTime.class).toInstant(),
 				rs.getObject("updated_at", OffsetDateTime.class).toInstant());
 	}
+
+	/** Ids of patients whose phone or secondary phone ends in these digits (the last ten of an E.164 number). */
+	public List<UUID> idsByPhoneSuffix(String lastDigits) {
+		return jdbc.sql("""
+				SELECT id FROM patient
+				WHERE right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), :n) = :d
+				   OR right(regexp_replace(COALESCE(secondary_phone, ''), '\\D', '', 'g'), :n) = :d""")
+				.param("n", lastDigits.length()).param("d", lastDigits).query(UUID.class).list();
+	}
 }

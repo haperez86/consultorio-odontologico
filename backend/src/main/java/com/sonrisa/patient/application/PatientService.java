@@ -240,6 +240,16 @@ public class PatientService {
 		return phone == null || phone.isBlank() ? Optional.empty() : Optional.of(phone);
 	}
 
+	/** Patients reachable at this number (matched on its last ten digits). Used to attribute an inbound WhatsApp reply. */
+	@Transactional(readOnly = true)
+	public List<UUID> idsByPhone(String phoneDigits) {
+		String digits = phoneDigits == null ? "" : phoneDigits.replaceAll("\\D", "");
+		if (digits.length() < 7) {
+			return List.of();
+		}
+		return patients.idsByPhoneSuffix(digits.length() > 10 ? digits.substring(digits.length() - 10) : digits);
+	}
+
 	/** The patient, 404 if it does not exist or 409 if it is inactive. */
 	@Transactional(readOnly = true)
 	public PatientBrief requireActive(UUID id) {

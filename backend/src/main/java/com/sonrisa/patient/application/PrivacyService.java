@@ -131,6 +131,28 @@ public class PrivacyService {
 		return privacy.findPreference(id).orElseThrow();
 	}
 
+	/**
+	 * Withdrawal requested by the patient themselves through WhatsApp (BAJA/STOP): there is no application user. Idempotent: it
+	 * does nothing when the channel is already OPT_OUT. Returns whether a new row was recorded.
+	 */
+	@Transactional
+	public boolean recordOptOutFromPatient(UUID patientId, String channel, String source, String note) {
+		requirePatient(patientId);
+		if (privacy.latestPreference(patientId, channel).filter(p -> "OPT_OUT".equals(p.status())).isPresent()) {
+			return false;
+		}
+		UUID id = UUID.randomUUID();
+		privacy.insertPreference(id, patientId, channel, "OPT_OUT", source, note, null);
+		Map<String, Object> details = new LinkedHashMap<>();
+		details.put("patientId", patientId.toString());
+		details.put("preferenceId", id.toString());
+		details.put("channel", channel);
+		details.put("status", "OPT_OUT");
+		details.put("source", source);
+		audit.record(AuditEventType.COMMUNICATION_PREFERENCE_RECORDED, AuditOutcome.SUCCESS, null, null, null, details);
+		return true;
+	}
+
 	private void requirePatient(UUID patientId) {
 		if (patients.find(patientId, patientService.today()).isEmpty()) {
 			throw new ApiException(HttpStatus.NOT_FOUND, "El paciente no existe.");

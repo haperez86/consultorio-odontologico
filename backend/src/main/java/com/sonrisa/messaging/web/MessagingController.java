@@ -60,11 +60,23 @@ class MessagingController {
 
 	record ConnectionResponse(ProviderKind provider, boolean simulation, String status, String displayPhone,
 			String displayName, String wabaId, String phoneNumberId, String qualityRating, boolean tokenConfigured,
-			Instant lastCheckedAt) {
+			Instant lastCheckedAt, String readiness, boolean realSendEnabled, boolean appSecretConfigured,
+			boolean verifyTokenConfigured, int allowedRecipients, boolean allowAnyRecipient, String graphApiVersion,
+			String lastCheckError) {
 		static ConnectionResponse of(ConnectionView v) {
 			var c = v.connection();
-			return new ConnectionResponse(c.provider(), v.simulation(), c.status(), c.displayPhone(), c.displayName(),
-					c.wabaId(), c.phoneNumberId(), c.qualityRating(), v.tokenConfigured(), c.lastCheckedAt());
+			return new ConnectionResponse(c.provider(), v.simulation(), c.status(), maskPhone(c.displayPhone()), c.displayName(),
+					c.wabaId(), c.phoneNumberId(), c.qualityRating(), v.tokenConfigured(), c.lastCheckedAt(), v.readiness(),
+					v.realSendEnabled(), v.appSecretConfigured(), v.verifyTokenConfigured(), v.allowedRecipients(),
+					v.allowAnyRecipient(), v.graphApiVersion(), v.lastCheckError());
+		}
+
+		/** The clinic's business number is shown masked (last four digits). */
+		private static String maskPhone(String phone) {
+			if (phone == null || phone.length() < 5) {
+				return phone;
+			}
+			return "*".repeat(phone.length() - 4) + phone.substring(phone.length() - 4);
 		}
 	}
 
@@ -123,6 +135,21 @@ class MessagingController {
 			@org.springframework.validation.annotation.Validated @RequestBody ConnectionRequest body) {
 		return ConnectionResponse.of(service.updateConnection(actor,
 				new ConnectionCommand(body.provider(), body.displayPhone(), body.displayName(), body.wabaId(), body.phoneNumberId())));
+	}
+
+	@PostMapping("/connection/validate")
+	@PreAuthorize("hasAuthority('messaging:config')")
+	ConnectionResponse validateConnection(@AuthenticationPrincipal SonrisaUserDetails actor) {
+		return ConnectionResponse.of(service.validateConnection(actor));
+	}
+
+	record SyncResponse(int updated) {
+	}
+
+	@PostMapping("/templates/sync")
+	@PreAuthorize("hasAuthority('messaging:config')")
+	SyncResponse syncTemplates(@AuthenticationPrincipal SonrisaUserDetails actor) {
+		return new SyncResponse(service.syncTemplates(actor));
 	}
 
 	@GetMapping("/settings")
