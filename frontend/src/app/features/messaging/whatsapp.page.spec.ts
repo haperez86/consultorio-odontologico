@@ -1,0 +1,166 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it } from 'vitest';
+import { SessionService } from '../../core/auth/session.service';
+import { Connection, MessageTemplate, MessagingSettings, OutboundMessage } from './messaging.models';
+import { WhatsappPage } from './whatsapp.page';
+
+const CONNECTION: Connection = {
+  provider: 'SIMULATED', simulation: true, status: 'SIMULATED', displayPhone: null, displayName: null,
+  wabaId: null, phoneNumberId: null, qualityRating: null, tokenConfigured: false, lastCheckedAt: null,
+};
+const SETTINGS: MessagingSettings = {
+  notificationsEnabled: false, notifyOnCreate: false, notifyOnCancel: false, notifyOnReschedule: false,
+  remindersEnabled: false, reminderLeadMinutes: null, sendWindowStart: null, sendWindowEnd: null,
+  simulationOutcome: 'DELIVER', maxAttempts: 3,
+};
+const TEMPLATE: MessageTemplate = {
+  id: 't-1', code: 'appointment_reminder', kind: 'REMINDER', metaName: null, language: 'es', category: 'UTILITY',
+  approvalStatus: 'DRAFT', bodyPreview: 'Hola {{1}}, te recordamos tu cita.', variables: ['nombre'], active: true,
+};
+function message(over: Partial<OutboundMessage> = {}): OutboundMessage {
+  return {
+    id: 'm-1', kind: 'REMINDER', status: 'DELIVERED', simulated: true, provider: 'SIMULATED', patientId: 'p-1',
+    patientName: 'Paciente Demo', appointmentId: 'a-1', toPhoneMasked: '+57 *** *** 1234', renderedText: null,
+    attempts: 1, maxAttempts: 3, errorCode: null, errorDetail: null, blockedReason: null, scheduledFor: null,
+    createdAt: '2026-12-16T10:00:00Z', sentAt: null, deliveredAt: null, providerMessageId: 'DEMO-1', ...over,
+  };
+}
+
+function setup(permissions: string[], messages: OutboundMessage[] = [message()], settings = SETTINGS, connection = CONNECTION) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: SessionService, useValue: { user: () => ({ id: 'me' }), hasPermission: (p: string) => permissions.includes(p) } },
+    ],
+  });
+  const fixture = TestBed.createComponent(WhatsappPage);
+  const http = TestBed.inject(HttpTestingController);
+  fixture.detectChanges();
+  http.expectOne('/api/messaging/connection').flush(connection);
+  fixture.detectChanges();
+  http.expectOne('/api/messaging/settings').flush(settings);
+  http.expectOne('/api/messaging/templates').flush([TEMPLATE]);
+  http.expectOne((r) => r.url === '/api/messaging/messages').flush(messages);
+  fixture.detectChanges();
+  return { fixture, http, el: fixture.nativeElement as HTMLElement };
+}
+
+describe('WhatsappPage', () => {
+  it('shows the simulation notice and labels simulated messages as simulated', () => {
+    const { el } = setup(['messaging:read']);
+    expect(el.querySelector('h1')?.textContent).toBe('WhatsApp');
+    expect(el.querySelector('[role=status]')?.textContent).toContain('SIMULACIÓN: no se envía ningún mensaje real a pacientes.');
+    expect(el.textContent).toContain('Entregado (simulado)');
+    const badges = Array.from(el.querySelectorAll('sn-status-badge')).map((b) => b.textContent ?? '');
+    expect(badges.some((t) => /Entregado/.test(t) && !t.includes('(simulado)'))).toBe(false);
+  });
+
+  it('shows notifications disabled and undefined values by default, plus the draft template', () => {
+    const { el } = setup(['messaging:read']);
+    expect(el.textContent).toContain('Desactivadas');
+    expect(el.textContent).toContain('Sin definir (lo decide el consultorio)');
+    expect(el.textContent).toContain('No configurado');
+    expect(el.textContent).toContain('Borrador (sin aprobación de Meta)');
+    expect(el.textContent).toContain('Hola {{1}}, te recordamos tu cita.');
+  });
+
+  it('hides edit and queue actions without config and send permissions', () => {
+    const { el } = setup(['messaging:read'], [message({ status: 'FAILED' })]);
+    expect(el.textContent).not.toContain('Editar conexión');
+    expect(el.textContent).not.toContain('Editar notificaciones');
+    expect(el.textContent).not.toContain('Procesar cola ahora');
+    expect(el.textContent).not.toContain('Reintentar el mensaje');
+    expect(el.querySelector('[aria-label^="Reintentar"]')).toBeNull();
+    expect(el.textContent).toContain('Ver historial');
+  });
+
+  it('shows edit controls and the queue actions with the matching permissions', () => {
+    const { el } = setup(['messaging:read', 'messaging:config', 'messaging:send'], [message({ status: 'FAILED' }), message({ id: 'm-2', status: 'PENDING' })]);
+    expect(el.textContent).toContain('Editar conexión');
+    expect(el.textContent).toContain('Editar notificaciones');
+    expect(el.textContent).toContain('Procesar cola ahora');
+    expect(el.querySelector('[aria-label="Reintentar el mensaje de Paciente Demo"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Cancelar el mensaje de Paciente Demo"]')).not.toBeNull();
+  });
+
+  it('sends the edited settings with PUT /settings', () => {
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:config']);
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Editar notificaciones')) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const lead = document.querySelector('#wa-lead') as HTMLInputElement;
+    lead.value = '120';
+    lead.dispatchEvent(new Event('input'));
+    const master = document.querySelector('input[type=checkbox]') as HTMLInputElement;
+    master.click();
+    fixture.detectChanges();
+    (document.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const req = http.expectOne('/api/messaging/settings');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({
+      notificationsEnabled: true, notifyOnCreate: false, notifyOnCancel: false, notifyOnReschedule: false,
+      remindersEnabled: false, reminderLeadMinutes: 120, sendWindowStart: null, sendWindowEnd: null, simulationOutcome: 'DELIVER',
+    });
+    req.flush({ ...SETTINGS, notificationsEnabled: true, reminderLeadMinutes: 120 });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Activas');
+    expect(el.textContent).toContain('120 minutos antes');
+  });
+
+  it('rejects an incomplete send window without calling the backend', () => {
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:config']);
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Editar notificaciones')) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const start = document.querySelector('#wa-win-start') as HTMLInputElement;
+    start.value = '08:00';
+    start.dispatchEvent(new Event('input'));
+    (document.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    http.expectNone('/api/messaging/settings');
+    expect(document.body.textContent).toContain('Indica el inicio y el fin de la ventana de envío');
+  });
+
+  it('shows the queue processing result in a status notice', () => {
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:send']);
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Procesar cola ahora')) as HTMLButtonElement).click();
+    const req = http.expectOne('/api/messaging/messages/process');
+    expect(req.request.method).toBe('POST');
+    req.flush({ processed: 4, sent: 2, failed: 1, blocked: 1, retried: 0 });
+    http.expectOne((r) => r.url === '/api/messaging/messages').flush([]);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Cola procesada: 4 procesados, 2 enviados, 1 fallidos, 1 bloqueados, 0 reintentados.');
+    expect(el.textContent).toContain('No hay mensajes registrados');
+  });
+
+  it('shows a plain reason for blocked messages and filters by status', () => {
+    const { fixture, http, el } = setup(['messaging:read'], [message({ status: 'BLOCKED', blockedReason: 'NO_OPT_IN' })]);
+    expect(el.textContent).toContain('Bloqueado (simulado)');
+    expect(el.textContent).toContain('El paciente no autorizó recibir mensajes por WhatsApp.');
+    const select = el.querySelector('#wa-filter') as HTMLSelectElement;
+    select.value = 'FAILED';
+    select.dispatchEvent(new Event('change'));
+    const req = http.expectOne((r) => r.url === '/api/messaging/messages');
+    expect(req.request.params.get('status')).toBe('FAILED');
+    req.flush([]);
+    fixture.detectChanges();
+  });
+
+  it('shows the error state with retry when the connection cannot be loaded', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: SessionService, useValue: { user: () => ({ id: 'me' }), hasPermission: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(WhatsappPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne('/api/messaging/connection').flush({ detail: 'Sin acceso.' }, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Sin acceso.');
+    expect(el.textContent).toContain('Reintentar');
+  });
+});

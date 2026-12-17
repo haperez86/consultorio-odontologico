@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ import com.sonrisa.catalog.application.ServiceSummary;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.patient.application.PatientBrief;
 import com.sonrisa.patient.application.PatientService;
+import com.sonrisa.shared.messaging.AppointmentMessageEvent;
 import com.sonrisa.shared.web.ApiException;
 
 /**
@@ -51,15 +53,18 @@ public class AppointmentService {
 	private final AgendaAudit audit;
 	private final Clock clock;
 	private final long reminderLeadHours;
+	private final ApplicationEventPublisher events;
 
 	AppointmentService(AppointmentRepository repository, PatientService patients, CatalogService catalog,
-			AgendaAudit audit, Clock clock, @Value("${sonrisa.agenda.reminder-lead-hours:24}") long reminderLeadHours) {
+			AgendaAudit audit, Clock clock, @Value("${sonrisa.agenda.reminder-lead-hours:24}") long reminderLeadHours,
+			ApplicationEventPublisher events) {
 		this.repository = repository;
 		this.patients = patients;
 		this.catalog = catalog;
 		this.audit = audit;
 		this.clock = clock;
 		this.reminderLeadHours = reminderLeadHours;
+		this.events = events;
 	}
 
 	// ---- queries ----------------------------------------------------------------------------------
@@ -106,6 +111,8 @@ public class AppointmentService {
 				endsAt, null, actor.id());
 		Appointment created = find(id);
 		audit.record(AuditEventType.APPOINTMENT_CREATED, actor, created, Map.of("status", created.status().name()));
+		events.publishEvent(new AppointmentMessageEvent(AppointmentMessageEvent.Kind.CREATED, id, created.patientId(),
+				created.startsAt(), actor.id()));
 		return views(List.of(created), true).get(0);
 	}
 
@@ -148,6 +155,8 @@ public class AppointmentService {
 		changeStatus(current, to, Instant.now(clock), cleanReason);
 		if (to == AppointmentStatus.CANCELADA) {
 			repository.cancelActiveReminder(id);
+			events.publishEvent(new AppointmentMessageEvent(AppointmentMessageEvent.Kind.CANCELLED, id, current.patientId(),
+					current.startsAt(), actor.id()));
 		}
 		repository.insertEvent(id, "STATUS_CHANGED", current.status(), to, null, null, null, null, cleanReason,
 				actor.id());
@@ -194,6 +203,10 @@ public class AppointmentService {
 		extra.put("fromStatus", old.status().name());
 		extra.put("toStatus", AppointmentStatus.PROGRAMADA.name());
 		audit.record(AuditEventType.APPOINTMENT_RESCHEDULED, actor, created, extra);
+		events.publishEvent(new AppointmentMessageEvent(AppointmentMessageEvent.Kind.SUPERSEDED, old.id(), old.patientId(),
+				old.startsAt(), actor.id()));
+		events.publishEvent(new AppointmentMessageEvent(AppointmentMessageEvent.Kind.RESCHEDULED, newId, created.patientId(),
+				created.startsAt(), actor.id()));
 		return views(List.of(created), true).get(0);
 	}
 

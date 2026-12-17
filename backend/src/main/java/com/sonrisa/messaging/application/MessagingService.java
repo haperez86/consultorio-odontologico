@@ -1,0 +1,322 @@
+package com.sonrisa.messaging.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.sonrisa.audit.application.AuditService;
+import com.sonrisa.audit.domain.AuditEventType;
+import com.sonrisa.audit.domain.AuditOutcome;
+import com.sonrisa.clinic.application.ClinicService;
+import com.sonrisa.identity.domain.SonrisaUserDetails;
+import com.sonrisa.messaging.domain.MessageKind;
+import com.sonrisa.messaging.domain.MessageStatus;
+import com.sonrisa.messaging.domain.MessageTemplate;
+import com.sonrisa.messaging.domain.MessagingSettings;
+import com.sonrisa.messaging.domain.MessagingSettings.SimulationOutcome;
+import com.sonrisa.messaging.domain.OutboundMessage;
+import com.sonrisa.messaging.domain.ProviderKind;
+import com.sonrisa.messaging.domain.StatusChange;
+import com.sonrisa.messaging.domain.WhatsAppConnection;
+import com.sonrisa.messaging.persistence.MessagingRepository;
+import com.sonrisa.messaging.provider.WhatsAppCloudProvider;
+import com.sonrisa.patient.application.CommunicationCheck;
+import com.sonrisa.patient.application.PatientBrief;
+import com.sonrisa.patient.application.PatientService;
+import com.sonrisa.shared.messaging.AppointmentMessageEvent;
+import com.sonrisa.shared.web.ApiException;
+
+/**
+ * Messaging application service: configuration, the outbox (enqueue, idempotent) and manual operations. It listens to the
+ * agenda's {@link AppointmentMessageEvent}s inside the agenda's own transaction, so a message exists if and only if the
+ * appointment change committed. Sending is done later by {@link OutboxDispatcher}, never here.
+ */
+@Service
+public class MessagingService {
+
+	private static final Logger log = LoggerFactory.getLogger(MessagingService.class);
+	private static final String CHANNEL = "WHATSAPP";
+	private static final String LANGUAGE = "es";
+	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+
+	private final MessagingRepository repository;
+	private final PatientService patients;
+	private final ClinicService clinic;
+	private final AuditService audit;
+	private final Clock clock;
+	private final WhatsAppCloudProvider cloud;
+	private final int maxAttempts;
+	private final String defaultCountryCode;
+
+	MessagingService(MessagingRepository repository, PatientService patients, ClinicService clinic, AuditService audit,
+			Clock clock, WhatsAppCloudProvider cloud, @Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
+			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode) {
+		this.repository = repository;
+		this.patients = patients;
+		this.clinic = clinic;
+		this.audit = audit;
+		this.clock = clock;
+		this.cloud = cloud;
+		this.maxAttempts = maxAttempts;
+		this.defaultCountryCode = defaultCountryCode;
+	}
+
+	// ---- configuration ----------------------------------------------------------------------------
+
+	public record ConnectionView(WhatsAppConnection connection, boolean simulation, boolean tokenConfigured) {
+	}
+
+	public record ConnectionCommand(ProviderKind provider, String displayPhone, String displayName, String wabaId,
+			String phoneNumberId) {
+	}
+
+	public record SettingsCommand(boolean notificationsEnabled, boolean notifyOnCreate, boolean notifyOnCancel,
+			boolean notifyOnReschedule, boolean remindersEnabled, Integer reminderLeadMinutes, LocalTime sendWindowStart,
+			LocalTime sendWindowEnd, SimulationOutcome simulationOutcome) {
+	}
+
+	public int maxAttempts() {
+		return maxAttempts;
+	}
+
+	@Transactional(readOnly = true)
+	public ConnectionView connection() {
+		WhatsAppConnection c = repository.connection();
+		return new ConnectionView(c, c.provider() == ProviderKind.SIMULATED, cloud.tokenConfigured());
+	}
+
+	@Transactional
+	public ConnectionView updateConnection(SonrisaUserDetails actor, ConnectionCommand command) {
+		if (command.provider() == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el proveedor.");
+		}
+		String phone = blankToNull(command.displayPhone());
+		if (phone != null && !phone.matches("\\+?[0-9 ()-]{7,20}")) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "El número comercial no es válido.");
+		}
+		String waba = blankToNull(command.wabaId());
+		String phoneNumberId = blankToNull(command.phoneNumberId());
+		String status = command.provider() == ProviderKind.SIMULATED ? "SIMULATED"
+				: (waba != null && phoneNumberId != null && cloud.tokenConfigured() ? "PENDING" : "NOT_CONFIGURED");
+		repository.updateConnection(command.provider(), status, phone, blankToNull(command.displayName()), waba,
+				phoneNumberId, actor.id());
+		// Never audit values that could identify the account: only what changed in kind.
+		audit.record(AuditEventType.MESSAGING_CONNECTION_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				Map.of("provider", command.provider().name(), "status", status));
+		return connection();
+	}
+
+	@Transactional(readOnly = true)
+	public MessagingSettings settings() {
+		return repository.settings();
+	}
+
+	@Transactional
+	public MessagingSettings updateSettings(SonrisaUserDetails actor, SettingsCommand c) {
+		if (c.reminderLeadMinutes() != null && c.reminderLeadMinutes() <= 0) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "La anticipación del recordatorio debe ser mayor que cero.");
+		}
+		if ((c.sendWindowStart() == null) != (c.sendWindowEnd() == null)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el inicio y el fin de la ventana de envío, o ninguno.");
+		}
+		if (c.sendWindowStart() != null && c.sendWindowStart().equals(c.sendWindowEnd())) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "La ventana de envío no puede tener el mismo inicio y fin.");
+		}
+		if (c.simulationOutcome() == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el resultado de la simulación.");
+		}
+		MessagingSettings next = new MessagingSettings(c.notificationsEnabled(), c.notifyOnCreate(), c.notifyOnCancel(),
+				c.notifyOnReschedule(), c.remindersEnabled(), c.reminderLeadMinutes(), c.sendWindowStart(),
+				c.sendWindowEnd(), c.simulationOutcome());
+		MessagingSettings before = repository.settings();
+		repository.updateSettings(next, actor.id());
+		Map<String, Object> details = new LinkedHashMap<>();
+		details.put("notificationsEnabled", before.notificationsEnabled() + "->" + next.notificationsEnabled());
+		details.put("notifyOnCreate", next.notifyOnCreate());
+		details.put("notifyOnCancel", next.notifyOnCancel());
+		details.put("notifyOnReschedule", next.notifyOnReschedule());
+		details.put("remindersEnabled", next.remindersEnabled());
+		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				details);
+		return next;
+	}
+
+	@Transactional(readOnly = true)
+	public List<MessageTemplate> templates() {
+		return repository.templates();
+	}
+
+	// ---- reading ----------------------------------------------------------------------------------
+
+	@Transactional(readOnly = true)
+	public List<OutboundMessage> messages(MessageStatus status, UUID appointmentId, UUID patientId, int limit) {
+		return repository.list(status, appointmentId, patientId, Math.min(Math.max(limit, 1), 200));
+	}
+
+	@Transactional(readOnly = true)
+	public OutboundMessage message(UUID id) {
+		return repository.find(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "El mensaje no existe."));
+	}
+
+	@Transactional(readOnly = true)
+	public List<StatusChange> history(UUID id) {
+		message(id);
+		return repository.history(id);
+	}
+
+	// ---- enqueue (idempotent) ---------------------------------------------------------------------
+
+	/**
+	 * Agenda hook. Runs in the agenda's transaction. A failure here must never break the appointment, so unexpected errors are
+	 * logged (without personal data) and swallowed.
+	 */
+	@EventListener
+	public void onAppointmentEvent(AppointmentMessageEvent event) {
+		try {
+			Instant now = Instant.now(clock);
+			switch (event.kind()) {
+				case CREATED -> enqueue(MessageKind.CREATED_NOTICE, event.appointmentId(), event.patientId(),
+						event.startsAt(), event.actorUserId(), now);
+				case CANCELLED -> {
+					withdrawPending(event.appointmentId(), now);
+					enqueue(MessageKind.CANCELLED_NOTICE, event.appointmentId(), event.patientId(), event.startsAt(),
+							event.actorUserId(), now);
+				}
+				case RESCHEDULED -> enqueue(MessageKind.RESCHEDULED_NOTICE, event.appointmentId(), event.patientId(),
+						event.startsAt(), event.actorUserId(), now);
+				case SUPERSEDED -> withdrawPending(event.appointmentId(), now);
+			}
+		}
+		catch (RuntimeException ex) {
+			log.error("Could not queue the {} message for appointment {}", event.kind(), event.appointmentId(), ex);
+		}
+	}
+
+	/**
+	 * Queues one message. Returns empty when the kind is switched off (everything is off by default) and the existing
+	 * message when the same request was already made (idempotency by {@code dedupe_key}).
+	 */
+	@Transactional
+	public Optional<OutboundMessage> enqueue(MessageKind kind, UUID appointmentId, UUID patientId, Instant startsAt,
+			UUID actorUserId, Instant now) {
+		MessagingSettings settings = repository.settings();
+		if (!settings.allows(kind)) {
+			return Optional.empty();
+		}
+		String dedupe = kind.name() + ":" + appointmentId + (kind == MessageKind.REMINDER ? ":" + startsAt.getEpochSecond() : "");
+		Optional<OutboundMessage> existing = repository.findByDedupeKey(dedupe);
+		if (existing.isPresent()) {
+			return existing;
+		}
+		ProviderKind provider = repository.connection().provider();
+		Optional<MessageTemplate> template = repository.templateFor(kind, LANGUAGE).filter(MessageTemplate::active);
+		String blocked = template.isEmpty() ? "TEMPLATE_UNAVAILABLE" : null;
+		CommunicationCheck check = patients.communicationAllowed(patientId, CHANNEL);
+		if (blocked == null && !check.allowed()) {
+			blocked = check.reason();
+		}
+		Optional<String> phone = patients.contactPhone(patientId).flatMap(p -> PhoneNormalizer.toE164(p, defaultCountryCode));
+		if (blocked == null && phone.isEmpty()) {
+			blocked = "INVALID_PHONE";
+		}
+		String masked = phone.map(PhoneNormalizer::mask).orElse(null);
+		String text = template.map(t -> render(t, patientId, startsAt)).orElse(null);
+		UUID id = UUID.randomUUID();
+		MessageStatus status = blocked == null ? MessageStatus.PENDING : MessageStatus.BLOCKED;
+		boolean created = repository.insertMessage(id, kind, appointmentId, patientId, template.map(MessageTemplate::id).orElse(null),
+				masked, text, status, blocked, dedupe, provider, now, actorUserId, now);
+		if (!created) {
+			return repository.findByDedupeKey(dedupe);
+		}
+		repository.addHistory(id, status.name(), blocked == null ? "En cola" : "No se enviará: " + blocked, now);
+		audit.record(blocked == null ? AuditEventType.MESSAGE_QUEUED : AuditEventType.MESSAGE_BLOCKED, AuditOutcome.SUCCESS,
+				actorUserId, null, null, auditDetails(id, kind, appointmentId, provider, blocked));
+		return repository.find(id);
+	}
+
+	private void withdrawPending(UUID appointmentId, Instant now) {
+		for (UUID id : repository.cancelPendingOfAppointment(appointmentId, now)) {
+			repository.addHistory(id, MessageStatus.CANCELLED.name(), "La cita ya no aplica", now);
+			audit.record(AuditEventType.MESSAGE_CANCELLED, AuditOutcome.SUCCESS, null, null, null,
+					Map.of("messageId", id.toString(), "reason", "APPOINTMENT_CHANGED"));
+		}
+	}
+
+	/** Reminder text: first name, date, time and clinic name only. */
+	private String render(MessageTemplate template, UUID patientId, Instant startsAt) {
+		PatientBrief brief = patients.briefs(List.of(patientId)).get(patientId);
+		ZoneId zone = clinic.zone();
+		ZonedDateTime local = startsAt.atZone(zone);
+		return template.bodyPreview()
+				.replace("{{nombre}}", brief == null ? "" : brief.firstName())
+				.replace("{{fecha}}", DATE.format(local))
+				.replace("{{hora}}", TIME.format(local))
+				.replace("{{consultorio}}", clinic.get().displayName());
+	}
+
+	// ---- manual operations ------------------------------------------------------------------------
+
+	@Transactional
+	public OutboundMessage retry(SonrisaUserDetails actor, UUID id) {
+		OutboundMessage m = message(id);
+		Instant now = Instant.now(clock);
+		if (!m.status().retryableByHand() || !repository.setStatus(id, m.status(), MessageStatus.PENDING, null, now, true, now)) {
+			throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden reintentar mensajes fallidos o agotados.");
+		}
+		repository.addHistory(id, MessageStatus.PENDING.name(), "Reintento manual", now);
+		audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				Map.of("messageId", id.toString(), "from", m.status().name()));
+		return message(id);
+	}
+
+	@Transactional
+	public OutboundMessage cancel(SonrisaUserDetails actor, UUID id) {
+		OutboundMessage m = message(id);
+		Instant now = Instant.now(clock);
+		if (m.status() != MessageStatus.PENDING
+				|| !repository.setStatus(id, MessageStatus.PENDING, MessageStatus.CANCELLED, null, null, false, now)) {
+			throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden cancelar mensajes pendientes.");
+		}
+		repository.addHistory(id, MessageStatus.CANCELLED.name(), "Cancelado manualmente", now);
+		audit.record(AuditEventType.MESSAGE_CANCELLED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				Map.of("messageId", id.toString(), "reason", "MANUAL"));
+		return message(id);
+	}
+
+	static Map<String, Object> auditDetails(UUID messageId, MessageKind kind, UUID appointmentId, ProviderKind provider,
+			String reason) {
+		Map<String, Object> details = new LinkedHashMap<>();
+		details.put("messageId", messageId.toString());
+		details.put("kind", kind.name());
+		if (appointmentId != null) {
+			details.put("appointmentId", appointmentId.toString());
+		}
+		details.put("provider", provider.name());
+		details.put("simulated", provider == ProviderKind.SIMULATED);
+		if (reason != null) {
+			details.put("reason", reason);
+		}
+		return details;
+	}
+
+	private static String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value.trim();
+	}
+}

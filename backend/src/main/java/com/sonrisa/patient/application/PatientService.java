@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -227,6 +228,16 @@ public class PatientService {
 		return patients.findByIds(ids, today()).stream()
 				.map(p -> new PatientBrief(p.id(), p.firstName(), p.lastName(), p.active()))
 				.collect(Collectors.toMap(PatientBrief::id, Function.identity()));
+	}
+
+	/**
+	 * The phone to reach the patient by WhatsApp, for the messaging dispatcher only. Read at send time so a corrected
+	 * number is always used; it is neither audited nor persisted by the caller.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<String> contactPhone(UUID patientId) {
+		String phone = find(patientId).phone();
+		return phone == null || phone.isBlank() ? Optional.empty() : Optional.of(phone);
 	}
 
 	/** The patient, 404 if it does not exist or 409 if it is inactive. */

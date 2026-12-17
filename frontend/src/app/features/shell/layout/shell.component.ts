@@ -31,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Profesionales', link: '/profesionales', icon: 'users', anyPermission: ['clinic:update', 'professional:link'], secondary: true },
   { label: 'Finanzas', link: '/finanzas', icon: 'tag', permission: 'finance:read', secondary: true },
   { label: 'Administración', link: '/administracion', icon: 'sliders', anyPermission: ['user:read', 'role:read'], secondary: true },
+  { label: 'WhatsApp', link: '/whatsapp', icon: 'clipboard', permission: 'messaging:read', secondary: true },
   { label: 'Servicios', link: '/servicios', icon: 'tag', permission: 'service:read', secondary: true },
 ];
 

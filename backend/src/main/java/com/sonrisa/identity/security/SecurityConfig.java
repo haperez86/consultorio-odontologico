@@ -84,7 +84,7 @@ class SecurityConfig {
 						.authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
 						// Permissions for these areas are checked per method with @PreAuthorize.
-						.requestMatchers("/api/admin/**", "/api/clinic", "/api/clinic/**").authenticated()
+						.requestMatchers("/api/admin/**", "/api/clinic", "/api/clinic/**", "/api/messaging/**").authenticated()
 						.requestMatchers("/api/patients", "/api/patients/**", "/api/services", "/api/services/**",
 								"/api/appointments", "/api/appointments/**", "/api/dashboard", "/api/clinical/**").authenticated()
 						// Phase 3 documents and templates: every method carries its own @PreAuthorize permission.

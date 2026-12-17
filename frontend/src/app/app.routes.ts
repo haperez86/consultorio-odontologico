@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, sessionGuard } from './core/auth/auth.guards';
+import { authGuard, guestGuard, permissionGuard, sessionGuard } from './core/auth/auth.guards';
 
 export const routes: Routes = [
   {
@@ -90,6 +90,12 @@ export const routes: Routes = [
         path: 'administracion',
         canActivate: [authGuard],
         loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
+      },
+      {
+        path: 'whatsapp',
+        canActivate: [authGuard, permissionGuard('messaging:read')],
+        title: 'WhatsApp · Salud & Estética Dental',
+        loadComponent: () => import('./features/messaging/whatsapp.page').then((m) => m.WhatsappPage),
       },
       {
         path: 'servicios',

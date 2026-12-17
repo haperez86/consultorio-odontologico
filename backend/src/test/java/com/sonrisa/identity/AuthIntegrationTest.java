@@ -181,6 +181,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 						"clinic:read", "clinic:update", "audit:read", "file:read", "file:write", "patient:read",
 						"patient:write", "patient:deactivate", "privacy:read", "privacy:write", "service:read",
 						"service:manage", "appointment:read", "appointment:write", "dashboard:read", "template:manage",
-						"professional:link", "finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export")));
+						"professional:link", "finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export",
+						"messaging:read", "messaging:send", "messaging:config")));
 	}
 }

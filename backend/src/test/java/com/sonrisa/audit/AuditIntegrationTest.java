@@ -89,7 +89,9 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 				"patient:read", "patient:write", "privacy:read", "privacy:write", "professional:link", "role:read",
 				"service:manage", "service:read", "template:manage", "user:manage", "user:read",
 				// finance (V21): ADMIN and DENTIST everything; ASSISTANT only reads and records payments (P-28, pending ratification)
-				"finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export");
+				"finance:read", "finance:tariff:propose", "finance:tariff:validate", "finance:order:write", "finance:payment:write", "finance:payment:void", "finance:refund", "finance:config:manage", "finance:expense:read", "finance:expense:write", "finance:expense:void", "finance:lab:read", "finance:lab:write", "finance:lab:pay", "finance:lab:void", "finance:report:read", "finance:report:receivables", "finance:report:export",
+				// messaging (V27): administration only until the clinic decides otherwise
+				"messaging:read", "messaging:send", "messaging:config");
 		assertThat(permissionsOf("DENTIST")).containsExactlyInAnyOrder("appointment:attend", "appointment:read",
 				"clinic:read", "clinical:close", "clinical:read", "clinical:write", "dashboard:read", "document:annul",
 				"document:issue", "document:read", "document:sign", "patient:read", "privacy:read", "service:read",
