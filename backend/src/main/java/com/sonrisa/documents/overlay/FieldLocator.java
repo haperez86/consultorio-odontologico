@@ -48,38 +48,84 @@ public final class FieldLocator {
 	public static List<SignatureArea> locateSignatures(List<PageGeometry> pages, FieldMapConfig config) {
 		List<SignatureArea> out = new ArrayList<>();
 		for (FieldMapConfig.SignatureSpec sg : config.signatures()) {
-			FieldSpec asField = new FieldSpec(sg.key(), sg.label(), sg.section(), sg.column(), sg.occurrence(), sg.participant(),
-					FieldMapConfig.Source.MANUAL, false);
-			Found found = find(pages, config, asField);
-			Hit hit = found.hit();
-			PageGeometry pg = pages.get(hit.page() - 1);
-			FieldPlacement below = place(pg, asField, hit, found.colMax());
-			Run label = hit.run();
-			float x0 = label.xAt(hit.end()) + 4;
-			float x1 = below.x1();
-			float bottom = below.lineY() - 1;
-			// the nearest rule above the label inside the column bounds the area at the top
-			float top = label.top() - 40;
-			for (HLine l : pg.lines()) {
-				if (l.y() < label.top() - 2 && l.x1() > x0 && l.x0() < x1 && l.y() + 3 > top) {
-					top = l.y() + 3;
-				}
+			Measured m = measure(pages, config, sg);
+			SignatureAssessment a = m.assessment();
+			if (!a.compatible()) {
+				throw new FieldLocationException(sg.key(), a.reason());
 			}
-			SignatureArea area = new SignatureArea(sg, pg.page(), x0, x1, top, bottom);
-			if (area.width() < SignatureArea.MIN_WIDTH || area.height() < SignatureArea.MIN_HEIGHT) {
-				throw new FieldLocationException(sg.key(), String.format(java.util.Locale.ROOT,
-						"the signature area is %.0f x %.0f pt; at least %.0f x %.0f pt are needed. The clinic must approve a template adjustment.",
-						area.width(), area.height(), SignatureArea.MIN_WIDTH, SignatureArea.MIN_HEIGHT));
-			}
-			for (Run other : pg.runs()) {
-				if (!isBlankRun(other) && other.x1() > area.x0() && other.x0() < area.x1() && other.bottom() > area.top()
-						&& other.top() < area.bottom()) {
-					throw new FieldLocationException(sg.key(), "the signature area is not empty; text found inside it.");
-				}
-			}
-			out.add(area);
+			out.add(m.area());
 		}
 		return out;
+	}
+
+	/**
+	 * Same checks as {@link #locateSignatures} but reports every area instead of failing on the first: the clinic sees which
+	 * signatures fit, which do not, and which could not be measured. An area that cannot be located is MANUAL_REVIEW.
+	 */
+	public static List<SignatureAssessment> assessSignatures(List<PageGeometry> pages, FieldMapConfig config) {
+		List<SignatureAssessment> out = new ArrayList<>();
+		for (FieldMapConfig.SignatureSpec sg : config.signatures()) {
+			try {
+				out.add(measure(pages, config, sg).assessment());
+			}
+			catch (FieldLocationException ex) {
+				out.add(new SignatureAssessment(sg, "MANUAL_REVIEW", null, null, ex.getMessage().replaceFirst("^Field [^:]*: ", ""),
+						List.of()));
+			}
+		}
+		return out;
+	}
+
+	private record Measured(SignatureArea area, SignatureAssessment assessment) {
+	}
+
+	private static Measured measure(List<PageGeometry> pages, FieldMapConfig config, FieldMapConfig.SignatureSpec sg) {
+		FieldSpec asField = new FieldSpec(sg.key(), sg.label(), sg.section(), sg.column(), sg.occurrence(), sg.participant(),
+				FieldMapConfig.Source.MANUAL, false);
+		Found found = find(pages, config, asField);
+		Hit hit = found.hit();
+		PageGeometry pg = pages.get(hit.page() - 1);
+		FieldPlacement below = place(pg, asField, hit, found.colMax());
+		Run label = hit.run();
+		float x0 = label.xAt(hit.end()) + 4;
+		float x1 = below.x1();
+		float bottom = below.lineY() - 1;
+		// the nearest rule above the label inside the column bounds the area at the top
+		float top = label.top() - 40;
+		for (HLine l : pg.lines()) {
+			if (l.y() < label.top() - 2 && l.x1() > x0 && l.x0() < x1 && l.y() + 3 > top) {
+				top = l.y() + 3;
+			}
+		}
+		SignatureArea area = new SignatureArea(sg, pg.page(), x0, x1, top, bottom);
+		float w = area.width();
+		float h = area.height();
+		if (Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0) {
+			// a negative or empty measurement means the geometry of this block is not reliable: never report it as a size
+			return new Measured(area, new SignatureAssessment(sg, "MANUAL_REVIEW", null, null,
+					"the signature area could not be measured reliably; it needs a manual review.", List.of()));
+		}
+		if (w < SignatureArea.MIN_WIDTH || h < SignatureArea.MIN_HEIGHT) {
+			return new Measured(area, new SignatureAssessment(sg, "INSUFFICIENT", w, h, String.format(java.util.Locale.ROOT,
+					"the signature area is %.0f x %.0f pt; at least %.0f x %.0f pt are needed. The clinic must approve a template adjustment.",
+					w, h, SignatureArea.MIN_WIDTH, SignatureArea.MIN_HEIGHT), List.of()));
+		}
+		List<String> occupiedBy = new ArrayList<>();
+		for (Run other : pg.runs()) {
+			if (!isBlankRun(other) && other.x1() > area.x0() && other.x0() < area.x1() && other.bottom() > area.top()
+					&& other.top() < area.bottom()) {
+				String t = other.text().toUpperCase(java.util.Locale.ROOT);
+				occupiedBy.add(t.contains("FECHA") || t.matches(".*[/_]\\s*[/_].*") ? "DATE"
+						: t.contains("NOMBRE") || t.contains("DOCUMENTO") || t.contains("REGISTRO") || t.contains("CEDULA")
+								|| t.contains("C\u00C9DULA") ? "IDENTIFIER" : "TEXT");
+			}
+		}
+		if (!occupiedBy.isEmpty()) {
+			return new Measured(area, new SignatureAssessment(sg, "OCCUPIED", w, h,
+					"the signature area is not empty; text found inside it.", occupiedBy.stream().distinct().toList()));
+		}
+		return new Measured(area, new SignatureAssessment(sg, "COMPATIBLE", w, h, "empty and at least the legible minimum",
+				List.of()));
 	}
 
 	private record Found(Hit hit, float colMin, float colMax) {

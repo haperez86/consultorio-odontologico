@@ -76,6 +76,16 @@ public class FieldFiller {
 		}
 	}
 
+	/** Reports every signature area (compatible, insufficient, occupied, or needing manual review) instead of failing on the first. */
+	public List<SignatureAssessment> assessSignatures(byte[] pdf, FieldMapConfig config) {
+		try (PDDocument doc = Loader.loadPDF(pdf)) {
+			return FieldLocator.assessSignatures(GeometryExtractor.extract(doc), config);
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+	}
+
 	/** Draws the signatures of the participants who already signed, each inside its own area. */
 	public PdfSignatureWriter.Written sign(byte[] pdf, FieldMapConfig config, Map<String, byte[]> strokesByAreaKey) {
 		return sign(pdf, config, strokesByAreaKey, Map.of());

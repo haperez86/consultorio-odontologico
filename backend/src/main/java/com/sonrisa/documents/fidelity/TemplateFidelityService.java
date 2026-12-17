@@ -102,6 +102,11 @@ public class TemplateFidelityService {
 	}
 
 	/** Hash of the persisted base PDF, when the version has persisted assets. */
+	/** Geometry of every signature area of a persisted map on its base PDF; never throws on a bad area. */
+	public List<com.sonrisa.documents.overlay.SignatureAssessment> assessSignatures(FidelityAssets assets) {
+		return filler.assessSignatures(assets.basePdf(), assets.config());
+	}
+
 	public Optional<String> persistedBaseSha(UUID versionId) {
 		return repository.find(versionId).map(Row::basePdfSha256);
 	}
