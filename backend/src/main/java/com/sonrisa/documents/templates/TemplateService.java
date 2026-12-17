@@ -168,6 +168,54 @@ public class TemplateService {
 				fidelity.view(versionId, template.code(), version.originalFileId() != null, version.approvedAt() != null));
 	}
 
+	/** Keys of the newest version older than {@code before} (or the newest one), by normalized label, for a stable re-import. */
+	private Map<String, List<String>> priorKeys(UUID templateId, Integer before) {
+		Map<String, List<String>> result = new LinkedHashMap<>();
+		repository.versions(templateId).stream().filter(v -> before == null || v.versionNo() < before).findFirst()
+				.ifPresent(v -> repository.fields(v.id()).forEach(f -> {
+					String label = f.anchor() != null && !f.anchor().isBlank() ? f.anchor() : f.label();
+					List<String> keys = result.computeIfAbsent(DocxImporter.normalizeLabel(label),
+							k -> new ArrayList<>());
+					if (!keys.contains(f.key())) {
+						keys.add(f.key());
+					}
+				}));
+		return result;
+	}
+
+	public record ImportReviewView(com.sonrisa.documents.importer.ImportReview review,
+			List<com.sonrisa.documents.overlay.SignatureAssessment> pdfSignatures, boolean pdfMeasured) {
+	}
+
+	/**
+	 * What the importer recognised and what it only suggests, recomputed from the stored original (deterministic, nothing
+	 * persisted, no migration). Includes the PDF geometry of each signature area when the version has a persisted map.
+	 */
+	public ImportReviewView importReview(SonrisaUserDetails actor, UUID templateId, UUID versionId) {
+		requirePermission(actor, MANAGE);
+		TemplateRow template = repository.findTemplate(templateId).orElseThrow(TemplateService::templateNotFound);
+		VersionRow version = versionOf(templateId, versionId);
+		if (version.originalFileId() == null) {
+			throw new ApiException(HttpStatus.NOT_FOUND, "Esta versión no conserva el documento original.");
+		}
+		ImportedTemplate imported = importOrReject(actor, readStored(actor, version.originalFileId()),
+				priorKeys(templateId, version.versionNo()));
+		List<com.sonrisa.documents.overlay.SignatureAssessment> pdf = List.of();
+		boolean measured = false;
+		try {
+			var assets = fidelity.assetsOf(versionId, template.code(), version.originalFileId(), id -> readStored(actor, id));
+			if (assets.isPresent() && assets.get().persisted()) {
+				pdf = fidelity.assessSignatures(assets.get());
+				measured = true;
+			}
+		}
+		catch (RuntimeException ex) {
+			// A version whose map or base PDF cannot be read simply has no measured geometry; the DOCX estimate remains.
+			pdf = List.of();
+		}
+		return new ImportReviewView(imported.review(), pdf, measured);
+	}
+
 	private byte[] readStored(SonrisaUserDetails actor, UUID fileId) {
 		try (VerifiedDownload download = files.open(actor, fileId, MANAGE)) {
 			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -230,7 +278,7 @@ public class TemplateService {
 		else {
 			validateNew(meta);
 		}
-		ImportedTemplate imported = importOrReject(actor, bytes);
+		ImportedTemplate imported = importOrReject(actor, bytes, existing != null ? priorKeys(existing.id(), null) : Map.of());
 		UUID versionId = UUID.randomUUID();
 		UUID targetTemplate = existing != null ? existing.id() : UUID.randomUUID();
 		try {
@@ -254,10 +302,13 @@ public class TemplateService {
 				repository.insertVersion(versionId, targetTemplate, versionNo, original.id(), original.sha256(),
 						json.writeValueAsString(content), actor.id());
 				int position = 0;
+				// A date blank the manifest does not know ("Fecha de ingreso") is still a date, not free text.
+				Map<String, String> detectedTypes = new java.util.HashMap<>();
+				imported.review().fields().forEach(f -> detectedTypes.put(f.key(), f.type()));
 				for (DetectedField detected : imported.fields()) {
 					var entry = manifest.byKey(detected.key());
 					repository.insertField(versionId, detected.key(), truncate(detected.label(), 200),
-							entry.map(FieldManifest.Entry::type).orElse("TEXT"), false,
+							entry.map(FieldManifest.Entry::type).orElse(detectedTypes.getOrDefault(detected.key(), "TEXT")), false,
 							entry.map(FieldManifest.Entry::source).orElse("MANUAL"), null, truncate(detected.label(), 200),
 							position++);
 				}
@@ -441,12 +492,12 @@ public class TemplateService {
 		});
 	}
 
-	private ImportedTemplate importOrReject(SonrisaUserDetails actor, byte[] bytes) {
+	private ImportedTemplate importOrReject(SonrisaUserDetails actor, byte[] bytes, Map<String, List<String>> priorKeys) {
 		if (bytes == null || bytes.length == 0) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Seleccione un archivo Word (.docx).");
 		}
 		try {
-			return importer.importDocx(bytes, label -> manifest.match(label).map(FieldManifest.Entry::key));
+			return importer.importDocx(bytes, label -> manifest.match(label).map(FieldManifest.Entry::key), priorKeys);
 		}
 		catch (InvalidDocxException ex) {
 			// Only the machine reason is audited: never the content or the name of anything inside the file.

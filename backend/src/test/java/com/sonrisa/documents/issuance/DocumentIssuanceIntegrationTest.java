@@ -38,6 +38,13 @@ class DocumentIssuanceIntegrationTest extends DocumentTestSupport {
 				.andExpect(status().isBadRequest());
 		dentist.client().put("/api/patient-documents/" + id + "/fields", "{\"values\":{\"anesthesia_choice\":\"OTRA\"}}")
 				.andExpect(status().isBadRequest());
+		// Dates: impossible calendar days and the printed dd/MM/yyyy form are refused; a real ISO date (leap day) is kept.
+		for (String bad : new String[] { "2025-02-30", "2025-13-01", "2025-02-29", "30/02/2025", "12/03/2024" }) {
+			dentist.client().put("/api/patient-documents/" + id + "/fields", "{\"values\":{\"procedure_date\":\"" + bad + "\"}}")
+					.andExpect(status().isBadRequest());
+		}
+		dentist.client().put("/api/patient-documents/" + id + "/fields", "{\"values\":{\"procedure_date\":\"2024-02-29\"}}")
+				.andExpect(status().isOk());
 		dentist.client().put("/api/patient-documents/" + id + "/fields",
 				"{\"values\":{\"observations\":\"Texto sintetico\",\"anesthesia_choice\":\"LOCAL\"}}").andExpect(status().isOk());
 

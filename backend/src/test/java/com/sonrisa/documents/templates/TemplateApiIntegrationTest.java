@@ -144,6 +144,26 @@ public class TemplateApiIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
+	void uploadKeepsDeclarationsOutOfTheFieldsAndTypesDateBlanksAsDates() throws Exception {
+		ApiClient client = dentist();
+		byte[] docx = syntheticDocx(paragraph("Comprendo que debo:") + paragraph("Firma: ____")
+				+ paragraph("Fecha de ingreso: __/__/____") + paragraph("Fecha: DD/MM/AAAA") + paragraph("Nombre: ____ Firma: ____"));
+
+		JsonNode fields = upload(client, "SYNTH_REVIEW", docx, 201).get("fields");
+
+		assertThat(fields).extracting(f -> f.get("key").asString()).doesNotContain("comprendo_que_debo", "firma");
+		assertThat(fields).anySatisfy(f -> {
+			assertThat(f.get("label").asString()).isEqualTo("Fecha de ingreso");
+			assertThat(f.get("type").asString()).isEqualTo("DATE");
+		});
+		assertThat(fields).anySatisfy(f -> {
+			assertThat(f.get("key").asString()).isEqualTo("document_date");
+			assertThat(f.get("type").asString()).isEqualTo("DATE");
+		});
+		assertThat(fields).noneMatch(f -> f.get("required").asBoolean());
+	}
+
+	@Test
 	void permissionsFollowTheProvisionalMatrix() throws Exception {
 		byte[] docx = syntheticDocx("");
 		ApiClient assistant = loggedIn(createUser("ASSISTANT"));

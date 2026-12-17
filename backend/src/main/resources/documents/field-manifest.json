@@ -2,7 +2,7 @@
   "schema": 1,
   "note": "Field keys and labels derived from the functional specification v1.1 section 4 (no clinic wording). Used only to give canonical keys, types and sources to labels detected in an uploaded template; fields are never added unless they are printed in the template, and none is required until the dentist decides.",
   "fields": [
-    {"key": "record_number", "label": "Número de historia clínica", "hints": ["numero de historia clinica", "historia clinica", "no de historia", "n de historia"], "type": "TEXT", "source": "CLINICAL_RECORD"},
+    {"key": "record_number", "label": "Número de historia clínica", "hints": ["numero de historia clinica", "historia clinica", "no de historia", "n de historia", "historia clinica n", "n"], "type": "TEXT", "source": "CLINICAL_RECORD"},
     {"key": "document_date", "label": "Fecha del documento", "hints": ["fecha", "fecha del documento", "fecha de emision"], "type": "DATE", "source": "MANUAL"},
     {"key": "patient_name", "label": "Nombre completo del paciente", "hints": ["nombre", "nombre completo", "nombres y apellidos", "paciente", "nombre del paciente"], "type": "TEXT", "source": "PATIENT"},
     {"key": "patient_document", "label": "Documento del paciente", "hints": ["documento", "documento de identidad", "identificacion", "cedula", "c c", "cc"], "type": "TEXT", "source": "PATIENT"},

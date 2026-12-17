@@ -41,6 +41,7 @@ abstract class DocumentTestSupport extends AbstractIntegrationTest {
 			 {"key":"patient_name","label":"Nombre","type":"TEXT","required":true,"source":"PATIENT"},
 			 {"key":"observations","label":"Observaciones","type":"TEXT","required":true,"source":"MANUAL"},
 			 {"key":"anesthesia_choice","label":"Anestesia","type":"SINGLE_CHOICE","required":false,"source":"MANUAL","options":["LOCAL","NINGUNA"]},
+			 {"key":"procedure_date","label":"Fecha del procedimiento","type":"DATE","required":false,"source":"MANUAL"},
 			 {"key":"authorize_photos","label":"Fotografias","type":"DECISION","required":false,"source":"MANUAL"}
 			]}""";
 
