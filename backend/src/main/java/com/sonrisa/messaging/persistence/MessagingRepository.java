@@ -23,6 +23,7 @@ import com.sonrisa.messaging.domain.MessagingSettings.SimulationOutcome;
 import com.sonrisa.messaging.domain.OutboundMessage;
 import com.sonrisa.messaging.domain.ProviderKind;
 import com.sonrisa.messaging.domain.StatusChange;
+import com.sonrisa.messaging.domain.TemplateLanguage;
 import com.sonrisa.messaging.domain.WhatsAppConnection;
 
 /** SQL access to the messaging tables (V27). Phone numbers are never read or written here. */
@@ -111,13 +112,13 @@ public class MessagingRepository {
 
 	public List<MessageTemplate> templates() {
 		return jdbc.sql("""
-				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active
+				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active, quality_score
 				FROM message_template ORDER BY kind, language""").query(MessagingRepository::template).list();
 	}
 
 	public Optional<MessageTemplate> templateFor(MessageKind kind, String language) {
 		return jdbc.sql("""
-				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active
+				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active, quality_score
 				FROM message_template WHERE kind = :kind AND language = :language""")
 				.param("kind", kind.name()).param("language", language)
 				.query(MessagingRepository::template).optional();
@@ -276,13 +277,43 @@ public class MessagingRepository {
 	}
 
 	/** Records the template approval Meta reported. Returns false when no template matches the name and language. */
-	public boolean updateTemplateStatus(String metaName, String language, String approvalStatus, String reason, Instant now) {
+	/** The template Meta means, whichever way it spells the language (es_CO / es-CO / es). */
+	public Optional<UUID> findTemplateId(String metaName, String language) {
+		for (String candidate : TemplateLanguage.candidates(language)) {
+			Optional<UUID> id = jdbc.sql("SELECT id FROM message_template WHERE meta_name = :name AND language = :lang")
+					.param("name", metaName).param("lang", candidate).query(UUID.class).optional();
+			if (id.isPresent()) {
+				return id;
+			}
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Each of the three template updates keeps the time of the Meta event it applied; an older event that arrives late
+	 * (webhooks are unordered) changes nothing. {@code eventAt} is the event's own time, or the sync time for a manual sync.
+	 */
+	public boolean updateTemplateStatus(UUID id, String approvalStatus, String reason, Instant now, Instant eventAt) {
 		return jdbc.sql("""
 				UPDATE message_template SET approval_status = :status, status_reason = :reason, status_synced_at = :now,
-				       updated_at = :now
-				WHERE meta_name = :name AND language = :lang""")
+				       status_event_at = :at, updated_at = :now
+				WHERE id = :id AND (status_event_at IS NULL OR status_event_at <= :at)""")
 				.param("status", approvalStatus).param("reason", reason, Types.VARCHAR).param("now", utc(now))
-				.param("name", metaName).param("lang", language).update() == 1;
+				.param("at", utc(eventAt)).param("id", id).update() == 1;
+	}
+
+	public boolean updateTemplateCategory(UUID id, String category, Instant now, Instant eventAt) {
+		return jdbc.sql("""
+				UPDATE message_template SET category = :category, category_event_at = :at, updated_at = :now
+				WHERE id = :id AND (category_event_at IS NULL OR category_event_at <= :at)""")
+				.param("category", category).param("now", utc(now)).param("at", utc(eventAt)).param("id", id).update() == 1;
+	}
+
+	public boolean updateTemplateQuality(UUID id, String qualityScore, Instant now, Instant eventAt) {
+		return jdbc.sql("""
+				UPDATE message_template SET quality_score = :score, quality_event_at = :at, updated_at = :now
+				WHERE id = :id AND (quality_event_at IS NULL OR quality_event_at <= :at)""")
+				.param("score", qualityScore).param("now", utc(now)).param("at", utc(eventAt)).param("id", id).update() == 1;
 	}
 
 	public void updateConnectionCheck(String status, String displayPhone, String displayName, String qualityRating, Instant now) {
@@ -319,7 +350,7 @@ public class MessagingRepository {
 		return new MessageTemplate(rs.getObject("id", UUID.class), rs.getString("code"),
 				MessageKind.valueOf(rs.getString("kind")), rs.getString("meta_name"), rs.getString("language"),
 				rs.getString("category"), rs.getString("approval_status"), rs.getString("body_preview"),
-				Arrays.asList(rs.getString("variables").split(",")), rs.getBoolean("active"));
+				Arrays.asList(rs.getString("variables").split(",")), rs.getBoolean("active"), rs.getString("quality_score"));
 	}
 
 	private static OutboundMessage message(ResultSet rs, int n) throws SQLException {

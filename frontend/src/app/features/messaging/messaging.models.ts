@@ -67,6 +67,8 @@ export interface MessageTemplate {
   bodyPreview: string;
   variables: string[];
   active: boolean;
+  /** Meta's quality score for the template (GREEN, YELLOW, RED, UNKNOWN), once Meta reports one. */
+  qualityScore?: string | null;
 }
 
 export interface OutboundMessage {

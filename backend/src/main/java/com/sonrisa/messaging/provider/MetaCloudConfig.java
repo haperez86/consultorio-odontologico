@@ -29,6 +29,7 @@ public class MetaCloudConfig {
 	private final Set<String> allowedRecipients;
 	private final boolean allowAnyRecipient;
 	private final Set<String> optOutKeywords;
+	private final boolean correlationDataEnabled;
 
 	MetaCloudConfig(@Value("${sonrisa.messaging.whatsapp.real-send-enabled:false}") boolean realSendEnabled,
 			@Value("${sonrisa.messaging.whatsapp.graph-api-version:v24.0}") String apiVersion,
@@ -42,7 +43,8 @@ public class MetaCloudConfig {
 			@Value("${sonrisa.messaging.whatsapp.webhook-verify-token:}") String verifyToken,
 			@Value("${sonrisa.messaging.whatsapp.allowed-recipients:}") String allowedRecipients,
 			@Value("${sonrisa.messaging.whatsapp.allow-any-recipient:false}") boolean allowAnyRecipient,
-			@Value("${sonrisa.messaging.whatsapp.opt-out-keywords:BAJA,STOP}") String optOutKeywords) {
+			@Value("${sonrisa.messaging.whatsapp.opt-out-keywords:BAJA,STOP}") String optOutKeywords,
+			@Value("${sonrisa.messaging.whatsapp.correlation-data-enabled:false}") boolean correlationDataEnabled) {
 		this.realSendEnabled = realSendEnabled;
 		this.apiVersion = apiVersion;
 		this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
@@ -55,6 +57,7 @@ public class MetaCloudConfig {
 		this.verifyToken = verifyToken == null ? "" : verifyToken.trim();
 		this.allowedRecipients = split(allowedRecipients).stream().map(MetaCloudConfig::digits).collect(Collectors.toSet());
 		this.allowAnyRecipient = allowAnyRecipient;
+		this.correlationDataEnabled = correlationDataEnabled;
 		this.optOutKeywords = split(optOutKeywords).stream().map(k -> k.toUpperCase(java.util.Locale.ROOT)).collect(Collectors.toSet());
 	}
 
@@ -73,6 +76,12 @@ public class MetaCloudConfig {
 	public Duration requestTimeout() { return requestTimeout; }
 	public Set<String> optOutKeywords() { return optOutKeywords; }
 	public boolean allowAnyRecipient() { return allowAnyRecipient; }
+
+	/**
+	 * Whether the send request carries {@code biz_opaque_callback_data}. Off by default: Meta documents how the field comes back
+	 * in status webhooks but its position in the send body is not confirmed in the official pages (see the phase 2.1 report).
+	 */
+	public boolean correlationDataEnabled() { return correlationDataEnabled; }
 	public int allowedRecipientCount() { return allowedRecipients.size(); }
 
 	public boolean hasToken() { return !accessToken.isEmpty(); }

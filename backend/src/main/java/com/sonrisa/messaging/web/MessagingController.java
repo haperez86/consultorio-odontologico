@@ -101,10 +101,10 @@ class MessagingController {
 	}
 
 	record TemplateResponse(UUID id, String code, MessageKind kind, String metaName, String language, String category,
-			String approvalStatus, String bodyPreview, List<String> variables, boolean active) {
+			String approvalStatus, String bodyPreview, List<String> variables, boolean active, String qualityScore) {
 		static TemplateResponse of(MessageTemplate t) {
 			return new TemplateResponse(t.id(), t.code(), t.kind(), t.metaName(), t.language(), t.category(),
-					t.approvalStatus(), t.bodyPreview(), t.variables(), t.active());
+					t.approvalStatus(), t.bodyPreview(), t.variables(), t.active(), t.qualityScore());
 		}
 	}
 

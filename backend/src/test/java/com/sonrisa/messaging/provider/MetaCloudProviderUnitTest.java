@@ -24,7 +24,7 @@ class MetaCloudProviderUnitTest {
 
 	private static MetaCloudConfig config(boolean enabled, String token, String phoneId, String allowed, boolean any, String url) {
 		return new MetaCloudConfig(enabled, "v24.0", url, Duration.ofSeconds(1), Duration.ofSeconds(1), phoneId, "", token, "", "",
-				allowed, any, "BAJA,STOP");
+				allowed, any, "BAJA,STOP", false);
 	}
 
 	private static WhatsAppCloudProvider provider(MetaCloudConfig c, String storedPhoneId, String url) {

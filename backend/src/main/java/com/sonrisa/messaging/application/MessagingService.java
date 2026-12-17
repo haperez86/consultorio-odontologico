@@ -180,9 +180,17 @@ public class MessagingService {
 		int updated = 0;
 		try {
 			for (MetaGraphClient.RemoteTemplate t : graph.templates(waba)) {
+				var id = repository.findTemplateId(t.name(), t.language());
 				var mapped = MetaTemplateStatus.map(t.status());
-				if (mapped.isPresent() && repository.updateTemplateStatus(t.name(), t.language(), mapped.get(), null, now)) {
+				if (id.isEmpty() || mapped.isEmpty()) {
+					continue;
+				}
+				// The manual sync is the freshest truth: it applies at "now" and outranks any earlier webhook event.
+				if (repository.updateTemplateStatus(id.get(), mapped.get(), null, now, now)) {
 					updated++;
+				}
+				if (WhatsAppWebhookService.CATEGORIES.contains(t.category())) {
+					repository.updateTemplateCategory(id.get(), t.category(), now, now);
 				}
 			}
 		}

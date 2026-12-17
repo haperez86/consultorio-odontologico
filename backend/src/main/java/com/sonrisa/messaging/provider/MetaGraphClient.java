@@ -135,8 +135,11 @@ public class MetaGraphClient {
 		payload.put("to", MetaCloudConfig.digits(r.toPhone()));
 		payload.put("type", "template");
 		payload.put("template", template);
-		// Echoed back by the status webhooks: lets a status be matched to the message even if the send answer was lost.
-		payload.put("biz_opaque_callback_data", r.idempotencyKey());
+		if (config.correlationDataEnabled()) {
+			// Echoed back by the status webhooks: lets a status be matched to the message even if the send answer was lost.
+			// Off by default: where Meta expects this field in the send body is not confirmed by its official pages.
+			payload.put("biz_opaque_callback_data", r.idempotencyKey());
+		}
 		return payload;
 	}
 
@@ -148,13 +151,33 @@ public class MetaGraphClient {
 				n.path("quality_rating").asString(""), n.path("code_verification_status").asString(""));
 	}
 
+	/** Meta allows 6000 templates at most (250 for an unverified business); 100 per page. */
+	static final int MAX_TEMPLATE_PAGES = 60;
+
+	/**
+	 * Lists the templates, following Graph cursor pagination ({@code paging.next} plus {@code paging.cursors.after}) while Meta
+	 * says there is more. The official WhatsApp page documents the response items and {@code paging.cursors}, not the way to ask
+	 * for the next page: this is the standard Graph convention, so it stops on a repeated cursor and after
+	 * {@link #MAX_TEMPLATE_PAGES} pages instead of looping.
+	 */
 	public List<RemoteTemplate> templates(String wabaId) {
-		JsonNode n = get(url(wabaId, "message_templates") + "?limit=100&fields="
-				+ URLEncoder.encode("name,language,status,category", StandardCharsets.UTF_8));
 		List<RemoteTemplate> out = new ArrayList<>();
-		for (JsonNode t : n.path("data")) {
-			out.add(new RemoteTemplate(t.path("name").asString(""), t.path("language").asString(""),
-					t.path("status").asString(""), t.path("category").asString("")));
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		String after = null;
+		for (int page = 0; page < MAX_TEMPLATE_PAGES; page++) {
+			JsonNode n = get(url(wabaId, "message_templates") + "?limit=100&fields="
+					+ URLEncoder.encode("name,language,status,category", StandardCharsets.UTF_8)
+					+ (after == null ? "" : "&after=" + URLEncoder.encode(after, StandardCharsets.UTF_8)));
+			for (JsonNode t : n.path("data")) {
+				out.add(new RemoteTemplate(t.path("name").asString(""), t.path("language").asString(""),
+						t.path("status").asString(""), t.path("category").asString("")));
+			}
+			JsonNode paging = n.path("paging");
+			String next = paging.path("cursors").path("after").asString("");
+			if (paging.path("next").asString("").isBlank() || next.isBlank() || !seen.add(next)) {
+				break;
+			}
+			after = next;
 		}
 		return out;
 	}

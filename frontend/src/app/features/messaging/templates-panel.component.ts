@@ -24,7 +24,7 @@ import { APPROVAL_LABELS, MessageTemplate, kindLabel } from './messaging.models'
               @for (t of templates(); track t.id) {
                 <li class="sn-item-card">
                   <h3>{{ t.code }}</h3>
-                  <p class="meta">{{ kindLabel(t.kind) }} · Idioma {{ t.language }} · Categoría {{ t.category }}</p>
+                  <p class="meta">{{ kindLabel(t.kind) }} · Idioma {{ t.language }} · Categoría {{ t.category }}@if (t.qualityScore) { · Calidad {{ t.qualityScore }} }</p>
                   <p><sn-status-badge [tone]="approval(t).tone" [label]="approval(t).label" /></p>
                   <p class="body">{{ t.bodyPreview }}</p>
                   <p class="meta">

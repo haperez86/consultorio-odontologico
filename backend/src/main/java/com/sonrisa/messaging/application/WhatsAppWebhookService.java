@@ -11,6 +11,9 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -44,6 +47,11 @@ import com.sonrisa.patient.application.PrivacyService;
 public class WhatsAppWebhookService {
 
 	private static final Logger log = LoggerFactory.getLogger(WhatsAppWebhookService.class);
+
+	static final Set<String> CATEGORIES = Set.of("UTILITY", "MARKETING", "AUTHENTICATION");
+	private static final Set<String> QUALITY_SCORES = Set.of("GREEN", "YELLOW", "RED", "UNKNOWN");
+	/** A sender phone number as WhatsApp writes it in wa_id: digits only, so a business-scoped user id never matches. */
+	private static final Pattern PHONE_DIGITS = Pattern.compile("\\+?\\d{8,15}");
 
 	private final MetaCloudConfig config;
 	private final MessagingRepository repository;
@@ -118,12 +126,15 @@ public class WhatsAppWebhookService {
 							applyStatus(status, now);
 						}
 						for (JsonNode message : value.path("messages")) {
-							inbound(message);
+							inbound(message, value.path("contacts"));
 						}
 					}
-					case "message_template_status_update" -> templateUpdate(value, now);
+					// Template events are separate notifications with their own structure (no metadata, statuses or messages).
+					case "message_template_status_update" -> templateUpdate(value, eventTime(entry, now), now);
+					case "template_category_update" -> categoryUpdate(value, eventTime(entry, now), now);
+					case "message_template_quality_update" -> qualityUpdate(value, eventTime(entry, now), now);
 					default -> {
-						// Other fields (account, quality, phone number updates) are not acted upon in this phase.
+						// Other fields (account and phone number updates) are not acted upon.
 					}
 				}
 			}
@@ -192,7 +203,7 @@ public class WhatsAppWebhookService {
 	}
 
 	/** A reply that is exactly a stop word withdraws WhatsApp consent. Any other text is ignored (no automated reading of free text). */
-	private void inbound(JsonNode message) {
+	private void inbound(JsonNode message, JsonNode contacts) {
 		if (!"text".equals(message.path("type").asString(""))) {
 			return;
 		}
@@ -200,10 +211,33 @@ public class WhatsAppWebhookService {
 		if (word.isEmpty() || !config.optOutKeywords().contains(word)) {
 			return;
 		}
-		String from = message.path("from").asString("");
+		String from = senderPhone(message, contacts);
+		if (from.isBlank()) {
+			// Meta omits "from" when the user adopted a username and the number is unavailable (identify by from_user_id then).
+			// We keep no business-scoped user id per patient, so this stop request cannot be matched: say so, never guess.
+			log.warn("A WhatsApp stop request could not be matched to a patient: the notification has no phone number");
+			return;
+		}
 		for (var patientId : patients.idsByPhone(from)) {
 			privacy.recordOptOutFromPatient(patientId, "WHATSAPP", "WHATSAPP", "Baja solicitada por el paciente por WhatsApp.");
 		}
+	}
+
+	/** {@code from}, or (only when absent) the digits-only {@code wa_id} of the contact that has the message's {@code from_user_id}. */
+	private static String senderPhone(JsonNode message, JsonNode contacts) {
+		String from = message.path("from").asString("");
+		if (!from.isBlank()) {
+			return from;
+		}
+		String userId = message.path("from_user_id").asString("");
+		for (JsonNode contact : contacts) {
+			String contactUser = contact.path("user_id").asString("");
+			String waId = contact.path("wa_id").asString("");
+			if (!userId.isBlank() && userId.equals(contactUser) && PHONE_DIGITS.matcher(waId).matches()) {
+				return waId;
+			}
+		}
+		return "";
 	}
 
 	static String normalize(String text) {
@@ -211,18 +245,53 @@ public class WhatsAppWebhookService {
 		return plain.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9 ]", " ").trim().replaceAll("\\s+", " ");
 	}
 
-	private void templateUpdate(JsonNode value, Instant now) {
-		String name = value.path("message_template_name").asString("");
-		String language = value.path("message_template_language").asString("");
+	/** The time Meta gave the event (entry.time, Unix seconds), or now when absent. Used so an old event never overwrites a newer one. */
+	private static Instant eventTime(JsonNode entry, Instant now) {
+		long seconds = entry.path("time").asLong(0);
+		return seconds > 0 ? Instant.ofEpochSecond(seconds) : now;
+	}
+
+	private void templateUpdate(JsonNode value, Instant eventAt, Instant now) {
+		Optional<UUID> id = repository.findTemplateId(value.path("message_template_name").asString(""),
+				value.path("message_template_language").asString(""));
+		if (id.isEmpty()) {
+			return;
+		}
 		Optional<String> mapped = MetaTemplateStatus.map(value.path("event").asString(""));
-		if (name.isBlank() || mapped.isEmpty()) {
+		if (mapped.isEmpty()) {
+			// ARCHIVED, UNARCHIVED, LOCKED, FLAGGED, LIMIT_EXCEEDED: documented event names whose effect on sending Meta's pages do not
+			// state. Changing the status on a guess could block or allow a template wrongly; Meta itself rejects a send it does not
+			// accept (132001 / 132015 / 132016 are permanent failures), and the manual sync restores the real status.
+			log.info("A WhatsApp template event was received that does not change the approval status");
 			return;
 		}
 		String reason = value.path("reason").asString("");
 		String shortReason = reason.isBlank() || "NONE".equalsIgnoreCase(reason) ? null : reason.substring(0, Math.min(reason.length(), 300));
-		if (!repository.updateTemplateStatus(name, language, mapped.get(), shortReason, now) && language.contains("_")) {
-			repository.updateTemplateStatus(name, language.substring(0, language.indexOf('_')), mapped.get(), shortReason, now);
+		repository.updateTemplateStatus(id.get(), mapped.get(), shortReason, now, eventAt);
+	}
+
+	/**
+	 * A completed recategorisation carries previous_category and new_category. A notice (the change comes 24 hours later) carries
+	 * correct_category and a timestamp instead and changes nothing yet: applying it early would show a category Meta has not set.
+	 */
+	private void categoryUpdate(JsonNode value, Instant eventAt, Instant now) {
+		Optional<UUID> id = repository.findTemplateId(value.path("message_template_name").asString(""),
+				value.path("message_template_language").asString(""));
+		String category = value.path("new_category").asString("");
+		if (id.isEmpty() || value.path("previous_category").asString("").isBlank() || !CATEGORIES.contains(category)) {
+			return;
 		}
+		repository.updateTemplateCategory(id.get(), category, now, eventAt);
+	}
+
+	private void qualityUpdate(JsonNode value, Instant eventAt, Instant now) {
+		Optional<UUID> id = repository.findTemplateId(value.path("message_template_name").asString(""),
+				value.path("message_template_language").asString(""));
+		String score = value.path("new_quality_score").asString("");
+		if (id.isEmpty() || !QUALITY_SCORES.contains(score)) {
+			return;
+		}
+		repository.updateTemplateQuality(id.get(), score, now, eventAt);
 	}
 
 	/** Visible for the status screen: how many webhook secrets are configured, never their values. */

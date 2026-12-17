@@ -59,12 +59,14 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 	void useMeta() {
 		META.reset();
 		jdbc.sql("UPDATE whatsapp_connection SET provider = 'WHATSAPP_CLOUD', status = 'PENDING'").update();
-		jdbc.sql("UPDATE message_template SET approval_status = 'APPROVED', status_reason = NULL").update();
+		jdbc.sql("UPDATE message_template SET approval_status = 'APPROVED', status_reason = NULL, category = 'UTILITY', quality_score = NULL, "
+				+ "status_event_at = NULL, category_event_at = NULL, quality_event_at = NULL").update();
 	}
 
 	@AfterEach
 	void restoreTemplates() {
-		jdbc.sql("UPDATE message_template SET approval_status = 'DRAFT', status_reason = NULL, status_synced_at = NULL").update();
+		jdbc.sql("UPDATE message_template SET approval_status = 'DRAFT', status_reason = NULL, status_synced_at = NULL, category = 'UTILITY', "
+				+ "quality_score = NULL, status_event_at = NULL, category_event_at = NULL, quality_event_at = NULL").update();
 	}
 
 	// ---- sending --------------------------------------------------------------------------------------
@@ -93,7 +95,8 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 		JsonNode message = onlyMessage(admin(), appointment);
 		assertThat(message.get("status").asString()).isEqualTo("SENT");
 		assertThat(message.get("providerMessageId").asString()).startsWith("wamid.TEST");
-		assertThat(sent.get("biz_opaque_callback_data").asString()).isEqualTo("CREATED_NOTICE:" + appointment);
+		// off by default: the field's place in the send body is not confirmed by Meta's pages, so it is not sent
+		assertThat(sent.has("biz_opaque_callback_data")).isFalse();
 	}
 
 	@Test
@@ -167,7 +170,7 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 	}
 
 	@Test
-	void aLostAnswerIsNeverRetriedAutomaticallyAndTheWebhookResolvesIt() throws Exception {
+	void aLostAnswerIsNeverRetriedAutomaticallyAndStaysUncertainWithoutCorrelation() throws Exception {
 		META.respond(c -> new Reply(200, "{\"messages\":[{\"id\":\"wamid.LOST\"}]}", 2500));
 		enable("DELIVER");
 		ApiClient assistant = assistant();
@@ -181,15 +184,12 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 		assertThat(message.get("status").asString()).isEqualTo("FAILED");
 		assertThat(message.get("errorCode").asString()).isEqualTo("OUTCOME_UNKNOWN");
 
-		// Meta did receive it: the status notification carries our correlation value and recovers the message.
-		webhook(statusPayload("wamid.LOST", "delivered", "CREATED_NOTICE:" + appointment, null)).andExpect(status().isOk());
-		JsonNode healed = onlyMessage(admin(), appointment);
-		assertThat(healed.get("status").asString()).isEqualTo("DELIVERED");
-		assertThat(healed.get("providerMessageId").asString()).isEqualTo("wamid.LOST");
-		assertThat(healed.get("errorCode").isNull()).isTrue();
+		// Without the correlation value a status for a message we never got an id for cannot be matched: it stays uncertain.
+		webhook(statusPayload("wamid.LOST", "delivered", null, null)).andExpect(status().isOk());
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("FAILED");
+		dispatcher.processDue();
+		assertThat(META.calls()).hasSize(1);
 	}
-
-	// ---- webhook -------------------------------------------------------------------------------------
 
 	@Test
 	void subscriptionCheckEchoesTheChallengeOnlyWithTheRightToken() throws Exception {
@@ -305,6 +305,145 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 		assertThat(onlyMessage(admin(), appointment).get("blockedReason").asString()).isEqualTo("TEMPLATE_NOT_APPROVED");
 	}
 
+	@Test
+	void templateEventsWithAHyphenatedOrRegionalLanguageResolveTheStoredTemplate() throws Exception {
+		for (String language : new String[] { "es-CO", "es_CO", "ES", "es" }) {
+			jdbc.sql("UPDATE message_template SET approval_status = 'APPROVED', status_event_at = NULL").update();
+			webhook(templateEvent("message_template_status_update", 1000, "{\"event\":\"PAUSED\",\"message_template_name\":\"cita_recordatorio\","
+					+ "\"message_template_language\":\"" + language + "\",\"reason\":\"NONE\"}")).andExpect(status().isOk());
+			assertThat(templateColumn("cita_recordatorio", "approval_status")).as(language).isEqualTo("PAUSED");
+		}
+		// a template that does not exist is ignored without error
+		webhook(templateEvent("message_template_status_update", 1000, "{\"event\":\"PAUSED\",\"message_template_name\":\"no_existe\","
+				+ "\"message_template_language\":\"es\"}")).andExpect(status().isOk());
+	}
+
+	@Test
+	void duplicatedAndOutOfOrderTemplateStatusEventsNeverGoBackwards() throws Exception {
+		String paused = "{\"event\":\"PAUSED\",\"message_template_name\":\"cita_cancelada\",\"message_template_language\":\"es\",\"reason\":\"NONE\"}";
+		String approved = "{\"event\":\"APPROVED\",\"message_template_name\":\"cita_cancelada\",\"message_template_language\":\"es\",\"reason\":\"NONE\"}";
+		webhook(templateEvent("message_template_status_update", 2000, paused)).andExpect(status().isOk());
+		webhook(templateEvent("message_template_status_update", 2000, paused)).andExpect(status().isOk());
+		assertThat(templateColumn("cita_cancelada", "approval_status")).isEqualTo("PAUSED");
+		// an older approval that arrives late must not reopen a paused template
+		webhook(templateEvent("message_template_status_update", 1000, approved)).andExpect(status().isOk());
+		assertThat(templateColumn("cita_cancelada", "approval_status")).isEqualTo("PAUSED");
+		webhook(templateEvent("message_template_status_update", 3000, approved)).andExpect(status().isOk());
+		assertThat(templateColumn("cita_cancelada", "approval_status")).isEqualTo("APPROVED");
+	}
+
+	@Test
+	void templateEventsWhoseEffectIsNotDocumentedChangeNothing() throws Exception {
+		for (String event : new String[] { "ARCHIVED", "UNARCHIVED", "LOCKED", "FLAGGED", "LIMIT_EXCEEDED", "SOMETHING_NEW" }) {
+			webhook(templateEvent("message_template_status_update", 5000, "{\"event\":\"" + event + "\",\"message_template_name\":\"cita_confirmacion\","
+					+ "\"message_template_language\":\"es\",\"reason\":\"NONE\"}")).andExpect(status().isOk());
+			assertThat(templateColumn("cita_confirmacion", "approval_status")).as(event).isEqualTo("APPROVED");
+		}
+	}
+
+	@Test
+	void aCategoryNoticeWaitsAndAFinishedChangeUpdatesTheCategoryOnlyIfNewer() throws Exception {
+		String notice = "{\"message_template_name\":\"cita_confirmacion\",\"message_template_language\":\"es\","
+				+ "\"correct_category\":\"MARKETING\",\"new_category\":\"MARKETING\",\"category_update_timestamp\":1893542400}";
+		String done = "{\"message_template_name\":\"cita_confirmacion\",\"message_template_language\":\"es\","
+				+ "\"previous_category\":\"UTILITY\",\"new_category\":\"MARKETING\"}";
+		webhook(templateEvent("template_category_update", 1000, notice)).andExpect(status().isOk());
+		assertThat(templateColumn("cita_confirmacion", "category")).isEqualTo("UTILITY");
+		webhook(templateEvent("template_category_update", 2000, done)).andExpect(status().isOk());
+		webhook(templateEvent("template_category_update", 2000, done)).andExpect(status().isOk());
+		assertThat(templateColumn("cita_confirmacion", "category")).isEqualTo("MARKETING");
+		// an older opposite change that arrives late is ignored, and an unknown category is never stored
+		webhook(templateEvent("template_category_update", 1500, done.replace("MARKETING", "UTILITY").replace("\"previous_category\":\"UTILITY\"", "\"previous_category\":\"MARKETING\"")))
+				.andExpect(status().isOk());
+		assertThat(templateColumn("cita_confirmacion", "category")).isEqualTo("MARKETING");
+		webhook(templateEvent("template_category_update", 3000, done.replace("\"new_category\":\"MARKETING\"", "\"new_category\":\"OTHER\"")))
+				.andExpect(status().isOk());
+		assertThat(templateColumn("cita_confirmacion", "category")).isEqualTo("MARKETING");
+	}
+
+	@Test
+	void qualityEventsUpdateTheScoreInOrderAndAreShownByTheApi() throws Exception {
+		String red = "{\"message_template_name\":\"cita_recordatorio\",\"message_template_language\":\"es\",\"previous_quality_score\":\"GREEN\",\"new_quality_score\":\"RED\"}";
+		String green = red.replace("\"new_quality_score\":\"RED\"", "\"new_quality_score\":\"GREEN\"");
+		webhook(templateEvent("message_template_quality_update", 2000, red)).andExpect(status().isOk());
+		webhook(templateEvent("message_template_quality_update", 1000, green)).andExpect(status().isOk());
+		assertThat(templateColumn("cita_recordatorio", "quality_score")).isEqualTo("RED");
+		webhook(templateEvent("message_template_quality_update", 3000, red.replace("RED", "PURPLE"))).andExpect(status().isOk());
+		assertThat(templateColumn("cita_recordatorio", "quality_score")).isEqualTo("RED");
+		JsonNode templates = body(admin().get("/api/messaging/templates"));
+		boolean found = false;
+		for (JsonNode t : templates) {
+			if ("cita_recordatorio".equals(t.get("metaName").asString())) {
+				assertThat(t.get("qualityScore").asString()).isEqualTo("RED");
+				found = true;
+			}
+		}
+		assertThat(found).isTrue();
+	}
+
+	@Test
+	void templateEventsNeverTouchMessageStatuses() throws Exception {
+		String appointment = sentMessage("wamid.SAFE");
+		webhook(templateEvent("message_template_status_update", 9000, "{\"event\":\"DISABLED\",\"message_template_name\":\"cita_confirmacion\","
+				+ "\"message_template_language\":\"es\",\"reason\":\"NONE\"}")).andExpect(status().isOk());
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("SENT");
+	}
+
+	@Test
+	void aStopReplyWithoutPhoneIsMatchedThroughTheContactAndOtherwiseChangesNothing() throws Exception {
+		ApiClient assistant = assistant();
+		String phone = "322 555 " + ThreadLocalRandom.current().nextInt(1000, 9999);
+		String patient = createPatient(assistant, "Usuario", phone);
+		optIn(assistant, patient);
+		String wa = "57" + phone.replace(" ", "");
+		// no "from": identified by from_user_id through the contact whose wa_id is a phone number
+		webhook(inboundWithoutFrom("CO.123", "BAJA", "[{\"wa_id\":\"" + wa + "\",\"user_id\":\"CO.123\"}]")).andExpect(status().isOk());
+		assertThat(optOutCount(patient)).isEqualTo(1L);
+
+		String other = createPatient(assistant, "Otro", "323 555 " + ThreadLocalRandom.current().nextInt(1000, 9999));
+		optIn(assistant, other);
+		// contact without a phone (a business-scoped id), a different user id, or no contact: nothing can be matched
+		webhook(inboundWithoutFrom("CO.456", "BAJA", "[{\"wa_id\":\"CO.456\",\"user_id\":\"CO.456\"}]")).andExpect(status().isOk());
+		webhook(inboundWithoutFrom("CO.789", "BAJA", "[{\"wa_id\":\"" + wa + "\",\"user_id\":\"CO.OTHER\"}]")).andExpect(status().isOk());
+		webhook(inboundWithoutFrom("CO.789", "BAJA", "[]")).andExpect(status().isOk());
+		assertThat(optOutCount(other)).isZero();
+	}
+
+	@Test
+	void syncingFollowsThePagesMetaAnnouncesAndStopsOnARepeatedCursor() throws Exception {
+		jdbc.sql("UPDATE message_template SET approval_status = 'DRAFT'").update();
+		META.respond(c -> c.path().contains("after=CUR1")
+				? Reply.json(200, "{\"data\":[{\"name\":\"cita_cancelada\",\"language\":\"es\",\"status\":\"APPROVED\",\"category\":\"MARKETING\"}],"
+						+ "\"paging\":{\"cursors\":{\"before\":\"B2\",\"after\":\"CUR2\"}}}")
+				: Reply.json(200, "{\"data\":[{\"name\":\"cita_confirmacion\",\"language\":\"es\",\"status\":\"APPROVED\",\"category\":\"UTILITY\"}],"
+						+ "\"paging\":{\"cursors\":{\"before\":\"B1\",\"after\":\"CUR1\"},\"next\":\"https://example.invalid/next\"}}"));
+		JsonNode result = body(admin().post("/api/messaging/templates/sync", "{}").andExpect(status().isOk()));
+		assertThat(result.get("updated").asInt()).isEqualTo(2);
+		assertThat(META.calls()).hasSize(2);
+		assertThat(META.calls().get(1).path()).contains("after=CUR1");
+		assertThat(templateColumn("cita_cancelada", "approval_status")).isEqualTo("APPROVED");
+		assertThat(templateColumn("cita_cancelada", "category")).isEqualTo("MARKETING");
+
+		// a server that keeps announcing the same cursor cannot make the sync loop
+		META.reset();
+		META.respond(c -> Reply.json(200, "{\"data\":[],\"paging\":{\"cursors\":{\"after\":\"SAME\"},\"next\":\"https://example.invalid/n\"}}"));
+		admin().post("/api/messaging/templates/sync", "{}").andExpect(status().isOk());
+		assertThat(META.calls()).hasSize(2);
+	}
+
+	@Test
+	void aManualSyncOutranksAnEarlierWebhookEvent() throws Exception {
+		webhook(templateEvent("message_template_status_update", 100, "{\"event\":\"PAUSED\",\"message_template_name\":\"cita_confirmacion\","
+				+ "\"message_template_language\":\"es\",\"reason\":\"NONE\"}")).andExpect(status().isOk());
+		META.respond(c -> Reply.json(200, "{\"data\":[{\"name\":\"cita_confirmacion\",\"language\":\"es_CO\",\"status\":\"APPROVED\",\"category\":\"UTILITY\"}]}"));
+		admin().post("/api/messaging/templates/sync", "{}").andExpect(status().isOk());
+		assertThat(templateColumn("cita_confirmacion", "approval_status")).isEqualTo("APPROVED");
+		// a delayed event from before the sync cannot undo it
+		webhook(templateEvent("message_template_status_update", 200, "{\"event\":\"PAUSED\",\"message_template_name\":\"cita_confirmacion\","
+				+ "\"message_template_language\":\"es\",\"reason\":\"NONE\"}")).andExpect(status().isOk());
+		assertThat(templateColumn("cita_confirmacion", "approval_status")).isEqualTo("APPROVED");
+	}
+
 	// ---- connection ------------------------------------------------------------------------------------
 
 	@Test
@@ -388,6 +527,28 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 				+ "\",\"status\":\"" + status + "\",\"timestamp\":\"1893456000\",\"recipient_id\":\"573000000000\""
 				+ (correlation == null ? "" : ",\"biz_opaque_callback_data\":\"" + correlation + "\"")
 				+ (errorCode == null ? "" : ",\"errors\":[{\"code\":" + errorCode + ",\"title\":\"x\"}]") + "}]}}]}]}";
+	}
+
+	private String templateColumn(String metaName, String column) {
+		return jdbc.sql("SELECT " + column + " FROM message_template WHERE meta_name = :n").param("n", metaName).query(String.class).single();
+	}
+
+	private long optOutCount(String patient) {
+		return jdbc.sql("SELECT count(*) FROM communication_preference WHERE patient_id = :p AND status = 'OPT_OUT'")
+				.param("p", UUID.fromString(patient)).query(Long.class).single();
+	}
+
+	/** A template notification: its own field, with the WABA id and event time at the entry level and no message data. */
+	private static String templateEvent(String field, long time, String value) {
+		return "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"444555666\",\"time\":" + time + ",\"changes\":[{\"field\":\""
+				+ field + "\",\"value\":" + value + "}]}]}";
+	}
+
+	private static String inboundWithoutFrom(String userId, String text, String contacts) {
+		return "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1\",\"changes\":[{\"field\":\"messages\",\"value\":{"
+				+ "\"messaging_product\":\"whatsapp\",\"metadata\":{\"phone_number_id\":\"111222333\"},\"contacts\":" + contacts
+				+ ",\"messages\":[{\"from_user_id\":\"" + userId + "\",\"id\":\"wamid.IN" + UUID.randomUUID()
+				+ "\",\"timestamp\":\"1893456000\",\"type\":\"text\",\"text\":{\"body\":\"" + text + "\"}}]}}]}]}";
 	}
 
 	private static String inboundPayload(String from, String text) {
