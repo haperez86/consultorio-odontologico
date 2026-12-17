@@ -94,6 +94,30 @@ class DocumentDeliveryIntegrationTest extends DocumentTestSupport {
 	}
 
 	@Test
+	void viewingInlineIsNotRecordedAsADownloadButIsAudited() throws Exception {
+		Signed s = signed("DEL_VIEW");
+		String url = "/api/patient-documents/" + s.id() + "/pdf?file=final&disposition=inline";
+		MvcResult started = s.dentist().client().get(url).andExpect(request().asyncStarted()).andReturn();
+		byte[] pdf = mvc.perform(MockMvcRequestBuilders.asyncDispatch(started)).andExpect(status().isOk())
+				.andExpect(header().string("Content-Type", "application/pdf"))
+				.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("inline")))
+				.andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+				.andReturn().getResponse().getContentAsByteArray();
+		assertThat(sha(pdf)).isEqualTo(s.finalSha());
+
+		assertThat(count("SELECT count(*) FROM document_event WHERE document_id = CAST(:id AS uuid) AND event_type = 'DOWNLOADED'", s.id())).isZero();
+		assertThat(count("SELECT count(*) FROM audit_event WHERE event_type = 'DOCUMENT_DOWNLOADED' AND details->>'documentId' = :id", s.id())).isZero();
+		assertThat(count("SELECT count(*) FROM audit_event WHERE event_type = 'DOCUMENT_VIEWED' AND outcome = 'SUCCESS' AND details->>'documentId' = :id", s.id()))
+				.isEqualTo(1L);
+
+		// An explicit download (and the default) still counts as a download.
+		download(s.dentist(), s.id(), "final", 200);
+		assertThat(count("SELECT count(*) FROM document_event WHERE document_id = CAST(:id AS uuid) AND event_type = 'DOWNLOADED'", s.id())).isEqualTo(1L);
+		// Anything but inline/attachment is refused instead of silently guessed.
+		s.dentist().client().get("/api/patient-documents/" + s.id() + "/pdf?disposition=weird").andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void accessIsDeniedWithoutPermissionAndNothingIsPublic() throws Exception {
 		Signed s = signed("DEL_AUTH");
 		for (String role : new String[] { "ASSISTANT", "ADMIN" }) {

@@ -538,7 +538,10 @@ describe('Documentos del paciente', () => {
         http.expectOne(CLINICAL_URL).flush(NO_CLINICAL);
         http.expectOne('/api/patient-documents/d1/approval').flush(view);
         if (view.state !== 'NOT_REQUIRED') {
-          http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf' && r.params.get('file') === 'issued').flush(new Blob(['x']));
+          // The review viewer only shows the PDF: it must not be recorded as a download.
+          http
+            .expectOne((r) => r.url === '/api/patient-documents/d1/pdf' && r.params.get('file') === 'issued' && r.params.get('disposition') === 'inline')
+            .flush(new Blob(['x']));
         }
         fixture.detectChanges();
         return { fixture, el: fixture.nativeElement as HTMLElement };

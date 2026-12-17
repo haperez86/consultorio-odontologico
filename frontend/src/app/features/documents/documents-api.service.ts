@@ -170,8 +170,9 @@ export class DocumentsApi {
     return this.http.get(`${this.docs}/${id}/preview`, { responseType: 'blob' });
   }
 
-  pdf(id: string, file: 'final' | 'issued' | 'filled'): Observable<Blob> {
-    return this.http.get(`${this.docs}/${id}/pdf`, { params: { file }, responseType: 'blob' });
+  /** `inline` shows the PDF on screen (audited as a view); `attachment` (default) is a download and is recorded as one. */
+  pdf(id: string, file: 'final' | 'issued' | 'filled', disposition: 'inline' | 'attachment' = 'attachment'): Observable<Blob> {
+    return this.http.get(`${this.docs}/${id}/pdf`, { params: { file, disposition }, responseType: 'blob' });
   }
 
   approval(id: string): Observable<ApprovalView> {

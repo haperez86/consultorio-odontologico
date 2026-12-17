@@ -146,7 +146,7 @@ export class LinkedDocumentsComponent {
 
   // ---- PDF oficial ----
   protected view(d: DocumentSummary): void {
-    this.fetchPdf(d, (blob) => {
+    this.fetchPdf(d, 'inline', (blob) => {
       const url = URL.createObjectURL(blob);
       globalThis.open(url, '_blank', 'noopener');
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -155,7 +155,7 @@ export class LinkedDocumentsComponent {
 
   protected download(d: DocumentSummary): void {
     const label = this.officialFile(d) === 'final' ? 'firmado' : 'emitido';
-    this.fetchPdf(d, (blob) => {
+    this.fetchPdf(d, 'attachment', (blob) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -165,13 +165,13 @@ export class LinkedDocumentsComponent {
     });
   }
 
-  private fetchPdf(d: DocumentSummary, then: (blob: Blob) => void): void {
+  private fetchPdf(d: DocumentSummary, disposition: 'inline' | 'attachment', then: (blob: Blob) => void): void {
     const file = this.officialFile(d);
     if (!file || this.fileState(d.id).busy) {
       return;
     }
     this.patchFile(d.id, { busy: true, error: null });
-    this.api.pdf(d.id, file).subscribe({
+    this.api.pdf(d.id, file, disposition).subscribe({
       next: (blob) => {
         this.patchFile(d.id, { busy: false });
         then(blob);

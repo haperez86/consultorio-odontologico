@@ -141,6 +141,8 @@ describe('LinkedDocumentsComponent', () => {
     view(cards[0]).click();
     const r1 = http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf');
     expect(r1.request.params.get('file')).toBe('final');
+    // Viewing must not be recorded as a download.
+    expect(r1.request.params.get('disposition')).toBe('inline');
     r1.flush(new Blob(['x']));
     expect(open).toHaveBeenCalledWith('blob:x', '_blank', 'noopener');
 
@@ -150,7 +152,9 @@ describe('LinkedDocumentsComponent', () => {
     r2.flush(new Blob(['x']));
 
     [...cards[0].querySelectorAll('button')].find((b) => b.textContent?.includes('Descargar'))!.click();
-    http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf').flush(new Blob(['x']));
+    const dl = http.expectOne((r) => r.url === '/api/patient-documents/d1/pdf');
+    expect(dl.request.params.get('disposition')).toBe('attachment');
+    dl.flush(new Blob(['x']));
     expect(create).toHaveBeenCalled();
 
     [...cards[0].querySelectorAll('button')].find((b) => b.textContent?.includes('Verificar integridad'))!.click();

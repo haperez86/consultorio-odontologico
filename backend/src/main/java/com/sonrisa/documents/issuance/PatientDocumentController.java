@@ -37,6 +37,7 @@ import com.sonrisa.documents.issuance.SigningService.SignRequest;
 import com.sonrisa.documents.issuance.SigningService.SignResult;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.storage.application.VerifiedDownload;
+import com.sonrisa.shared.web.ApiException;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -206,26 +207,39 @@ class PatientDocumentController {
 		return signing.recordSession(actor, id, request);
 	}
 
-	/** The signed PDF ({@code file=final}, default), the one issued for signing ({@code file=issued}) or the registered filled copy ({@code file=filled}, V19); hash verified before sending. */
+	/** {@code disposition=inline} shows the PDF on screen and is audited as a view; the default {@code attachment} is a download. The signed PDF ({@code file=final}, default), the one issued for signing ({@code file=issued}) or the registered filled copy ({@code file=filled}, V19); hash verified before sending. */
 	@GetMapping("/{id}/pdf")
 	@PreAuthorize("hasAnyAuthority('document:read','document:sign')")
 	ResponseEntity<StreamingResponseBody> download(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
-			@RequestParam(name = "file", defaultValue = "final") String file) {
+			@RequestParam(name = "file", defaultValue = "final") String file,
+			@RequestParam(name = "disposition", defaultValue = "attachment") String disposition) {
+		if (!"inline".equals(disposition) && !"attachment".equals(disposition)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "El parámetro disposition debe ser inline o attachment.");
+		}
 		DocumentDeliveryService.Delivery opened = delivery.open(actor, id, file);
 		boolean original = DocumentDeliveryService.ORIGINAL.equals(opened.kind());
 		String suffix = original ? "-formato-original.docx" : DocumentDeliveryService.FILLED.equals(opened.kind()) ? "-copia-diligenciada.pdf"
 				: (DocumentDeliveryService.ISSUED.equals(opened.kind()) ? "-emitido.pdf" : "-firmado.pdf");
-		ContentDisposition disposition = ContentDisposition.attachment().filename("documento-" + id + suffix, StandardCharsets.UTF_8).build();
+		// Only PDFs can be shown on screen; the original DOCX is always a file to save.
+		boolean inline = "inline".equals(disposition) && !original;
+		String filename = "documento-" + id + suffix;
+		ContentDisposition contentDisposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
+				.filename(filename, StandardCharsets.UTF_8).build();
 		StreamingResponseBody body = out -> {
 			VerifiedDownload stream = opened.stream();
 			try (stream) {
 				stream.writeTo(out);
 			}
-			delivery.downloaded(actor, opened);
+			if (inline) {
+				delivery.viewed(actor, opened);
+			}
+			else {
+				delivery.downloaded(actor, opened);
+			}
 		};
 		return ResponseEntity.ok().contentType(original ? MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document") : MediaType.APPLICATION_PDF)
 				.contentLength(opened.stream().metadata().sizeBytes())
-				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).header("X-Content-Type-Options", "nosniff")
+				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString()).header("X-Content-Type-Options", "nosniff")
 				.cacheControl(CacheControl.noStore()).body(body);
 	}
 

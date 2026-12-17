@@ -308,7 +308,7 @@ export class DocumentDetailPage implements OnInit, OnDestroy {
           this.approvalPdf.set(null);
           return;
         }
-        this.api.pdf(this.docId(), 'issued').subscribe({
+        this.api.pdf(this.docId(), 'issued', 'inline').subscribe({
           next: (blob) => {
             this.approvalPdf.set(blob);
             this.approvalPdfError.set(null);

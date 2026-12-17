@@ -130,6 +130,15 @@ public class DocumentDeliveryService {
 				ORIGINAL, documentId);
 	}
 
+	/**
+	 * Records that a PDF was opened on screen (inline). It is audited but it is NOT a download: no {@code DOWNLOADED}
+	 * document event is written, so the document history only counts files that were really saved or sent.
+	 */
+	public void viewed(SonrisaUserDetails actor, Delivery delivery) {
+		tx.executeWithoutResult(status -> audit.record(AuditEventType.DOCUMENT_VIEWED, AuditOutcome.SUCCESS, actor.id(),
+				actor.email(), null, Map.of("documentId", delivery.documentId(), "file", delivery.kind())));
+	}
+
 	/** Records the download after the last byte went out and the hash was confirmed. */
 	public void downloaded(SonrisaUserDetails actor, Delivery delivery) {
 		tx.executeWithoutResult(status -> {
