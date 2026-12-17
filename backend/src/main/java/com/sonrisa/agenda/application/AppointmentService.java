@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -264,6 +265,10 @@ public class AppointmentService {
 				throw new ApiException(HttpStatus.CONFLICT, SLOT_TAKEN);
 			}
 			throw ex;
+		}
+		catch (ConcurrencyFailureException ex) {
+			// Two overlapping inserts can wait on each other's exclusion check: PostgreSQL aborts one with a deadlock.
+			throw new ApiException(HttpStatus.CONFLICT, SLOT_TAKEN);
 		}
 	}
 
