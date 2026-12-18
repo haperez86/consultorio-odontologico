@@ -22,7 +22,7 @@ Seguridad sin cambios: `sonrisa.messaging.enabled=false`, `real-send-enabled=fal
 | 8 | A7 — remitente sin teléfono | Si falta `from`, se usa el `wa_id` del contacto cuyo `user_id` coincide con `from_user_id`, **solo si es numérico** (8–15 dígitos). Si no hay forma segura de identificar al paciente, la baja no se aplica y queda una advertencia sin datos personales | `WhatsAppWebhookService.inbound` |
 | 9 | A8 — documentación | `WHATSAPP_FASE2_META_CLOUD_API.md` actualizado (tres permisos, `subscribed_apps`, campos suscritos, interruptor, resultado incierto) | docs |
 
-**Migración `V29__whatsapp_template_events.sql` (aditiva):** columnas `quality_score` y `status_event_at`, `category_event_at`, `quality_event_at`, más `GRANT UPDATE` de esas columnas y de `category` al rol de la aplicación. No modifica filas ni columnas existentes y trae notas de reversión. V1–V28 no se tocaron. **No se aplicó a `sonrisa_dev`:** Flyway la aplicará cuando se reinicie el backend (no lo reinicié); las pruebas la aplicaron al esquema de pruebas.
+**Migración `V29__whatsapp_template_events.sql` (aditiva):** columnas `quality_score` y `status_event_at`, `category_event_at`, `quality_event_at`, más `GRANT UPDATE` de esas columnas y de `category` al rol de la aplicación. No modifica filas ni columnas existentes y trae notas de reversión. V1–V28 no se tocaron. **Aplicación en `sonrisa_dev`:** realizada en la Fase 2.3 (sección 8), junto con V28, que tampoco estaba aplicada allí; las pruebas la habían aplicado antes al esquema de pruebas.
 
 No cambió: A6 (botones de respuesta rápida) ni A9 (plan de actualización de Graph API): requieren decisión del consultorio.
 
@@ -111,7 +111,7 @@ Riesgo restante: mientras tanto la pantalla puede mostrar `Aprobada` para una pl
 3. La paginación y los parámetros `fields`/`limit` de la lista de plantillas no están confirmados; solo es lectura.
 4. Un cambio de categoría pendiente (aviso de 24 h) no se muestra; la categoría se actualiza cuando Meta la cambia.
 5. Los usuarios con nombre de usuario sin `wa_id` numérico no se pueden dar de baja por respuesta; hay que registrar la baja a mano.
-6. La migración `V29` está pendiente de aplicarse en `sonrisa_dev` (se aplica al reiniciar el backend).
+6. ~~La migración `V29` está pendiente de aplicarse en `sonrisa_dev`~~ Resuelto en la Fase 2.3 (sección 8).
 7. Sigue sin revisarse la suite completa del backend, ni existe una bandeja para las respuestas de los pacientes.
 8. Pendientes de la Fase 2.1 sin cambios de código: botones de respuesta rápida (A6, decisión del consultorio), plan de actualización de Graph API (A9), tarifas de Colombia y categoría real que decida Meta.
 
@@ -123,7 +123,7 @@ Se parte del checklist de `WHATSAPP_FASE2_1_PREPARACION_META.md` (sección 11) y
 
 **Antes de conectar (desarrollo)**
 - [ ] Revisar y commitear estos cambios con autorización expresa.
-- [ ] Reiniciar el backend para aplicar `V29` y confirmar que arranca (ese reinicio lo hace el responsable del servicio).
+- [x] Reiniciar el backend para aplicar `V29` y confirmar que arranca (hecho en la Fase 2.3, sección 8).
 - [ ] Ejecutar la suite completa del backend una vez (no ejecutada en las Fases 2, 2.1 ni 2.2).
 
 **Credenciales** (solo en el mecanismo seguro de configuración del servidor; nunca en informes ni chats)
@@ -146,3 +146,89 @@ Se parte del checklist de `WHATSAPP_FASE2_1_PREPARACION_META.md` (sección 11) y
 
 **Consultorio**
 - [ ] Textos de plantilla, palabras de baja, responsable de mensajes, horarios de recordatorio, número nuevo o BSP (ver Fase 2.1).
+
+---
+
+## 8. Aplicación y validación de V29 (Fase 2.3, 2026-12-17)
+
+Sin conexión con Meta ni envíos: solo se aplicó la migración en el ambiente local y se reinició el backend con el código de la rama.
+
+| Punto | Resultado |
+|---|---|
+| HEAD verificado | `f987f09` en `feat/documents-professional-link`, árbol de trabajo limpio antes de empezar |
+| Revisión de la migración | El archivo se llama `V29__whatsapp_template_events.sql` (no `V29__whatsapp_meta_cloud.sql`: ese nombre es el de V28). Solo agrega cuatro columnas nulas sin valor por defecto a `message_template` (`quality_score` con un `CHECK` sobre la columna nueva, y tres marcas de tiempo) y un `GRANT UPDATE` por columnas al rol de la aplicación. Sin índices, sin `DROP`, sin `UPDATE` ni `DELETE` de filas, sin cambios a columnas existentes. Trae notas de reversión. Respecto a `ccea030`, V29 es el único archivo de migración que cambió, y está agregado como nuevo: V1–V28 intactas |
+| Proceso reiniciado | El backend de 8080 era `mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local`, ejecutado en `backend/` (JVM 5748, Maven 20440, iniciado a las 8:23). Se detuvo solo ese JVM (Maven y su `cmd` terminaron con él). Se reinició con el mismo comando, directorio y perfil: nuevo JVM 16260. La configuración local la carga Spring por sí mismo desde el archivo local ignorado por Git; **no se leyó, no se copió y no se imprimió** |
+| Perfil | `local` |
+| Inicio | Correcto: «Started SonrisaBackendApplication in 24.3 seconds» |
+| Flyway | Base `sonrisa_dev` (PostgreSQL 17.12). «Successfully validated 29 migrations». Versión previa del esquema: **27**. Se aplicaron **2 migraciones**: V28 (`whatsapp meta cloud`) y V29 (`whatsapp template events`), en 0,049 s, y el esquema quedó en **v29**. Sin errores de migración. Las migraciones V1–V27 ya estaban aplicadas y pasaron la validación |
+| Estado de salud | `GET /actuator/health` → 200 `UP` antes de detenerlo, después de iniciarlo y tras las pruebas |
+| Otros servicios | 4200 (PID 24660) y 5432 (PID 6520) conservaron el mismo proceso antes y después; no se detuvieron ni modificaron. No se ejecutó `flyway clean`, ni se tocaron permisos ni datos |
+
+**Configuración de seguridad:** el backend no tiene variables `SONRISA_*` en el entorno del sistema, así que rigen los valores por defecto de `application.properties`: `sonrisa.messaging.enabled=false`, `real-send-enabled=false`, `allow-any-recipient=false`, destinatarios permitidos vacíos, `correlation-data-enabled=false`, proveedor simulado (la conexión se crea como `SIMULATED`). El archivo local de configuración no se inspeccionó, de modo que **si sobrescribiera alguno de estos valores no se vería desde aquí**; la comprobación en pantalla (readiness «simulación activa», envío real «No», destinatarios 0) queda pendiente de una sesión iniciada. Sin sesión: `/api/messaging/connection`, `/templates` y `/messages` responden 401; el webhook GET con un token cualquiera responde 403 y el POST sin firma responde 401.
+
+**Pruebas:** paquete `messaging` (`-Dtest='com.sonrisa.messaging.**.*Test'`): **61 pruebas, 0 fallos, 0 errores, 0 omitidas** (incluye `MetaCloudIntegrationTest` 28, `MessagingOutboxIntegrationTest` 12 —proveedor simulado de la Fase 1—, `MessagingSecurityIntegrationTest` 5, `MetaCorrelationDataIntegrationTest` 2, unitarias 14). Usan el esquema de pruebas, no `sonrisa_dev`. No se envió nada, no hubo llamadas a Meta ni se modificaron citas, documentos, pacientes ni registros DEMO.
+
+**Problemas encontrados**
+1. `sonrisa_dev` estaba en la versión 27: **V28 tampoco se había aplicado**, así que el reinicio aplicó V28 y V29 juntas (los informes anteriores solo mencionaban V29 como pendiente).
+2. Las sesiones HTTP viven en memoria: el reinicio cerró la sesión del navegador. Para repetir las comprobaciones autenticadas de la pantalla `/whatsapp` hay que iniciar sesión de nuevo con una cuenta ADMIN; no se ingresaron contraseñas.
+3. Maven mostró un aviso (HTTP 401) al consultar metadatos de un repositorio de Flyway comunitario: no afecta el arranque ni la migración.
+
+### 8.1 Validación con sesión ADMIN (2026-12-17)
+
+Solo lectura. Sin pulsar «Validar conexión», «Sincronizar plantillas», «Editar…» ni «Procesar cola ahora». Sin llamadas a Meta ni envíos.
+
+| Punto | Resultado |
+|---|---|
+| Acceso ADMIN | Verificado: la barra lateral muestra «Administrador» y `/whatsapp` carga. Antes, con el usuario odontólogo de demostración, la ruta respondió «Sin acceso» (correcto: solo ADMIN tiene `messaging:read`) |
+| Estado en pantalla | Aviso «SIMULACIÓN: no se envía ningún mensaje real a pacientes»; insignia «Simulación activa» |
+| Proveedor / conexión | Proveedor «Simulado»; estado de conexión «Simulación»; número, nombre, WABA e identificador del número «Sin definir»; token «No configurado»; calidad «Sin definir» |
+| Notificaciones | «Desactivadas» (confirmación, cancelación, reprogramación y recordatorios «Desactivado»; anticipación y ventana «Sin definir»); resultado de simulación «Entrega simulada»; intentos máximos 3 |
+| Envíos reales | Desactivados: `realSendEnabled=false`, `readiness=SIMULATION_ACTIVE` |
+| Destinatarios permitidos | **0** (`allowedRecipients=0`, `allowAnyRecipient=false`) |
+| Secretos | Token, App Secret y token de verificación: «no configurado» según la API (`tokenConfigured`, `appSecretConfigured`, `verifyTokenConfigured` en falso). Ningún token ni secreto aparece en pantalla ni en la respuesta de conexión |
+| Número empresarial | Sin definir, así que no hay nada que enmascarar. El destinatario del único mensaje del historial se muestra enmascarado (`+57 *** *** 0142`) |
+| Historial | Consultable: 1 mensaje, «Entregado (simulado)», proveedor simulado. No hay mensajes pendientes, en cola ni reales |
+| Plantillas | 4 plantillas (`cita_cancelada`, `cita_confirmacion`, `cita_recordatorio`, `cita_reprogramada`), todas «Borrador (sin aprobación de Meta)», categoría UTILITY, calidad sin dato (el campo `qualityScore` ya existe en la API: confirma las columnas de V29) |
+| Coherencia API/pantalla | Las respuestas de conexión, ajustes, plantillas y mensajes (HTTP 200 con la sesión ADMIN) coinciden con lo mostrado |
+
+**Protección de envíos (verificada sin enviar):** el proveedor por defecto es el simulado y no hay credenciales ni plantillas aprobadas, así que seleccionar Meta no podría enviar; esa regla (token, número, notificaciones, plantilla `APPROVED`, consentimiento y destinatario permitido, todos a la vez) la cubren las pruebas automáticas de `MetaCloudIntegrationTest`, no se ejercitó en pantalla porque implicaría cambiar la configuración. Notificaciones desactivadas y 0 destinatarios permitidos impiden cualquier envío con la configuración actual. El botón «Procesar cola ahora» existe pero no se pulsó.
+
+**Configuración efectiva**
+
+| Valor | Estado |
+|---|---|
+| `real-send-enabled=false` | Confirmado en el valor efectivo que expone la API (`realSendEnabled`) |
+| `allow-any-recipient=false` | Confirmado (`allowAnyRecipient`) |
+| Destinatarios permitidos vacíos | Confirmado (`allowedRecipients=0`) |
+| Proveedor simulado | Confirmado (`provider=SIMULATED`, `readiness=SIMULATION_ACTIVE`) |
+| `sonrisa.messaging.enabled=false` | **Sin confirmar.** El valor del archivo versionado es `false`, pero ningún indicador de la aplicación expone el efectivo, y el archivo local de configuración (que Spring lee después y podría sobrescribirlo) no se abrió. Indicio indirecto: el historial no tiene mensajes procesados ni pendientes |
+| `correlation-data-enabled=false` | **Sin confirmar** por el mismo motivo: no hay indicador expuesto; el valor por defecto es `false` y no hay variable `SONRISA_*` en el entorno del sistema |
+
+Para cerrar los dos valores sin confirmar, hace falta que quien administra el archivo local confirme que no define esas claves (o agregar un indicador de solo lectura en una fase aparte). No se supuso que los valores por defecto fueran los efectivos.
+
+**Responsive** (carga de `/whatsapp` en marcos de 1440, 768, 390 y 360 px de ancho, con la sesión ADMIN): sin scroll horizontal ni elementos fuera del borde en ningún ancho; un solo `h1`; fuente mínima 11,25 px; 7 controles interactivos, todos con nombre accesible, ninguno con `tabindex` positivo (orden natural del teclado). A 1440 px hay 7 controles bajo 40 px de alto; a 768/390/360, uno. Los marcos no son un dispositivo real: no se revisó el foco visible ni se hicieron capturas por ancho, queda para una pasada con la herramienta de capturas del proyecto.
+
+**Problemas encontrados**
+1. Ninguno funcional.
+2. Observaciones de diseño (sin cambios, fuera del alcance): alturas de control menores a 44 px y texto de 11,25 px, a revisar contra la lista de comprobación de diseño.
+3. No hay forma segura, con los mecanismos actuales, de ver `messaging.enabled` ni `correlation-data-enabled` efectivos.
+
+**Conclusión:** la simulación está activa, los envíos reales desactivados, hay cero destinatarios autorizados, ni mensajes reales ni conexiones, y backend y frontend operativos. Está lista para empezar la configuración de Meta Business **una vez que se confirmen los dos valores sin verificar**, y con autorización expresa de la fase de conexión.
+
+### 8.2 Indicador de configuración efectiva (Fase 2.4)
+
+**Implementación (solo lectura).** Se amplió `GET /api/messaging/connection` (ya protegido con `messaging:read`, solo ADMIN) con dos campos: `messagingEnabled` y `correlationDataEnabled`. No hay endpoint nuevo ni escritura: el `PUT` de la conexión ignora esos campos. Los valores salen de lo que Spring resolvió en ejecución (`@Value` sobre `sonrisa.messaging.enabled` y `sonrisa.messaging.whatsapp.correlation-data-enabled`, es decir, de todas las fuentes de propiedades, incluido el archivo local), no de un literal ni del archivo versionado. La respuesta no incluye secretos, rutas ni nombres de archivos de configuración. Archivos: `MessagingService`, `MessagingController`, `messaging.models.ts`, `whatsapp.page.ts` y el componente nuevo `effective-config-panel.component.ts`.
+
+**Pantalla `/whatsapp`.** Sección «Configuración efectiva del backend» con «Mensajería habilitada» y «Correlación Meta habilitada», el valor esperado «No», una insignia «Es lo esperado» o «Distinto de lo esperado (No)» (con texto e icono, no solo color) y un texto que aclara que son los valores del servidor en ejecución y que no se editan ahí. Sin botones ni campos.
+
+**Pruebas.**
+- Backend (`messaging`): 63 pruebas, 0 fallos. Nuevas: valores predeterminados en falso, ausencia de secretos y de rutas en la respuesta, el `PUT` no los cambia (`MessagingSecurityIntegrationTest`); sobrescritura simulada del entorno con ambos valores en verdadero, `realSendEnabled`/`allowAnyRecipient`/destinatarios sin cambio, ADMIN permitido y DENTIST con 403 (`EffectiveConfigOverrideIntegrationTest`). El 401 y el 403 de asistente y odontólogo ya los cubría `onlyAdminsMayUseMessagingAndEveryRoleElseIsForbidden`.
+- Frontend (specs de `messaging`): 15 pruebas, 0 fallos; incluyen la sección, sin controles de edición, y el aviso cuando un valor difiere.
+- Type-check de la aplicación (`tsc --noEmit`): sin errores.
+
+**Verificación en el backend en ejecución (2026-12-18).**
+- Reinicio autorizado solo del backend de 8080, con el mismo comando y perfil (`mvnw spring-boot:run -Dspring-boot.run.profiles=local`, perfil `local`). La autorización nombraba el PID 16260, pero al reiniciar el servicio de 8080 ya era otro (PID 15600, también lanzado por Maven con perfil `local`, evidentemente reiniciado por el usuario, igual que el servidor del 4200); se detuvo ese JVM y su Maven, y quedó el PID 25512. No se leyó ni se modificó la configuración local ni ninguna variable. 4200 y 5432 siguieron en pie.
+- Arranque correcto (13,7 s). Flyway: «Successfully validated 29 migrations», esquema `public` en la versión **29**, «up to date. No migration necessary». `/actuator/health` → `UP`.
+- Con la sesión ADMIN, `/whatsapp` muestra la sección «Configuración efectiva del backend»: **Mensajería habilitada: No** y **Correlación Meta habilitada: No**, ambas «Es lo esperado», sin controles de edición.
+- La API de conexión devuelve los mismos valores: `messagingEnabled=false`, `correlationDataEnabled=false`, `realSendEnabled=false`, `allowAnyRecipient=false`, `allowedRecipients=0`, proveedor `SIMULATED`, `readiness=SIMULATION_ACTIVE`, token no configurado. Historial: 1 mensaje simulado, ninguno real ni pendiente.
+- **Resultado:** los dos valores que estaban sin confirmar (8.1) quedan **confirmados como efectivos** (resueltos por Spring con todas las fuentes de configuración cargadas). Todos los controles de seguridad siguen desactivados.
