@@ -62,13 +62,14 @@ class MessagingController {
 			String displayName, String wabaId, String phoneNumberId, String qualityRating, boolean tokenConfigured,
 			Instant lastCheckedAt, String readiness, boolean realSendEnabled, boolean appSecretConfigured,
 			boolean verifyTokenConfigured, int allowedRecipients, boolean allowAnyRecipient, String graphApiVersion,
-			String lastCheckError) {
+			String lastCheckError, boolean messagingEnabled, boolean correlationDataEnabled) {
 		static ConnectionResponse of(ConnectionView v) {
 			var c = v.connection();
 			return new ConnectionResponse(c.provider(), v.simulation(), c.status(), maskPhone(c.displayPhone()), c.displayName(),
 					c.wabaId(), c.phoneNumberId(), c.qualityRating(), v.tokenConfigured(), c.lastCheckedAt(), v.readiness(),
 					v.realSendEnabled(), v.appSecretConfigured(), v.verifyTokenConfigured(), v.allowedRecipients(),
-					v.allowAnyRecipient(), v.graphApiVersion(), v.lastCheckError());
+					v.allowAnyRecipient(), v.graphApiVersion(), v.lastCheckError(), v.messagingEnabled(),
+					v.correlationDataEnabled());
 		}
 
 		/** The clinic's business number is shown masked (last four digits). */

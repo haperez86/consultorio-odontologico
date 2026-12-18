@@ -12,6 +12,7 @@ const CONNECTION: Connection = {
   wabaId: null, phoneNumberId: null, qualityRating: null, tokenConfigured: false, lastCheckedAt: null,
   readiness: 'SIMULATION_ACTIVE', realSendEnabled: false, appSecretConfigured: false, verifyTokenConfigured: false,
   allowedRecipients: 0, allowAnyRecipient: false, graphApiVersion: 'v24.0', lastCheckError: null,
+  messagingEnabled: false, correlationDataEnabled: false,
 };
 const SETTINGS: MessagingSettings = {
   notificationsEnabled: false, notifyOnCreate: false, notifyOnCancel: false, notifyOnReschedule: false,
@@ -69,6 +70,23 @@ describe('WhatsappPage', () => {
     const cloud: Connection = { ...CONNECTION, provider: 'WHATSAPP_CLOUD', simulation: false, readiness: 'REAL_SEND_ENABLED', realSendEnabled: true };
     const { el } = setup(['messaging:read'], [], SETTINGS, cloud);
     expect(el.textContent).toContain('Envíos reales habilitados');
+  });
+
+  it('shows the effective backend switches read-only, expected off, and flags none when off', () => {
+    const { el } = setup(['messaging:read', 'messaging:config']);
+    const panel = el.querySelector('app-effective-config-panel') as HTMLElement;
+    expect(panel.querySelector('h2')?.textContent).toContain('Configuración efectiva del backend');
+    expect(panel.textContent).toContain('Mensajería habilitada');
+    expect(panel.textContent).toContain('Correlación Meta habilitada');
+    expect(panel.textContent).toContain('Es lo esperado');
+    expect(panel.textContent).not.toContain('Distinto de lo esperado');
+    expect(panel.querySelectorAll('button, input, select').length).toBe(0);
+  });
+
+  it('flags an effective switch that differs from the expected No', () => {
+    const { el } = setup(['messaging:read'], [], SETTINGS, { ...CONNECTION, messagingEnabled: true });
+    const text = (el.querySelector('app-effective-config-panel') as HTMLElement).textContent ?? '';
+    expect(text).toContain('Distinto de lo esperado (No)');
   });
 
   it('shows the simulation notice and labels simulated messages as simulated', () => {

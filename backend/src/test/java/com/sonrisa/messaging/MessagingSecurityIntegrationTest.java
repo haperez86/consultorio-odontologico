@@ -40,6 +40,25 @@ class MessagingSecurityIntegrationTest extends MessagingTestSupport {
 	}
 
 	@Test
+	void effectiveSwitchesAreOffByDefaultAndTheResponseCarriesNoSecretsNorFilePaths() throws Exception {
+		JsonNode connection = body(admin().get("/api/messaging/connection").andExpect(status().isOk()));
+		assertThat(connection.get("messagingEnabled").asBoolean()).isFalse();
+		assertThat(connection.get("correlationDataEnabled").asBoolean()).isFalse();
+		assertThat(connection.get("realSendEnabled").asBoolean()).isFalse();
+		String raw = connection.toString().toLowerCase();
+		assertThat(raw).doesNotContain("env.local", ".properties", "c:\\\\", "/home/", "password", "bearer ");
+		for (String key : new String[] { "accessToken", "appSecret", "webhookVerifyToken", "verifyToken", "secret" }) {
+			assertThat(connection.has(key)).as(key).isFalse();
+		}
+		// Read-only: the connection resource cannot change either switch.
+		JsonNode after = body(admin().put("/api/messaging/connection",
+				"{\"provider\":\"SIMULATED\",\"messagingEnabled\":true,\"correlationDataEnabled\":true}")
+				.andExpect(status().isOk()));
+		assertThat(after.get("messagingEnabled").asBoolean()).isFalse();
+		assertThat(after.get("correlationDataEnabled").asBoolean()).isFalse();
+	}
+
+	@Test
 	void templatesAreSeededAsUnapprovedDraftsWithoutClinicalContent() throws Exception {
 		JsonNode templates = body(admin().get("/api/messaging/templates").andExpect(status().isOk()));
 		assertThat(templates.size()).isEqualTo(4);

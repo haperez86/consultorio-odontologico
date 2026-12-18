@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { errorMessage } from '../../shared/util/http-errors';
 import { ConnectionPanelComponent } from './connection-panel.component';
+import { EffectiveConfigPanelComponent } from './effective-config-panel.component';
 import { HistoryPanelComponent } from './history-panel.component';
 import { MessagingApi } from './messaging-api.service';
 import { Connection } from './messaging.models';
@@ -12,7 +13,7 @@ import { TemplatesPanelComponent } from './templates-panel.component';
 @Component({
   selector: 'app-whatsapp-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StateMessageComponent, ConnectionPanelComponent, SettingsPanelComponent, TemplatesPanelComponent, HistoryPanelComponent],
+  imports: [StateMessageComponent, ConnectionPanelComponent, EffectiveConfigPanelComponent, SettingsPanelComponent, TemplatesPanelComponent, HistoryPanelComponent],
   template: `
     <header class="sn-page-head">
       <h1>WhatsApp</h1>
@@ -29,6 +30,7 @@ import { TemplatesPanelComponent } from './templates-panel.component';
           }
           <div class="stack">
             <app-connection-panel [connection]="c" (saved)="connection.set($event)" />
+            <app-effective-config-panel [connection]="c" />
             <app-settings-panel />
             <app-templates-panel />
             <app-history-panel />

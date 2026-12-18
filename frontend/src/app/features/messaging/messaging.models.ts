@@ -31,6 +31,9 @@ export interface Connection {
   allowAnyRecipient: boolean;
   graphApiVersion: string;
   lastCheckError: string | null;
+  /** Values Spring resolved at startup from every property source; read-only. */
+  messagingEnabled: boolean;
+  correlationDataEnabled: boolean;
 }
 
 export interface ConnectionUpdate {

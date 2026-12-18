@@ -68,11 +68,14 @@ public class MessagingService {
 	private final MetaCloudConfig metaConfig;
 	private final MetaGraphClient graph;
 	private final int maxAttempts;
+	/** The value Spring resolved at startup from every property source (the environment included), read-only. */
+	private final boolean messagingEnabled;
 	private final String defaultCountryCode;
 
 	MessagingService(MessagingRepository repository, PatientService patients, ClinicService clinic, AuditService audit,
 			Clock clock, WhatsAppCloudProvider cloud, MetaCloudConfig metaConfig, MetaGraphClient graph,
 			@Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
+			@Value("${sonrisa.messaging.enabled:false}") boolean messagingEnabled,
 			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode) {
 		this.repository = repository;
 		this.patients = patients;
@@ -83,6 +86,7 @@ public class MessagingService {
 		this.metaConfig = metaConfig;
 		this.graph = graph;
 		this.maxAttempts = maxAttempts;
+		this.messagingEnabled = messagingEnabled;
 		this.defaultCountryCode = defaultCountryCode;
 	}
 
@@ -94,7 +98,8 @@ public class MessagingService {
 	 */
 	public record ConnectionView(WhatsAppConnection connection, boolean simulation, boolean tokenConfigured, String readiness,
 			boolean realSendEnabled, boolean appSecretConfigured, boolean verifyTokenConfigured, int allowedRecipients,
-			boolean allowAnyRecipient, String graphApiVersion, String lastCheckError) {
+			boolean allowAnyRecipient, String graphApiVersion, String lastCheckError, boolean messagingEnabled,
+			boolean correlationDataEnabled) {
 	}
 
 	public record ConnectionCommand(ProviderKind provider, String displayPhone, String displayName, String wabaId,
@@ -136,7 +141,8 @@ public class MessagingService {
 		}
 		return new ConnectionView(c, simulation, cloud.tokenConfigured(), readiness, metaConfig.realSendEnabled(),
 				metaConfig.hasAppSecret(), metaConfig.hasVerifyToken(), metaConfig.allowedRecipientCount(),
-				metaConfig.allowAnyRecipient(), metaConfig.apiVersion(), lastCheckError);
+				metaConfig.allowAnyRecipient(), metaConfig.apiVersion(), lastCheckError, messagingEnabled,
+				metaConfig.correlationDataEnabled());
 	}
 
 	/**
