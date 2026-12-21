@@ -8,7 +8,9 @@ import {
   REMINDER_LABELS,
   appointmentTitle,
   blockedReasonLabel,
+  confirmationView,
   occupiesSlot,
+  showsConfirmation,
   statusLabel,
   statusTone,
 } from './agenda.models';
@@ -31,6 +33,9 @@ import {
         <span class="appt__title">{{ title() }}</span>
         <span class="appt__badges">
           <sn-status-badge [label]="statusText()" [tone]="tone()" />
+          @if (confirmation(); as c) {
+            <sn-status-badge [label]="c.label" [tone]="c.tone" />
+          }
           @if (reminderBlocked()) {
             <sn-status-badge label="Recordatorio bloqueado" tone="warn" />
           }
@@ -97,6 +102,11 @@ export class AppointmentCardComponent {
   protected readonly title = computed(() => appointmentTitle(this.appointment()));
   protected readonly statusText = computed(() => statusLabel(this.appointment().status));
   protected readonly tone = computed(() => statusTone(this.appointment().status));
+  /** Respuesta del paciente por WhatsApp, aparte del estado operativo de la cita. */
+  protected readonly confirmation = computed(() => {
+    const a = this.appointment();
+    return showsConfirmation(a) && a.confirmation ? confirmationView(a.confirmation) : null;
+  });
   protected readonly reminderBlocked = computed(() => this.appointment().reminder?.status === 'BLOCKED');
   protected readonly blockedText = computed(() => blockedReasonLabel(this.appointment().reminder?.blockedReason));
   protected readonly reminderText = computed(() => {

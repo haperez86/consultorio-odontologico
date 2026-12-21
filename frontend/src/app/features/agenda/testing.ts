@@ -20,6 +20,7 @@ export function fakeAppointment(overrides: Partial<AppointmentResponse> = {}): A
     rescheduledFromId: null,
     rescheduledToId: null,
     reminder: null,
+    confirmation: null,
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     ...overrides,

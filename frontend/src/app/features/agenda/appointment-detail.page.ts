@@ -21,6 +21,8 @@ import {
   REMINDER_LABELS,
   appointmentTitle,
   blockedReasonLabel,
+  confirmationView,
+  deliveryLabel,
   eventLabel,
   statusLabel,
   statusTone,
@@ -60,6 +62,13 @@ export class AppointmentDetailPage implements OnInit {
   protected readonly actionError = signal<string | null>(null);
   protected readonly sheetError = signal<string | null>(null);
   protected readonly sheetSubmitted = signal(false);
+
+  protected readonly deliveryLabel = deliveryLabel;
+  /** Respuesta del paciente por WhatsApp. No cambia el estado de la cita: lo decide el personal. */
+  protected readonly confirmation = computed(() => {
+    const c = this.appt()?.confirmation;
+    return c ? { data: c, view: confirmationView(c) } : null;
+  });
 
   protected readonly perms = computed(() => {
     this.session.user();

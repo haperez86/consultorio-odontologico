@@ -55,6 +55,52 @@
         }
       </section>
 
+      <section class="sn-card sn-card--flat sn-section" aria-labelledby="appt-confirmation">
+        <h2 id="appt-confirmation">Confirmación del paciente</h2>
+        @if (confirmation(); as c) {
+          <p><sn-status-badge [label]="c.view.label" [tone]="c.view.tone" /></p>
+          <p>{{ c.view.hint }}</p>
+          <dl class="sn-dl">
+            <div>
+              <dt>Solicitud enviada</dt>
+              <dd>{{ formatDateTime(c.data.requestedAt, tz()) }}</dd>
+            </div>
+            <div>
+              <dt>Mensaje</dt>
+              <dd>
+                {{ deliveryLabel(c.data.lastMessageStatus) }}
+                @if (c.data.messageCount > 1) { ({{ c.data.messageCount }} mensajes) }
+              </dd>
+            </div>
+            @if (c.data.lastDeliveredAt) {
+              <div>
+                <dt>Entregado</dt>
+                <dd>{{ formatDateTime(c.data.lastDeliveredAt, tz()) }}</dd>
+              </div>
+            }
+            @if (c.data.lastReadAt) {
+              <div>
+                <dt>Leído</dt>
+                <dd>{{ formatDateTime(c.data.lastReadAt, tz()) }}</dd>
+              </div>
+            }
+            <div>
+              <dt>Plazo para responder</dt>
+              <dd>{{ formatDateTime(c.data.expiresAt, tz()) }}</dd>
+            </div>
+            @if (c.data.respondedAt) {
+              <div>
+                <dt>Respondió</dt>
+                <dd>{{ formatDateTime(c.data.respondedAt, tz()) }}</dd>
+              </div>
+            }
+          </dl>
+          <p class="sn-hint">La respuesta del paciente no cambia el estado de la cita; el consultorio decide.</p>
+        } @else {
+          <p class="sn-hint">Esta cita no tiene una solicitud de confirmación por WhatsApp.</p>
+        }
+      </section>
+
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="appt-reminder">
         <h2 id="appt-reminder">Recordatorio</h2>
         @if (a.reminder; as r) {

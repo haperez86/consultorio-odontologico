@@ -23,6 +23,31 @@ export interface ReminderResponse {
   messagePreview: string | null;
 }
 
+/**
+ * Respuesta del paciente a la solicitud de confirmación por WhatsApp. Es INDEPENDIENTE del estado operativo de la cita:
+ * confirmar o rechazar por WhatsApp nunca cambia `AppointmentResponse.status`; lo decide el personal.
+ */
+export type ConfirmationStatus = 'PENDIENTE' | 'CONFIRMADA' | 'RECHAZADA' | 'SIN_CONTACTO' | 'VENCIDA';
+
+export interface ConfirmationResponse {
+  id: string;
+  status: ConfirmationStatus;
+  statusReason: string | null;
+  requestedAt: string;
+  expiresAt: string;
+  respondedAt: string | null;
+  /** Pasó el plazo sin respuesta (aunque la solicitud todavía figure como pendiente). */
+  overdue: boolean;
+  messageCount: number;
+  lastMessageStatus: string | null;
+  lastMessageBlockedReason: string | null;
+  lastMessageErrorCode: string | null;
+  lastMessageAt: string | null;
+  lastSentAt: string | null;
+  lastDeliveredAt: string | null;
+  lastReadAt: string | null;
+}
+
 export interface AppointmentResponse {
   id: string;
   patient: { id: string; firstName: string; lastName: string };
@@ -41,6 +66,7 @@ export interface AppointmentResponse {
   rescheduledFromId: string | null;
   rescheduledToId: string | null;
   reminder: ReminderResponse | null;
+  confirmation: ConfirmationResponse | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -148,6 +174,10 @@ const BLOCKED_REASONS: Record<string, string> = {
   NO_PHONE: 'El paciente no tiene teléfono registrado.',
   CONSENT_WITHDRAWN: 'El paciente rechazó o retiró el consentimiento de datos.',
   INACTIVE: 'El paciente está inactivo.',
+  INVALID_PHONE: 'El teléfono del paciente no es válido para WhatsApp.',
+  TEMPLATE_UNAVAILABLE: 'La plantilla del mensaje no está disponible.',
+  TEMPLATE_NOT_APPROVED: 'Meta todavía no aprobó la plantilla del mensaje.',
+  RECIPIENT_NOT_ALLOWED: 'El número no está en la lista de destinatarios autorizados.',
 };
 
 export function blockedReasonLabel(reason: string | null | undefined): string {
@@ -198,4 +228,80 @@ export interface DashboardResponse {
   pendingConfirmation: { count: number; items: DashboardAppointment[] };
   remindersBlocked: number;
   minorsWithoutRepresentative: number | null;
+}
+
+// ---- Confirmación del paciente (WhatsApp) -------------------------------------------------------------------------
+
+export interface ConfirmationView {
+  label: string;
+  tone: BadgeTone;
+  /** Qué significa para el personal, en una frase. */
+  hint: string;
+}
+
+const NO_CONTACT_REASONS: Record<string, string> = {
+  CONFIRMATION_CLOSED: 'La solicitud ya estaba cerrada cuando se iba a enviar.',
+  PROVIDER_REJECTED: 'WhatsApp rechazó el mensaje.',
+};
+
+const EXPIRY_REASONS: Record<string, string> = {
+  SIN_RESPUESTA: 'Terminó el plazo sin respuesta del paciente. La cita no se considera confirmada.',
+  CITA_CANCELADA: 'La cita se canceló antes de que el paciente respondiera.',
+  CITA_REPROGRAMADA: 'La cita se reprogramó antes de que el paciente respondiera.',
+};
+
+/**
+ * Cómo se presenta la respuesta del paciente. Las etiquetas hablan del PACIENTE («Paciente confirmó») para no mezclarse con
+ * el estado operativo de la cita («Confirmada»), que decide el personal.
+ */
+export function confirmationView(c: ConfirmationResponse): ConfirmationView {
+  switch (c.status) {
+    case 'CONFIRMADA':
+      return { label: 'Paciente confirmó', tone: 'ok', hint: 'El paciente confirmó por WhatsApp. El estado de la cita no cambia solo.' };
+    case 'RECHAZADA':
+      return {
+        label: 'Paciente rechazó',
+        tone: 'danger',
+        hint: 'El paciente indicó que no asistirá. La cita sigue vigente: el consultorio decide qué hacer.',
+      };
+    case 'SIN_CONTACTO': {
+      const why = c.lastMessageBlockedReason ?? c.lastMessageErrorCode ?? c.statusReason;
+      return {
+        label: 'Sin contacto',
+        tone: 'warn',
+        hint: `No se pudo avisar al paciente por WhatsApp. ${why ? (NO_CONTACT_REASONS[why] ?? blockedReasonLabel(why)) : ''}`.trim(),
+      };
+    }
+    case 'VENCIDA':
+      return {
+        label: 'Plazo vencido',
+        tone: 'muted',
+        hint: EXPIRY_REASONS[c.statusReason ?? ''] ?? 'La solicitud ya no admite respuesta.',
+      };
+    default:
+      return c.overdue
+        ? { label: 'Sin respuesta', tone: 'warn', hint: 'Pasó el plazo y el paciente no respondió. La cita no se considera confirmada.' }
+        : { label: 'Esperando respuesta', tone: 'muted', hint: 'Se pidió confirmación al paciente y todavía no responde.' };
+  }
+}
+
+/** Solo tiene sentido mostrar la confirmación mientras la cita todavía puede ocurrir. */
+export function showsConfirmation(a: Pick<AppointmentResponse, 'status' | 'confirmation'>): boolean {
+  return a.confirmation != null && (a.status === 'PROGRAMADA' || a.status === 'PENDIENTE_CONFIRMACION' || a.status === 'CONFIRMADA');
+}
+
+const DELIVERY_LABELS: Record<string, string> = {
+  PENDING: 'En cola',
+  SENDING: 'Enviando',
+  SENT: 'Enviado',
+  DELIVERED: 'Entregado',
+  READ: 'Leído',
+  FAILED: 'Falló el envío',
+  BLOCKED: 'No se envió',
+  CANCELLED: 'Cancelado',
+  DEAD: 'Se agotaron los intentos',
+};
+
+export function deliveryLabel(status: string | null | undefined): string {
+  return status ? (DELIVERY_LABELS[status] ?? status) : 'Sin mensajes';
 }
