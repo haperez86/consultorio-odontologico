@@ -57,16 +57,18 @@ public class WhatsAppWebhookService {
 	private final MessagingRepository repository;
 	private final PatientService patients;
 	private final PrivacyService privacy;
+	private final ConfirmationReplyService replies;
 	private final AuditService audit;
 	private final JsonMapper json;
 	private final Clock clock;
 
 	WhatsAppWebhookService(MetaCloudConfig config, MessagingRepository repository, PatientService patients,
-			PrivacyService privacy, AuditService audit, JsonMapper json, Clock clock) {
+			PrivacyService privacy, ConfirmationReplyService replies, AuditService audit, JsonMapper json, Clock clock) {
 		this.config = config;
 		this.repository = repository;
 		this.patients = patients;
 		this.privacy = privacy;
+		this.replies = replies;
 		this.audit = audit;
 		this.json = json;
 		this.clock = clock;
@@ -126,7 +128,7 @@ public class WhatsAppWebhookService {
 							applyStatus(status, now);
 						}
 						for (JsonNode message : value.path("messages")) {
-							inbound(message, value.path("contacts"));
+							inbound(message, value.path("contacts"), now);
 						}
 					}
 					// Template events are separate notifications with their own structure (no metadata, statuses or messages).
@@ -203,8 +205,14 @@ public class WhatsAppWebhookService {
 	}
 
 	/** A reply that is exactly a stop word withdraws WhatsApp consent. Any other text is ignored (no automated reading of free text). */
-	private void inbound(JsonNode message, JsonNode contacts) {
-		if (!"text".equals(message.path("type").asString(""))) {
+	private void inbound(JsonNode message, JsonNode contacts, Instant now) {
+		String type = message.path("type").asString("");
+		if ("button".equals(type)) {
+			// Tap on a quick-reply button of a template: the answer to a confirmation request (never read from free text).
+			replies.handle(message, senderPhone(message, contacts), now);
+			return;
+		}
+		if (!"text".equals(type)) {
 			return;
 		}
 		String word = normalize(message.path("text").path("body").asString(""));
