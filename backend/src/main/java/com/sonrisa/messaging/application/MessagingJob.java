@@ -18,13 +18,25 @@ class MessagingJob {
 	private static final Logger log = LoggerFactory.getLogger(MessagingJob.class);
 
 	private final OutboxDispatcher dispatcher;
+	private final ConfirmationScheduler scheduler;
 
-	MessagingJob(OutboxDispatcher dispatcher) {
+	MessagingJob(OutboxDispatcher dispatcher, ConfirmationScheduler scheduler) {
 		this.dispatcher = dispatcher;
+		this.scheduler = scheduler;
 	}
 
 	@Scheduled(fixedDelayString = "${sonrisa.messaging.interval:PT1M}")
 	void run() {
+		try {
+			ConfirmationScheduler.Result planned = scheduler.run();
+			if (planned.reminders() + planned.followups() + planned.expired() > 0) {
+				log.info("Confirmation scheduler: {} reminders, {} additional, {} expired", planned.reminders(),
+						planned.followups(), planned.expired());
+			}
+		}
+		catch (RuntimeException ex) {
+			log.error("Confirmation scheduler failed", ex);
+		}
 		try {
 			OutboxDispatcher.Result result = dispatcher.processDue();
 			if (result.processed() > 0) {

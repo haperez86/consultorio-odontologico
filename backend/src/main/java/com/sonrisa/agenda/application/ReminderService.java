@@ -45,15 +45,17 @@ public class ReminderService {
 	private final ClinicService clinic;
 	private final AgendaAudit audit;
 	private final Clock clock;
+	private final ExternalReminderGate externalReminders;
 
 	ReminderService(AppointmentRepository repository, AppointmentService appointments, PatientService patients,
-			ClinicService clinic, AgendaAudit audit, Clock clock) {
+			ClinicService clinic, AgendaAudit audit, Clock clock, ExternalReminderGate externalReminders) {
 		this.repository = repository;
 		this.appointments = appointments;
 		this.patients = patients;
 		this.clinic = clinic;
 		this.audit = audit;
 		this.clock = clock;
+		this.externalReminders = externalReminders;
 	}
 
 	/** Simulates the reminder on behalf of a user. */
@@ -66,7 +68,8 @@ public class ReminderService {
 	/** Appointments whose SCHEDULED reminder is due, for the optional simulation job. */
 	@Transactional(readOnly = true)
 	public List<UUID> dueAppointmentIds(int limit) {
-		return repository.dueReminderAppointmentIds(Instant.now(clock), limit);
+		// While WhatsApp reminders are active they own the reminder: this simulation must not produce a second one.
+		return externalReminders.active() ? List.of() : repository.dueReminderAppointmentIds(Instant.now(clock), limit);
 	}
 
 	/** Simulates one due reminder as the system (no user). Each call is its own transaction. */
@@ -76,6 +79,10 @@ public class ReminderService {
 	}
 
 	private void simulateInternal(SonrisaUserDetails actor, UUID appointmentId) {
+		if (externalReminders.active()) {
+			throw new ApiException(HttpStatus.CONFLICT,
+					"Los recordatorios los gestiona la mensajería de WhatsApp: la simulación está desactivada mientras estén activos.");
+		}
 		Appointment appointment = appointments.lock(appointmentId);
 		if (appointment.status() != AppointmentStatus.PROGRAMADA
 				&& appointment.status() != AppointmentStatus.PENDIENTE_CONFIRMACION) {
