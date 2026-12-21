@@ -33,6 +33,7 @@ import com.sonrisa.messaging.domain.MessageKind;
 import com.sonrisa.messaging.domain.MessageStatus;
 import com.sonrisa.messaging.domain.MessageTemplate;
 import com.sonrisa.messaging.domain.MessagingSettings;
+import com.sonrisa.messaging.domain.MessagingSettings.NoResponseAction;
 import com.sonrisa.messaging.domain.MessagingSettings.SimulationOutcome;
 import com.sonrisa.messaging.domain.OutboundMessage;
 import com.sonrisa.messaging.domain.ProviderKind;
@@ -87,18 +88,22 @@ class MessagingController {
 
 	record SettingsResponse(boolean notificationsEnabled, boolean notifyOnCreate, boolean notifyOnCancel,
 			boolean notifyOnReschedule, boolean remindersEnabled, Integer reminderLeadMinutes, String sendWindowStart,
-			String sendWindowEnd, SimulationOutcome simulationOutcome, int maxAttempts) {
+			String sendWindowEnd, SimulationOutcome simulationOutcome, int maxAttempts, Integer reminderFollowupLeadMinutes,
+			Integer confirmationWindowMinutes, NoResponseAction noResponseAction) {
 		static SettingsResponse of(MessagingSettings s, int maxAttempts) {
 			return new SettingsResponse(s.notificationsEnabled(), s.notifyOnCreate(), s.notifyOnCancel(),
 					s.notifyOnReschedule(), s.remindersEnabled(), s.reminderLeadMinutes(),
 					s.sendWindowStart() == null ? null : HH_MM.format(s.sendWindowStart()),
-					s.sendWindowEnd() == null ? null : HH_MM.format(s.sendWindowEnd()), s.simulationOutcome(), maxAttempts);
+					s.sendWindowEnd() == null ? null : HH_MM.format(s.sendWindowEnd()), s.simulationOutcome(), maxAttempts,
+					s.reminderFollowupLeadMinutes(), s.confirmationWindowMinutes(), s.noResponseAction());
 		}
 	}
 
+	/** The last three fields are optional: a client that does not send them keeps "no additional reminder, no deadline, mark expired". */
 	record SettingsRequest(boolean notificationsEnabled, boolean notifyOnCreate, boolean notifyOnCancel,
 			boolean notifyOnReschedule, boolean remindersEnabled, Integer reminderLeadMinutes, String sendWindowStart,
-			String sendWindowEnd, @NotNull SimulationOutcome simulationOutcome) {
+			String sendWindowEnd, @NotNull SimulationOutcome simulationOutcome, Integer reminderFollowupLeadMinutes,
+			Integer confirmationWindowMinutes, NoResponseAction noResponseAction) {
 	}
 
 	record TemplateResponse(UUID id, String code, MessageKind kind, String metaName, String language, String category,
@@ -166,7 +171,8 @@ class MessagingController {
 		MessagingSettings saved = service.updateSettings(actor,
 				new SettingsCommand(body.notificationsEnabled(), body.notifyOnCreate(), body.notifyOnCancel(),
 						body.notifyOnReschedule(), body.remindersEnabled(), body.reminderLeadMinutes(),
-						time(body.sendWindowStart()), time(body.sendWindowEnd()), body.simulationOutcome()));
+						time(body.sendWindowStart()), time(body.sendWindowEnd()), body.simulationOutcome(),
+						body.reminderFollowupLeadMinutes(), body.confirmationWindowMinutes(), body.noResponseAction()));
 		return SettingsResponse.of(saved, service.maxAttempts());
 	}
 

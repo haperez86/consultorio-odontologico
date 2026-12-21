@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.sonrisa.agenda.application.ConfirmationService;
+import com.sonrisa.agenda.domain.AppointmentConfirmation;
+import com.sonrisa.agenda.domain.ConfirmationStatus;
 import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
@@ -65,12 +69,15 @@ public class OutboxDispatcher {
 	private final int maxAttempts;
 	private final Duration baseDelay;
 	private final String defaultCountryCode;
+	private final ConfirmationService confirmations;
+	private final ConfirmationMessaging confirmationMessaging;
 
 	OutboxDispatcher(MessagingRepository repository, PatientService patients, ClinicService clinic, AuditService audit,
 			Clock clock, PlatformTransactionManager transactionManager, java.util.List<MessagingProvider> providerBeans,
 			@Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
 			@Value("${sonrisa.messaging.retry-base-delay:PT5M}") Duration baseDelay,
-			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode) {
+			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode,
+			ConfirmationService confirmations, ConfirmationMessaging confirmationMessaging) {
 		this.repository = repository;
 		this.patients = patients;
 		this.clinic = clinic;
@@ -81,6 +88,8 @@ public class OutboxDispatcher {
 		this.maxAttempts = maxAttempts;
 		this.baseDelay = baseDelay;
 		this.defaultCountryCode = defaultCountryCode;
+		this.confirmations = confirmations;
+		this.confirmationMessaging = confirmationMessaging;
 	}
 
 	/** Processes what is due now. 409 when the active provider cannot send yet, so nothing is consumed. */
@@ -173,11 +182,21 @@ public class OutboxDispatcher {
 			variables = extracted.get();
 		}
 
+		// A template with confirmation buttons is only worth sending while its request is still open.
+		List<String> buttons = List.of();
+		if (template.confirmationButtons()) {
+			Optional<AppointmentConfirmation> request = repository.confirmationIdOf(message.id()).flatMap(confirmations::find);
+			if (request.isEmpty() || request.get().status() != ConfirmationStatus.PENDIENTE) {
+				return block(message, "CONFIRMATION_CLOSED", now);
+			}
+			buttons = ConfirmationPayload.buttons(request.get().token());
+		}
+
 		// (2) provider call, outside any transaction.
 		SendResult result;
 		try {
 			result = provider.send(new OutboundRequest(message.dedupeKey(), template.metaName(), template.language(),
-					variables, phone.get(), message.renderedText()));
+					variables, phone.get(), message.renderedText(), buttons));
 		}
 		catch (RuntimeException ex) {
 			result = SendResult.failure("PROVIDER_ERROR", "El proveedor falló de forma inesperada.", true);
@@ -194,6 +213,7 @@ public class OutboxDispatcher {
 			repository.addHistory(message.id(), MessageStatus.BLOCKED.name(), "No se envió: " + reason, now);
 			audit.record(AuditEventType.MESSAGE_BLOCKED, AuditOutcome.SUCCESS, null, null, null,
 					MessagingService.auditDetails(message.id(), message.kind(), message.appointmentId(), message.provider(), reason));
+			confirmationMessaging.messageUnreachable(message.id(), reason, now);
 		});
 		return Outcome.BLOCKED;
 	}
@@ -233,6 +253,10 @@ public class OutboxDispatcher {
 		audit.record(AuditEventType.MESSAGE_FAILED, AuditOutcome.FAILURE, null, null, null,
 				MessagingService.auditDetails(message.id(), message.kind(), message.appointmentId(), message.provider(),
 						result.errorCode()));
+		// An uncertain outcome may still have reached the patient, so only a certain failure means "no contact".
+		if (!SendResult.OUTCOME_UNKNOWN.equals(result.errorCode())) {
+			confirmationMessaging.messageUnreachable(message.id(), result.errorCode(), now);
+		}
 		return Outcome.FAILED;
 	}
 

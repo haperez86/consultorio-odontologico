@@ -42,7 +42,8 @@ abstract class MessagingTestSupport extends AbstractIntegrationTest {
 		jdbc.sql("""
 				UPDATE messaging_setting SET notifications_enabled = false, notify_on_create = false, notify_on_cancel = false,
 				       notify_on_reschedule = false, reminders_enabled = false, reminder_lead_minutes = NULL,
-				       send_window_start = NULL, send_window_end = NULL, simulation_outcome = 'DELIVER'""").update();
+				       send_window_start = NULL, send_window_end = NULL, simulation_outcome = 'DELIVER',
+				       reminder_followup_lead_minutes = NULL, confirmation_window_minutes = NULL, no_response_action = 'MARK_EXPIRED'""").update();
 		jdbc.sql("UPDATE whatsapp_connection SET provider = 'SIMULATED', status = 'SIMULATED'").update();
 		jdbc.sql("UPDATE message_outbox SET status = 'CANCELLED' WHERE status IN ('PENDING', 'SENDING')").update();
 	}

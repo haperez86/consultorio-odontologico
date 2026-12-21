@@ -19,6 +19,7 @@ import com.sonrisa.messaging.domain.MessageKind;
 import com.sonrisa.messaging.domain.MessageStatus;
 import com.sonrisa.messaging.domain.MessageTemplate;
 import com.sonrisa.messaging.domain.MessagingSettings;
+import com.sonrisa.messaging.domain.MessagingSettings.NoResponseAction;
 import com.sonrisa.messaging.domain.MessagingSettings.SimulationOutcome;
 import com.sonrisa.messaging.domain.OutboundMessage;
 import com.sonrisa.messaging.domain.ProviderKind;
@@ -46,18 +47,24 @@ public class MessagingRepository {
 	public MessagingSettings settings() {
 		return jdbc.sql("""
 				SELECT notifications_enabled, notify_on_create, notify_on_cancel, notify_on_reschedule, reminders_enabled,
-				       reminder_lead_minutes, send_window_start, send_window_end, simulation_outcome
+				       reminder_lead_minutes, send_window_start, send_window_end, simulation_outcome,
+				       reminder_followup_lead_minutes, confirmation_window_minutes, no_response_action
 				FROM messaging_setting WHERE id = 1""")
 				.query((rs, n) -> {
 					Time start = rs.getTime("send_window_start");
 					Time end = rs.getTime("send_window_end");
 					int lead = rs.getInt("reminder_lead_minutes");
 					Integer leadMinutes = rs.wasNull() ? null : lead;
+					int followup = rs.getInt("reminder_followup_lead_minutes");
+					Integer followupMinutes = rs.wasNull() ? null : followup;
+					int window = rs.getInt("confirmation_window_minutes");
+					Integer windowMinutes = rs.wasNull() ? null : window;
 					return new MessagingSettings(rs.getBoolean("notifications_enabled"), rs.getBoolean("notify_on_create"),
 							rs.getBoolean("notify_on_cancel"), rs.getBoolean("notify_on_reschedule"),
 							rs.getBoolean("reminders_enabled"), leadMinutes,
 							start == null ? null : start.toLocalTime(), end == null ? null : end.toLocalTime(),
-							SimulationOutcome.valueOf(rs.getString("simulation_outcome")));
+							SimulationOutcome.valueOf(rs.getString("simulation_outcome")), followupMinutes, windowMinutes,
+							NoResponseAction.valueOf(rs.getString("no_response_action")));
 				}).single();
 	}
 
@@ -66,7 +73,9 @@ public class MessagingRepository {
 				UPDATE messaging_setting SET notifications_enabled = :enabled, notify_on_create = :create,
 				       notify_on_cancel = :cancel, notify_on_reschedule = :resched, reminders_enabled = :reminders,
 				       reminder_lead_minutes = :lead, send_window_start = :ws, send_window_end = :we,
-				       simulation_outcome = :outcome, updated_by = :actor, updated_at = now()
+				       simulation_outcome = :outcome, reminder_followup_lead_minutes = :followup,
+				       confirmation_window_minutes = :window, no_response_action = :noResponse, updated_by = :actor,
+				       updated_at = now()
 				WHERE id = 1""")
 				.param("enabled", s.notificationsEnabled())
 				.param("create", s.notifyOnCreate())
@@ -77,6 +86,9 @@ public class MessagingRepository {
 				.param("ws", s.sendWindowStart() == null ? null : Time.valueOf(s.sendWindowStart()), Types.TIME)
 				.param("we", s.sendWindowEnd() == null ? null : Time.valueOf(s.sendWindowEnd()), Types.TIME)
 				.param("outcome", s.simulationOutcome().name())
+				.param("followup", s.reminderFollowupLeadMinutes(), Types.INTEGER)
+				.param("window", s.confirmationWindowMinutes(), Types.INTEGER)
+				.param("noResponse", s.noResponseAction().name())
 				.param("actor", actorId, Types.OTHER)
 				.update();
 	}
@@ -112,13 +124,13 @@ public class MessagingRepository {
 
 	public List<MessageTemplate> templates() {
 		return jdbc.sql("""
-				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active, quality_score
+				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active, quality_score, confirmation_buttons
 				FROM message_template ORDER BY kind, language""").query(MessagingRepository::template).list();
 	}
 
 	public Optional<MessageTemplate> templateFor(MessageKind kind, String language) {
 		return jdbc.sql("""
-				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active, quality_score
+				SELECT id, code, kind, meta_name, language, category, approval_status, body_preview, variables, active, quality_score, confirmation_buttons
 				FROM message_template WHERE kind = :kind AND language = :language""")
 				.param("kind", kind.name()).param("language", language)
 				.query(MessagingRepository::template).optional();
@@ -327,6 +339,36 @@ public class MessagingRepository {
 				.param("quality", qualityRating, Types.VARCHAR).param("now", utc(now)).update();
 	}
 
+	// ---- confirmation link (V30) -------------------------------------------------------------------
+
+	public void linkConfirmation(UUID outboxId, UUID confirmationId) {
+		jdbc.sql("UPDATE message_outbox SET confirmation_id = :c WHERE id = :id AND confirmation_id IS NULL")
+				.param("c", confirmationId).param("id", outboxId).update();
+	}
+
+	public Optional<UUID> confirmationIdOf(UUID outboxId) {
+		return jdbc.sql("SELECT confirmation_id FROM message_outbox WHERE id = :id AND confirmation_id IS NOT NULL")
+				.param("id", outboxId).query(UUID.class).optional();
+	}
+
+	/** Whether {@code wamid} is the id Meta gave to a message of this confirmation request (the reply's {@code context.id}). */
+	public boolean belongsToConfirmation(UUID confirmationId, String wamid) {
+		return jdbc.sql("SELECT count(*) FROM message_outbox WHERE confirmation_id = :c AND provider_message_id = :w")
+				.param("c", confirmationId).param("w", wamid).query(Long.class).single() > 0;
+	}
+
+	/**
+	 * Whether another message of the request is still on its way or already reached Meta: then the patient is, or may yet be,
+	 * reachable and the request cannot be declared SIN_CONTACTO.
+	 */
+	public boolean hasOtherLiveMessage(UUID confirmationId, UUID exceptMessageId) {
+		return jdbc.sql("""
+				SELECT count(*) FROM message_outbox
+				WHERE confirmation_id = :c AND id <> :m
+				  AND (provider_message_id IS NOT NULL OR status IN ('PENDING', 'SENDING'))""")
+				.param("c", confirmationId).param("m", exceptMessageId).query(Long.class).single() > 0;
+	}
+
 	// ---- history ----------------------------------------------------------------------------------
 
 	public void addHistory(UUID outboxId, String status, String detail, Instant now) {
@@ -350,7 +392,8 @@ public class MessagingRepository {
 		return new MessageTemplate(rs.getObject("id", UUID.class), rs.getString("code"),
 				MessageKind.valueOf(rs.getString("kind")), rs.getString("meta_name"), rs.getString("language"),
 				rs.getString("category"), rs.getString("approval_status"), rs.getString("body_preview"),
-				Arrays.asList(rs.getString("variables").split(",")), rs.getBoolean("active"), rs.getString("quality_score"));
+				Arrays.asList(rs.getString("variables").split(",")), rs.getBoolean("active"), rs.getString("quality_score"),
+				rs.getBoolean("confirmation_buttons"));
 	}
 
 	private static OutboundMessage message(ResultSet rs, int n) throws SQLException {

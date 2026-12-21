@@ -124,10 +124,19 @@ public class MetaGraphClient {
 		Map<String, Object> template = new LinkedHashMap<>();
 		template.put("name", r.templateName());
 		template.put("language", Map.of("code", r.language()));
+		List<Map<String, Object>> components = new ArrayList<>();
 		if (!params.isEmpty()) {
 			List<Map<String, String>> parameters = new ArrayList<>();
 			params.forEach(p -> parameters.add(Map.of("type", "text", "text", p)));
-			template.put("components", List.of(Map.of("type", "body", "parameters", parameters)));
+			components.add(Map.of("type", "body", "parameters", parameters));
+		}
+		// Quick-reply buttons: the payload comes back in messages[].button.payload when the patient taps (Meta messages webhook).
+		for (int i = 0; i < r.buttonPayloads().size(); i++) {
+			components.add(Map.of("type", "button", "sub_type", "quick_reply", "index", String.valueOf(i), "parameters",
+					List.of(Map.of("type", "payload", "payload", r.buttonPayloads().get(i)))));
+		}
+		if (!components.isEmpty()) {
+			template.put("components", components);
 		}
 		Map<String, Object> payload = new LinkedHashMap<>();
 		payload.put("messaging_product", "whatsapp");

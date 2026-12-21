@@ -20,6 +20,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sonrisa.agenda.application.ConfirmationService;
+import com.sonrisa.agenda.domain.AppointmentConfirmation;
 import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
@@ -29,6 +31,7 @@ import com.sonrisa.messaging.domain.MessageKind;
 import com.sonrisa.messaging.domain.MessageStatus;
 import com.sonrisa.messaging.domain.MessageTemplate;
 import com.sonrisa.messaging.domain.MessagingSettings;
+import com.sonrisa.messaging.domain.MessagingSettings.NoResponseAction;
 import com.sonrisa.messaging.domain.MessagingSettings.SimulationOutcome;
 import com.sonrisa.messaging.domain.OutboundMessage;
 import com.sonrisa.messaging.domain.ProviderKind;
@@ -71,12 +74,15 @@ public class MessagingService {
 	/** The value Spring resolved at startup from every property source (the environment included), read-only. */
 	private final boolean messagingEnabled;
 	private final String defaultCountryCode;
+	private final ConfirmationService confirmations;
+	private final ConfirmationMessaging confirmationMessaging;
 
 	MessagingService(MessagingRepository repository, PatientService patients, ClinicService clinic, AuditService audit,
 			Clock clock, WhatsAppCloudProvider cloud, MetaCloudConfig metaConfig, MetaGraphClient graph,
 			@Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
 			@Value("${sonrisa.messaging.enabled:false}") boolean messagingEnabled,
-			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode) {
+			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode,
+			ConfirmationService confirmations, ConfirmationMessaging confirmationMessaging) {
 		this.repository = repository;
 		this.patients = patients;
 		this.clinic = clinic;
@@ -88,6 +94,8 @@ public class MessagingService {
 		this.maxAttempts = maxAttempts;
 		this.messagingEnabled = messagingEnabled;
 		this.defaultCountryCode = defaultCountryCode;
+		this.confirmations = confirmations;
+		this.confirmationMessaging = confirmationMessaging;
 	}
 
 	// ---- configuration ----------------------------------------------------------------------------
@@ -108,7 +116,8 @@ public class MessagingService {
 
 	public record SettingsCommand(boolean notificationsEnabled, boolean notifyOnCreate, boolean notifyOnCancel,
 			boolean notifyOnReschedule, boolean remindersEnabled, Integer reminderLeadMinutes, LocalTime sendWindowStart,
-			LocalTime sendWindowEnd, SimulationOutcome simulationOutcome) {
+			LocalTime sendWindowEnd, SimulationOutcome simulationOutcome, Integer reminderFollowupLeadMinutes,
+			Integer confirmationWindowMinutes, NoResponseAction noResponseAction) {
 	}
 
 	public int maxAttempts() {
@@ -249,9 +258,23 @@ public class MessagingService {
 		if (c.simulationOutcome() == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el resultado de la simulación.");
 		}
+		if (c.reminderFollowupLeadMinutes() != null) {
+			if (c.reminderFollowupLeadMinutes() <= 0) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "La anticipación del recordatorio adicional debe ser mayor que cero.");
+			}
+			if (c.reminderLeadMinutes() == null || c.reminderFollowupLeadMinutes() >= c.reminderLeadMinutes()) {
+				throw new ApiException(HttpStatus.BAD_REQUEST,
+						"El recordatorio adicional debe salir más cerca de la cita que el primer recordatorio.");
+			}
+		}
+		if (c.confirmationWindowMinutes() != null && c.confirmationWindowMinutes() <= 0) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "El plazo para responder debe ser mayor que cero.");
+		}
+		NoResponseAction noResponse = c.noResponseAction() == null ? NoResponseAction.MARK_EXPIRED : c.noResponseAction();
 		MessagingSettings next = new MessagingSettings(c.notificationsEnabled(), c.notifyOnCreate(), c.notifyOnCancel(),
 				c.notifyOnReschedule(), c.remindersEnabled(), c.reminderLeadMinutes(), c.sendWindowStart(),
-				c.sendWindowEnd(), c.simulationOutcome());
+				c.sendWindowEnd(), c.simulationOutcome(), c.reminderFollowupLeadMinutes(), c.confirmationWindowMinutes(),
+				noResponse);
 		MessagingSettings before = repository.settings();
 		repository.updateSettings(next, actor.id());
 		Map<String, Object> details = new LinkedHashMap<>();
@@ -260,6 +283,9 @@ public class MessagingService {
 		details.put("notifyOnCancel", next.notifyOnCancel());
 		details.put("notifyOnReschedule", next.notifyOnReschedule());
 		details.put("remindersEnabled", next.remindersEnabled());
+		details.put("reminderFollowupLeadMinutes", next.reminderFollowupLeadMinutes());
+		details.put("confirmationWindowMinutes", next.confirmationWindowMinutes());
+		details.put("noResponseAction", next.noResponseAction().name());
 		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 				details);
 		return next;
@@ -303,12 +329,16 @@ public class MessagingService {
 						event.startsAt(), event.actorUserId(), now);
 				case CANCELLED -> {
 					withdrawPending(event.appointmentId(), now);
+					closeConfirmation(event.appointmentId(), "CITA_CANCELADA", now);
 					enqueue(MessageKind.CANCELLED_NOTICE, event.appointmentId(), event.patientId(), event.startsAt(),
 							event.actorUserId(), now);
 				}
 				case RESCHEDULED -> enqueue(MessageKind.RESCHEDULED_NOTICE, event.appointmentId(), event.patientId(),
 						event.startsAt(), event.actorUserId(), now);
-				case SUPERSEDED -> withdrawPending(event.appointmentId(), now);
+				case SUPERSEDED -> {
+					withdrawPending(event.appointmentId(), now);
+					closeConfirmation(event.appointmentId(), "CITA_REPROGRAMADA", now);
+				}
 			}
 		}
 		catch (RuntimeException ex) {
@@ -323,11 +353,33 @@ public class MessagingService {
 	@Transactional
 	public Optional<OutboundMessage> enqueue(MessageKind kind, UUID appointmentId, UUID patientId, Instant startsAt,
 			UUID actorUserId, Instant now) {
+		return enqueue(kind, appointmentId, patientId, startsAt, actorUserId, now, false);
+	}
+
+	/**
+	 * Queues the automatic reminder, which also asks the patient to confirm. {@code followup} is the optional additional
+	 * reminder: it shares the confirmation request of the first one and is only queued while that request is still open.
+	 */
+	@Transactional
+	public Optional<OutboundMessage> enqueueReminder(UUID appointmentId, UUID patientId, Instant startsAt, boolean followup,
+			Instant now) {
+		return enqueue(MessageKind.REMINDER, appointmentId, patientId, startsAt, null, now, followup);
+	}
+
+	private Optional<OutboundMessage> enqueue(MessageKind kind, UUID appointmentId, UUID patientId, Instant startsAt,
+			UUID actorUserId, Instant now, boolean followup) {
 		MessagingSettings settings = repository.settings();
 		if (!settings.allows(kind)) {
 			return Optional.empty();
 		}
+		Optional<AppointmentConfirmation> open = kind == MessageKind.REMINDER ? confirmations.pendingOf(appointmentId) : Optional.empty();
+		if (followup && open.isEmpty()) {
+			return Optional.empty();
+		}
 		String dedupe = kind.name() + ":" + appointmentId + (kind == MessageKind.REMINDER ? ":" + startsAt.getEpochSecond() : "");
+		if (followup) {
+			dedupe = "REMINDER_FOLLOWUP:" + appointmentId + ":" + startsAt.getEpochSecond();
+		}
 		Optional<OutboundMessage> existing = repository.findByDedupeKey(dedupe);
 		if (existing.isPresent()) {
 			return existing;
@@ -355,7 +407,20 @@ public class MessagingService {
 		repository.addHistory(id, status.name(), blocked == null ? "En cola" : "No se enviará: " + blocked, now);
 		audit.record(blocked == null ? AuditEventType.MESSAGE_QUEUED : AuditEventType.MESSAGE_BLOCKED, AuditOutcome.SUCCESS,
 				actorUserId, null, null, auditDetails(id, kind, appointmentId, provider, blocked));
+		if (template.isPresent() && template.get().confirmationButtons()) {
+			// The message that carries the buttons belongs to a confirmation request, opened here the first time.
+			AppointmentConfirmation request = open.orElseGet(
+					() -> confirmations.open(appointmentId, patientId, startsAt, settings.confirmationWindow(), now));
+			repository.linkConfirmation(id, request.id());
+			if (blocked != null) {
+				confirmationMessaging.messageUnreachable(id, blocked, now);
+			}
+		}
 		return repository.find(id);
+	}
+
+	private void closeConfirmation(UUID appointmentId, String reason, Instant now) {
+		confirmations.pendingOf(appointmentId).ifPresent(c -> confirmations.expire(c, reason, now));
 	}
 
 	private void withdrawPending(UUID appointmentId, Instant now) {
@@ -405,6 +470,7 @@ public class MessagingService {
 		if (!m.status().retryableByHand() || !repository.setStatus(id, m.status(), MessageStatus.PENDING, null, now, true, now)) {
 			throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden reintentar mensajes fallidos o agotados.");
 		}
+		confirmationMessaging.messageRetried(id, now);
 		repository.addHistory(id, MessageStatus.PENDING.name(), uncertain
 				? "Reintento manual confirmado por la persona administradora: Meta pudo haber recibido el mensaje y el reenvío puede generar un duplicado"
 				: "Reintento manual", now);
