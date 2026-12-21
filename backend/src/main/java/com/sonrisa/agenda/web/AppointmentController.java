@@ -29,6 +29,7 @@ import com.sonrisa.agenda.application.AppointmentView;
 import com.sonrisa.agenda.application.ReminderService;
 import com.sonrisa.agenda.domain.AppointmentEvent;
 import com.sonrisa.agenda.domain.AppointmentStatus;
+import com.sonrisa.agenda.domain.ConfirmationSummary;
 import com.sonrisa.agenda.domain.Reminder;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.shared.web.PlainText;
@@ -91,10 +92,24 @@ class AppointmentController {
 		}
 	}
 
+	/** Answer of the patient and delivery of the request. Independent of the operational status of the appointment. */
+	record ConfirmationResponse(UUID id, String status, String statusReason, Instant requestedAt, Instant expiresAt,
+			Instant respondedAt, boolean overdue, int messageCount, String lastMessageStatus, String lastMessageBlockedReason,
+			String lastMessageErrorCode, Instant lastMessageAt, Instant lastSentAt, Instant lastDeliveredAt, Instant lastReadAt) {
+
+		static ConfirmationResponse of(ConfirmationSummary c) {
+			return c == null ? null : new ConfirmationResponse(c.id(), c.status().name(), c.statusReason(), c.requestedAt(),
+					c.expiresAt(), c.respondedAt(), c.overdue(), c.messageCount(), c.lastMessageStatus(),
+					c.lastMessageBlockedReason(), c.lastMessageErrorCode(), c.lastMessageAt(), c.lastSentAt(),
+					c.lastDeliveredAt(), c.lastReadAt());
+		}
+	}
+
 	record AppointmentResponse(UUID id, PatientRef patient, ServiceRef service, String reason, Instant startsAt,
 			Instant endsAt, long durationMinutes, AppointmentStatus status, String adminNotes, Instant checkedInAt,
 			Instant startedAt, Instant completedAt, Instant cancelledAt, String cancellationReason,
-			UUID rescheduledFromId, UUID rescheduledToId, ReminderResponse reminder, Instant createdAt,
+			UUID rescheduledFromId, UUID rescheduledToId, ReminderResponse reminder, ConfirmationResponse confirmation,
+			Instant createdAt,
 			Instant updatedAt, List<EventResponse> events) {
 	}
 
@@ -117,7 +132,8 @@ class AppointmentController {
 				v.service() == null ? null : new ServiceRef(v.service().id(), v.service().name()), a.reason(),
 				a.startsAt(), a.endsAt(), a.durationMinutes(), a.status(), a.adminNotes(), a.checkedInAt(),
 				a.startedAt(), a.completedAt(), a.cancelledAt(), a.cancellationReason(), a.rescheduledFromId(),
-				a.rescheduledToId(), ReminderResponse.of(v.reminder()), a.createdAt(), a.updatedAt(), events);
+				a.rescheduledToId(), ReminderResponse.of(v.reminder()), ConfirmationResponse.of(v.confirmation()), a.createdAt(),
+				a.updatedAt(), events);
 	}
 
 	@GetMapping

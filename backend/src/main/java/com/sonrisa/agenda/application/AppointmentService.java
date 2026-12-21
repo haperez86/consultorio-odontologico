@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.sonrisa.agenda.domain.Appointment;
 import com.sonrisa.agenda.domain.AppointmentStateMachine;
 import com.sonrisa.agenda.domain.AppointmentStatus;
+import com.sonrisa.agenda.domain.ConfirmationSummary;
 import com.sonrisa.agenda.domain.Reminder;
 import com.sonrisa.agenda.persistence.AppointmentRepository;
 import com.sonrisa.audit.domain.AuditEventType;
@@ -55,10 +56,11 @@ public class AppointmentService {
 	private final Clock clock;
 	private final long reminderLeadHours;
 	private final ApplicationEventPublisher events;
+	private final ConfirmationService confirmations;
 
 	AppointmentService(AppointmentRepository repository, PatientService patients, CatalogService catalog,
 			AgendaAudit audit, Clock clock, @Value("${sonrisa.agenda.reminder-lead-hours:24}") long reminderLeadHours,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, ConfirmationService confirmations) {
 		this.repository = repository;
 		this.patients = patients;
 		this.catalog = catalog;
@@ -66,6 +68,7 @@ public class AppointmentService {
 		this.clock = clock;
 		this.reminderLeadHours = reminderLeadHours;
 		this.events = events;
+		this.confirmations = confirmations;
 	}
 
 	// ---- queries ----------------------------------------------------------------------------------
@@ -242,9 +245,10 @@ public class AppointmentService {
 		Map<UUID, PatientBrief> patientNames = patientIds.isEmpty() ? Map.of() : patients.briefs(patientIds);
 		Map<UUID, ServiceSummary> serviceNames = serviceIds.isEmpty() ? Map.of() : catalog.summaries(serviceIds);
 		Map<UUID, Reminder> reminders = repository.remindersOf(appointmentIds);
+		Map<UUID, ConfirmationSummary> confirmationSummaries = confirmations.summaries(appointmentIds);
 		return appointments.stream()
 				.map(a -> new AppointmentView(a, patientNames.get(a.patientId()), a.serviceId() == null ? null : serviceNames.get(a.serviceId()),
-						reminders.get(a.id()), withEvents ? repository.events(a.id()) : null))
+						reminders.get(a.id()), confirmationSummaries.get(a.id()), withEvents ? repository.events(a.id()) : null))
 				.toList();
 	}
 

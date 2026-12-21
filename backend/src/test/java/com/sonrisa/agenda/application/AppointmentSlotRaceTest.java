@@ -33,7 +33,7 @@ class AppointmentSlotRaceTest {
 	private final AppointmentRepository repository = mock(AppointmentRepository.class);
 	private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 	private final AppointmentService service = new AppointmentService(repository, mock(PatientService.class),
-			mock(CatalogService.class), mock(AgendaAudit.class), Clock.systemUTC(), 24, events);
+			mock(CatalogService.class), mock(AgendaAudit.class), Clock.systemUTC(), 24, events, mock(ConfirmationService.class));
 
 	private static AppointmentCommand.Create command() {
 		return new AppointmentCommand.Create(UUID.randomUUID(), null, "Control", Instant.parse("2041-01-01T10:00:00Z"), 30,

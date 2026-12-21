@@ -340,9 +340,9 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 	void templateEventsWithAHyphenatedOrRegionalLanguageResolveTheStoredTemplate() throws Exception {
 		for (String language : new String[] { "es-CO", "es_CO", "ES", "es" }) {
 			jdbc.sql("UPDATE message_template SET approval_status = 'APPROVED', status_event_at = NULL").update();
-			webhook(templateEvent("message_template_status_update", 1000, "{\"event\":\"PAUSED\",\"message_template_name\":\"cita_recordatorio\","
+			webhook(templateEvent("message_template_status_update", 1000, "{\"event\":\"PAUSED\",\"message_template_name\":\"cita_recordatorio_confirmacion\","
 					+ "\"message_template_language\":\"" + language + "\",\"reason\":\"NONE\"}")).andExpect(status().isOk());
-			assertThat(templateColumn("cita_recordatorio", "approval_status")).as(language).isEqualTo("PAUSED");
+			assertThat(templateColumn("cita_recordatorio_confirmacion", "approval_status")).as(language).isEqualTo("PAUSED");
 		}
 		// a template that does not exist is ignored without error
 		webhook(templateEvent("message_template_status_update", 1000, "{\"event\":\"PAUSED\",\"message_template_name\":\"no_existe\","
@@ -394,17 +394,17 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 
 	@Test
 	void qualityEventsUpdateTheScoreInOrderAndAreShownByTheApi() throws Exception {
-		String red = "{\"message_template_name\":\"cita_recordatorio\",\"message_template_language\":\"es\",\"previous_quality_score\":\"GREEN\",\"new_quality_score\":\"RED\"}";
+		String red = "{\"message_template_name\":\"cita_recordatorio_confirmacion\",\"message_template_language\":\"es\",\"previous_quality_score\":\"GREEN\",\"new_quality_score\":\"RED\"}";
 		String green = red.replace("\"new_quality_score\":\"RED\"", "\"new_quality_score\":\"GREEN\"");
 		webhook(templateEvent("message_template_quality_update", 2000, red)).andExpect(status().isOk());
 		webhook(templateEvent("message_template_quality_update", 1000, green)).andExpect(status().isOk());
-		assertThat(templateColumn("cita_recordatorio", "quality_score")).isEqualTo("RED");
+		assertThat(templateColumn("cita_recordatorio_confirmacion", "quality_score")).isEqualTo("RED");
 		webhook(templateEvent("message_template_quality_update", 3000, red.replace("RED", "PURPLE"))).andExpect(status().isOk());
-		assertThat(templateColumn("cita_recordatorio", "quality_score")).isEqualTo("RED");
+		assertThat(templateColumn("cita_recordatorio_confirmacion", "quality_score")).isEqualTo("RED");
 		JsonNode templates = body(admin().get("/api/messaging/templates"));
 		boolean found = false;
 		for (JsonNode t : templates) {
-			if ("cita_recordatorio".equals(t.get("metaName").asString())) {
+			if ("cita_recordatorio_confirmacion".equals(t.get("metaName").asString())) {
 				assertThat(t.get("qualityScore").asString()).isEqualTo("RED");
 				found = true;
 			}
@@ -513,11 +513,11 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 	void syncingTemplatesStoresTheStatusMetaReports() throws Exception {
 		jdbc.sql("UPDATE message_template SET approval_status = 'DRAFT'").update();
 		META.respond(c -> Reply.json(200, "{\"data\":[{\"name\":\"cita_confirmacion\",\"language\":\"es\",\"status\":\"APPROVED\",\"category\":\"UTILITY\"},"
-				+ "{\"name\":\"cita_recordatorio\",\"language\":\"es\",\"status\":\"REJECTED\",\"category\":\"UTILITY\"},"
+				+ "{\"name\":\"cita_recordatorio_confirmacion\",\"language\":\"es\",\"status\":\"REJECTED\",\"category\":\"UTILITY\"},"
 				+ "{\"name\":\"otra_cosa\",\"language\":\"es\",\"status\":\"APPROVED\",\"category\":\"UTILITY\"}]}"));
 		JsonNode result = body(admin().post("/api/messaging/templates/sync", "{}").andExpect(status().isOk()));
 		assertThat(result.get("updated").asInt()).isEqualTo(2);
-		assertThat(jdbc.sql("SELECT approval_status FROM message_template WHERE meta_name = 'cita_recordatorio'").query(String.class).single())
+		assertThat(jdbc.sql("SELECT approval_status FROM message_template WHERE meta_name = 'cita_recordatorio_confirmacion'").query(String.class).single())
 				.isEqualTo("REJECTED");
 		assertThat(META.calls().get(0).path()).startsWith("/v24.0/444555666/message_templates");
 	}
