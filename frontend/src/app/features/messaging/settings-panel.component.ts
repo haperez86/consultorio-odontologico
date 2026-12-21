@@ -7,7 +7,7 @@ import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../shared/ui/sticky-actions.component';
 import { errorMessage } from '../../shared/util/http-errors';
 import { MessagingApi } from './messaging-api.service';
-import { MessagingSettings, OUTCOME_LABELS, SettingsUpdate, SimulationOutcome } from './messaging.models';
+import { MessagingSettings, NO_RESPONSE_LABELS, NoResponseAction, OUTCOME_LABELS, SettingsUpdate, SimulationOutcome } from './messaging.models';
 
 /** Notification preferences. Nothing is imposed: every default is off or undefined until the clinic decides. */
 @Component({
@@ -49,6 +49,21 @@ import { MessagingSettings, OUTCOME_LABELS, SettingsUpdate, SimulationOutcome } 
                 </dd>
               </div>
               <div>
+                <dt>Recordatorio adicional</dt>
+                <dd>
+                  @if (s.reminderFollowupLeadMinutes !== null) { {{ s.reminderFollowupLeadMinutes }} minutos antes }
+                  @else { <em class="none">No hay</em> }
+                </dd>
+              </div>
+              <div>
+                <dt>Plazo para responder</dt>
+                <dd>
+                  @if (s.confirmationWindowMinutes !== null) { {{ s.confirmationWindowMinutes }} minutos (como máximo hasta la cita) }
+                  @else { <em class="none">Hasta la hora de la cita</em> }
+                </dd>
+              </div>
+              <div><dt>Si el paciente no responde</dt><dd>{{ noResponseLabel(s.noResponseAction) }}</dd></div>
+              <div>
                 <dt>Ventana de envío</dt>
                 <dd>
                   @if (s.sendWindowStart && s.sendWindowEnd) { De {{ s.sendWindowStart }} a {{ s.sendWindowEnd }} }
@@ -78,6 +93,23 @@ import { MessagingSettings, OUTCOME_LABELS, SettingsUpdate, SimulationOutcome } 
             <label for="wa-lead">Anticipación del recordatorio (minutos)</label>
             <input id="wa-lead" type="number" min="1" step="1" inputmode="numeric" formControlName="reminderLeadMinutes" />
             <p class="sn-field__help">Déjalo vacío si el consultorio aún no lo define.</p>
+          </div>
+          <div class="sn-field">
+            <label for="wa-followup">Recordatorio adicional (minutos antes de la cita)</label>
+            <input id="wa-followup" type="number" min="1" step="1" inputmode="numeric" formControlName="reminderFollowupLeadMinutes" />
+            <p class="sn-field__help">Vacío = no hay recordatorio adicional. Debe ser menor que la anticipación del primero.</p>
+          </div>
+          <div class="sn-field">
+            <label for="wa-window">Plazo para responder (minutos)</label>
+            <input id="wa-window" type="number" min="1" step="1" inputmode="numeric" formControlName="confirmationWindowMinutes" />
+            <p class="sn-field__help">Vacío = el paciente puede responder hasta la hora de la cita.</p>
+          </div>
+          <div class="sn-field">
+            <label for="wa-noresp">Si el paciente no responde</label>
+            <select id="wa-noresp" formControlName="noResponseAction">
+              @for (o of noResponseActions; track o) { <option [value]="o">{{ noResponseLabel(o) }}</option> }
+            </select>
+            <p class="sn-field__help">La cita no se modifica y la falta de respuesta nunca la confirma.</p>
           </div>
           <div class="sn-field">
             <label for="wa-win-start">Inicio de la ventana de envío</label>
@@ -128,6 +160,7 @@ export class SettingsPanelComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   protected readonly outcomes: SimulationOutcome[] = ['DELIVER', 'FAIL_TRANSIENT', 'FAIL_PERMANENT'];
+  protected readonly noResponseActions: NoResponseAction[] = ['MARK_EXPIRED', 'KEEP_PENDING'];
   protected readonly canConfig = computed(() => (this.session.user(), this.session.hasPermission('messaging:config')));
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
@@ -148,6 +181,9 @@ export class SettingsPanelComponent implements OnInit {
     sendWindowStart: [''],
     sendWindowEnd: [''],
     simulationOutcome: ['DELIVER' as SimulationOutcome],
+    reminderFollowupLeadMinutes: [null as number | string | null],
+    confirmationWindowMinutes: [null as number | string | null],
+    noResponseAction: ['MARK_EXPIRED' as NoResponseAction],
   });
 
   ngOnInit(): void {
@@ -172,6 +208,10 @@ export class SettingsPanelComponent implements OnInit {
     return value ? 'Activo' : 'Desactivado';
   }
 
+  protected noResponseLabel(a: NoResponseAction): string {
+    return NO_RESPONSE_LABELS[a] ?? a;
+  }
+
   protected outcomeLabel(o: SimulationOutcome): string {
     return OUTCOME_LABELS[o] ?? o;
   }
@@ -191,6 +231,9 @@ export class SettingsPanelComponent implements OnInit {
       sendWindowStart: s.sendWindowStart ?? '',
       sendWindowEnd: s.sendWindowEnd ?? '',
       simulationOutcome: s.simulationOutcome,
+      reminderFollowupLeadMinutes: s.reminderFollowupLeadMinutes,
+      confirmationWindowMinutes: s.confirmationWindowMinutes,
+      noResponseAction: s.noResponseAction,
     });
     this.formError.set(null);
     this.validationError.set(null);
@@ -207,6 +250,16 @@ export class SettingsPanelComponent implements OnInit {
         this.validationError.set('La anticipación debe ser un número entero de minutos mayor que cero, o quedar vacía.');
         return;
       }
+    }
+    const followup = optionalMinutes(v.reminderFollowupLeadMinutes);
+    const window = optionalMinutes(v.confirmationWindowMinutes);
+    if (followup === 'invalid' || window === 'invalid') {
+      this.validationError.set('El recordatorio adicional y el plazo deben ser números enteros de minutos mayores que cero, o quedar vacíos.');
+      return;
+    }
+    if (followup !== null && (lead === null || followup >= lead)) {
+      this.validationError.set('El recordatorio adicional debe salir más cerca de la cita que el primero (menos minutos de anticipación).');
+      return;
     }
     const start = v.sendWindowStart || null;
     const end = v.sendWindowEnd || null;
@@ -229,6 +282,9 @@ export class SettingsPanelComponent implements OnInit {
       sendWindowStart: start,
       sendWindowEnd: end,
       simulationOutcome: v.simulationOutcome ?? 'DELIVER',
+      reminderFollowupLeadMinutes: followup,
+      confirmationWindowMinutes: window,
+      noResponseAction: v.noResponseAction ?? 'MARK_EXPIRED',
     };
     this.busy.set(true);
     this.api.updateSettings(body).subscribe({
@@ -244,4 +300,14 @@ export class SettingsPanelComponent implements OnInit {
       },
     });
   }
+}
+
+/** Minutos opcionales de un campo numérico: vacío → null, entero > 0 → número, otro valor → 'invalid'. */
+function optionalMinutes(value: number | string | null): number | null | 'invalid' {
+  const raw = value === null ? '' : String(value).trim();
+  if (raw === '') {
+    return null;
+  }
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : 'invalid';
 }

@@ -44,6 +44,14 @@ export interface ConnectionUpdate {
   phoneNumberId: string | null;
 }
 
+/** Qué pasa si el paciente no responde a tiempo. En ambos casos la cita no se toca y la falta de respuesta nunca confirma. */
+export type NoResponseAction = 'MARK_EXPIRED' | 'KEEP_PENDING';
+
+export const NO_RESPONSE_LABELS: Record<NoResponseAction, string> = {
+  MARK_EXPIRED: 'Marcar la solicitud como vencida',
+  KEEP_PENDING: 'Dejarla pendiente (sin respuesta) hasta la hora de la cita',
+};
+
 export interface MessagingSettings {
   notificationsEnabled: boolean;
   notifyOnCreate: boolean;
@@ -55,6 +63,11 @@ export interface MessagingSettings {
   sendWindowEnd: string | null;
   simulationOutcome: SimulationOutcome;
   maxAttempts: number;
+  /** Recordatorio adicional, minutos antes de la cita (debe ser menor que la anticipación del primero). */
+  reminderFollowupLeadMinutes: number | null;
+  /** Tiempo que tiene el paciente para responder, en minutos desde que se pide. */
+  confirmationWindowMinutes: number | null;
+  noResponseAction: NoResponseAction;
 }
 
 export type SettingsUpdate = Omit<MessagingSettings, 'maxAttempts'>;

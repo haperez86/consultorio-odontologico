@@ -18,6 +18,7 @@ const SETTINGS: MessagingSettings = {
   notificationsEnabled: false, notifyOnCreate: false, notifyOnCancel: false, notifyOnReschedule: false,
   remindersEnabled: false, reminderLeadMinutes: null, sendWindowStart: null, sendWindowEnd: null,
   simulationOutcome: 'DELIVER', maxAttempts: 3,
+  reminderFollowupLeadMinutes: null, confirmationWindowMinutes: null, noResponseAction: 'MARK_EXPIRED',
 };
 const TEMPLATE: MessageTemplate = {
   id: 't-1', code: 'appointment_reminder', kind: 'REMINDER', metaName: null, language: 'es', category: 'UTILITY',
@@ -167,11 +168,54 @@ describe('WhatsappPage', () => {
     expect(req.request.body).toEqual({
       notificationsEnabled: true, notifyOnCreate: false, notifyOnCancel: false, notifyOnReschedule: false,
       remindersEnabled: false, reminderLeadMinutes: 120, sendWindowStart: null, sendWindowEnd: null, simulationOutcome: 'DELIVER',
+      reminderFollowupLeadMinutes: null, confirmationWindowMinutes: null, noResponseAction: 'MARK_EXPIRED',
     });
     req.flush({ ...SETTINGS, notificationsEnabled: true, reminderLeadMinutes: 120 });
     fixture.detectChanges();
     expect(el.textContent).toContain('Activas');
     expect(el.textContent).toContain('120 minutos antes');
+  });
+
+  it('sends the confirmation settings: additional reminder, response window and what happens without an answer', () => {
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:config']);
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Editar notificaciones')) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const type = (selector: string, value: string) => {
+      const input = document.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('#wa-lead', '1440');
+    type('#wa-followup', '60');
+    type('#wa-window', '720');
+    const action = document.querySelector('#wa-noresp') as HTMLSelectElement;
+    action.value = 'KEEP_PENDING';
+    action.dispatchEvent(new Event('change'));
+    (document.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const req = http.expectOne('/api/messaging/settings');
+    expect(req.request.body).toMatchObject({
+      reminderLeadMinutes: 1440, reminderFollowupLeadMinutes: 60, confirmationWindowMinutes: 720, noResponseAction: 'KEEP_PENDING',
+    });
+    req.flush({ ...SETTINGS, reminderLeadMinutes: 1440, reminderFollowupLeadMinutes: 60, confirmationWindowMinutes: 720, noResponseAction: 'KEEP_PENDING' });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('60 minutos antes');
+    expect(el.textContent).toContain('720 minutos');
+    expect(el.textContent).toContain('Dejarla pendiente');
+  });
+
+  it('refuses an additional reminder that is not closer to the appointment than the first one', () => {
+    const { fixture, http, el } = setup(['messaging:read', 'messaging:config']);
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Editar notificaciones')) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    for (const [selector, value] of [['#wa-lead', '60'], ['#wa-followup', '60']]) {
+      const input = document.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    (document.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    http.expectNone('/api/messaging/settings');
+    expect(document.body.textContent).toContain('debe salir más cerca de la cita');
   });
 
   it('rejects an incomplete send window without calling the backend', () => {
