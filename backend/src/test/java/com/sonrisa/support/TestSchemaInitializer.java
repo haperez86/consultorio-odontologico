@@ -58,8 +58,12 @@ public class TestSchemaInitializer implements ApplicationContextInitializer<Conf
 			statement.execute(sql);
 		}
 		catch (SQLException ex) {
-			// Do not echo the SQLException message: it may include connection details.
-			throw new IllegalStateException("Could not run schema statement (" + sql.split(" ")[0] + ")");
+			// Never echo the driver message (it may carry connection details), but do report what the SERVER said:
+			// SQLSTATE plus the server-side message (e.g. "too many clients already"), which holds no credentials.
+			String server = ex instanceof org.postgresql.util.PSQLException psql && psql.getServerErrorMessage() != null
+					? psql.getServerErrorMessage().getMessage() : "no server message";
+			throw new IllegalStateException("Could not run schema statement (" + sql.split(" ")[0] + "): SQLSTATE "
+					+ ex.getSQLState() + ", " + server);
 		}
 	}
 
