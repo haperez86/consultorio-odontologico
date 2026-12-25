@@ -30,16 +30,37 @@ class PublicSigningController {
 		this.signing = signing;
 	}
 
+	// These bodies carry the signer's credentials: they are never printed, not even by the framework's debug logging.
 	record OpenRequest(String token) {
+
+		@Override
+		public String toString() {
+			return "OpenRequest[<redacted>]";
+		}
 	}
 
 	record AuthRequest(String token, String otp) {
+
+		@Override
+		public String toString() {
+			return "AuthRequest[<redacted>]";
+		}
 	}
 
 	record SignBody(String token, String otp, SignRequest signature) {
+
+		@Override
+		public String toString() {
+			return "SignBody[<redacted>]";
+		}
 	}
 
 	record RejectBody(String token, String otp, String reason) {
+
+		@Override
+		public String toString() {
+			return "RejectBody[<redacted>]";
+		}
 	}
 
 	@PostMapping("/open")

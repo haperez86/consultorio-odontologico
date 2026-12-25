@@ -138,8 +138,7 @@ public class FileService {
 	}
 
 	public StoredFile metadata(SonrisaUserDetails actor, UUID id) {
-		requirePermission(actor, READ_PERMISSION);
-		return find(id);
+		return findReadableById(actor, id);
 	}
 
 	/**
@@ -148,13 +147,19 @@ public class FileService {
 	 * The successful {@code FILE_DOWNLOADED} audit is recorded when streaming finishes and the hash is confirmed.
 	 */
 	public VerifiedDownload open(SonrisaUserDetails actor, UUID id) {
-		return open(actor, id, READ_PERMISSION);
+		return open(actor, findReadableById(actor, id));
 	}
 
-	/** Same as {@link #open(SonrisaUserDetails, UUID)} for a module that guards its own files with its own permission. */
+	/**
+	 * Same as {@link #open(SonrisaUserDetails, UUID)} for a module that guards its own files with its own permission. The
+	 * caller must take the id from the resource it has already authorized, never from the request.
+	 */
 	public VerifiedDownload open(SonrisaUserDetails actor, UUID id, String requiredPermission) {
 		requirePermission(actor, requiredPermission);
-		StoredFile file = find(id);
+		return open(actor, find(id));
+	}
+
+	private VerifiedDownload open(SonrisaUserDetails actor, StoredFile file) {
 		SeekableByteChannel channel = null;
 		String problem;
 		try {
@@ -200,8 +205,25 @@ public class FileService {
 	}
 
 	private StoredFile find(UUID id) {
-		return repository.findById(id).filter(file -> !file.isDeleted())
-				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "El archivo no existe."));
+		return repository.findById(id).filter(file -> !file.isDeleted()).orElseThrow(FileService::notFound);
+	}
+
+	/** Access by bare id: a file that belongs to a clinical document answers like an unknown one, and the attempt is audited. */
+	private StoredFile findReadableById(SonrisaUserDetails actor, UUID id) {
+		requirePermission(actor, READ_PERMISSION);
+		StoredFile file = find(id);
+		if (!file.category().readableById()) {
+			Map<String, Object> details = details(file);
+			details.put("problem", "CATEGORY_NOT_ALLOWED");
+			independentTx.executeWithoutResult(status -> audit.record(AuditEventType.FILE_DOWNLOADED,
+					AuditOutcome.FAILURE, actor.id(), actor.email(), null, details));
+			throw notFound();
+		}
+		return file;
+	}
+
+	private static ApiException notFound() {
+		return new ApiException(HttpStatus.NOT_FOUND, "El archivo no existe.");
 	}
 
 	private static void requirePermission(SonrisaUserDetails actor, String permission) {

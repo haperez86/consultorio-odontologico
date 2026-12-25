@@ -80,6 +80,12 @@ public class SigningService {
 	}
 
 	public record LinkIssued(UUID linkId, UUID participantId, Instant expiresAt, String delivery, String token, String otp) {
+
+		/** The secrets never reach a log, not even when the framework prints request and response bodies. */
+		@Override
+		public String toString() {
+			return "LinkIssued[linkId=" + linkId + ", token=<redacted>, otp=<redacted>]";
+		}
 	}
 
 	public record LinkInfo(String role, String templateName, Instant expiresAt, int attemptsLeft, List<DecisionField> decisions) {
@@ -110,13 +116,13 @@ public class SigningService {
 	private final SecureRandom random = new SecureRandom();
 	private final long linkTtlSeconds;
 	private final int maxAttempts;
-	private final boolean echoSecrets;
+	private final SimulatedDelivery simulatedDelivery;
 
 	SigningService(DocumentRepository repository, DocumentPdfService pdf, DocumentService documents, ProfessionalSnapshots snapshots, FileService files,
 			RepresentationGuard representation, DocumentApprovalService approvals, AuditService audit, JsonMapper json, PlatformTransactionManager transactionManager,
 			@Value("${sonrisa.documents.signing-link-ttl-seconds:172800}") long linkTtlSeconds,
 			@Value("${sonrisa.documents.signing-link-max-attempts:5}") int maxAttempts,
-			@Value("${sonrisa.documents.simulated-delivery-echo:true}") boolean echoSecrets) {
+			SimulatedDelivery simulatedDelivery) {
 		this.repository = repository;
 		this.pdf = pdf;
 		this.documents = documents;
@@ -131,7 +137,7 @@ public class SigningService {
 		this.independentTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.linkTtlSeconds = linkTtlSeconds;
 		this.maxAttempts = maxAttempts;
-		this.echoSecrets = echoSecrets;
+		this.simulatedDelivery = simulatedDelivery;
 	}
 
 	// ---- in-person signing -----------------------------------------------------------------------------------------
@@ -181,8 +187,16 @@ public class SigningService {
 
 	// ---- remote links ----------------------------------------------------------------------------------------------
 
+	/**
+	 * Creates the one-time link. There is no real delivery channel yet, so outside the test simulation it is refused before
+	 * anything changes: a link nobody can receive must not mark the document as sent nor revoke the one in force.
+	 */
 	public LinkIssued createLink(SonrisaUserDetails actor, UUID documentId, UUID participantId) {
 		DocumentService.requirePermission(actor, SIGN);
+		if (!simulatedDelivery.enabled()) {
+			throw new ApiException(HttpStatus.CONFLICT,
+					"La firma remota no está disponible: todavía no hay un canal para entregar el enlace a quien firma. Use la firma presencial.");
+		}
 		return tx.execute(status -> {
 			DocRow doc = documents.lockDocument(documentId);
 			ParticipantRow p = openParticipant(doc, participantId);
@@ -198,7 +212,7 @@ public class SigningService {
 			String otp = String.format("%06d", random.nextInt(1_000_000));
 			Instant expires = Instant.now().plusSeconds(linkTtlSeconds);
 			UUID linkId = UUID.randomUUID();
-			repository.insertLink(linkId, documentId, p.id(), sha256(token), sha256(otp), maxAttempts, actor.id(),
+			repository.insertLink(linkId, documentId, p.id(), sha256(token), otpHash(token, otp), maxAttempts, actor.id(),
 					OffsetDateTime.ofInstant(expires, ZoneOffset.UTC));
 			if ("PENDIENTE_FIRMA".equals(doc.status())) {
 				repository.setStatus(documentId, "ENVIADO");
@@ -206,7 +220,7 @@ public class SigningService {
 			repository.insertEvent(documentId, p.id(), "SENT", actor.id(), "{\"delivery\":\"SIMULATED\"}");
 			audit.record(AuditEventType.SIGNING_LINK_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
 					Map.of("documentId", documentId, "participantId", p.id(), "linkId", linkId, "delivery", "SIMULATED"));
-			return new LinkIssued(linkId, p.id(), expires, "SIMULATED", echoSecrets ? token : null, echoSecrets ? otp : null);
+			return new LinkIssued(linkId, p.id(), expires, "SIMULATED", token, otp);
 		});
 	}
 
@@ -322,7 +336,7 @@ public class SigningService {
 	private LinkRow authenticated(String token, String otp) {
 		LinkRow link = activeLink(token);
 		boolean ok = otp != null && otp.length() <= 12 && link.otpHash() != null
-				&& MessageDigest.isEqual(sha256(otp).getBytes(StandardCharsets.US_ASCII), link.otpHash().getBytes(StandardCharsets.US_ASCII));
+				&& MessageDigest.isEqual(otpHash(token, otp).getBytes(StandardCharsets.US_ASCII), link.otpHash().getBytes(StandardCharsets.US_ASCII));
 		if (ok) {
 			return link;
 		}
@@ -708,6 +722,11 @@ public class SigningService {
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+
+	/** Six digits alone are found by trying them all; bound to the token (never stored) the hash reveals nothing by itself. */
+	private static String otpHash(String token, String otp) {
+		return sha256(token + ":" + otp);
 	}
 
 	static String sha256(String value) {

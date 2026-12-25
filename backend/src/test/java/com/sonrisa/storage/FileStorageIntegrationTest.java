@@ -292,7 +292,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void failsWithAnIntegrityErrorWhenAByteChangesOnDisk() throws Exception {
 		SonrisaUserDetails actor = admin();
-		StoredFile stored = files.store(actor, "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(actor, "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		byte[] tampered = Files.readAllBytes(pathOf(stored));
 		tampered[tampered.length / 2] ^= 0x01;
 		Files.write(pathOf(stored), tampered, StandardOpenOption.TRUNCATE_EXISTING);
@@ -307,9 +307,9 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void failsWhenTheBytesAreMissingOrTruncated() throws Exception {
 		SonrisaUserDetails actor = admin();
-		StoredFile missing = files.store(actor, "m.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile missing = files.store(actor, "m.pdf", FileCategory.GENERAL, stream(pdf()));
 		Files.delete(pathOf(missing));
-		StoredFile truncated = files.store(actor, "t.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile truncated = files.store(actor, "t.pdf", FileCategory.GENERAL, stream(pdf()));
 		Files.write(pathOf(truncated), new byte[] { '%', 'P', 'D', 'F', '-' }, StandardOpenOption.TRUNCATE_EXISTING);
 
 		assertThatThrownBy(() -> files.open(actor, missing.id())).isInstanceOf(ApiException.class);
@@ -323,7 +323,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 		SonrisaUserDetails owner = admin();
 		long max = properties.storage().maxSize().toBytes();
 		byte[] data = withPrefix("%PDF-1.7\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII), (int) max, 9);
-		StoredFile stored = files.store(owner, "grande.pdf", FileCategory.DOCUMENT, stream(data));
+		StoredFile stored = files.store(owner, "grande.pdf", FileCategory.GENERAL, stream(data));
 		String email = createUser("ADMIN");
 
 		byte[] body = streamed(loggedIn(email), stored.id());
@@ -336,7 +336,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void aFileChangedAfterTheCheckEndsShortOfItsLengthAndIsAuditedAsFailure() throws Exception {
 		SonrisaUserDetails actor = admin();
-		StoredFile stored = files.store(actor, "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(actor, "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		java.io.ByteArrayOutputStream sink = new java.io.ByteArrayOutputStream();
 
 		try (VerifiedDownload opened = files.open(actor, stored.id())) {
@@ -356,7 +356,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void requiresReadPermissionAndDoesNotServeDeletedOrUnknownFiles() {
 		SonrisaUserDetails actor = admin();
-		StoredFile stored = files.store(actor, "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(actor, "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		SonrisaUserDetails writeOnly = actorWith("file:write");
 
 		assertThatThrownBy(() -> files.open(writeOnly, stored.id())).isInstanceOf(AccessDeniedException.class);
@@ -371,7 +371,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void databaseRejectsInvalidMetadata() {
 		SonrisaUserDetails actor = admin();
-		StoredFile stored = files.store(actor, "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(actor, "x.pdf", FileCategory.GENERAL, stream(pdf()));
 
 		assertThatThrownBy(() -> jdbc.sql("UPDATE stored_file SET sha256 = 'not-a-hash' WHERE id = :id")
 				.param("id", stored.id()).update()).isInstanceOf(DataAccessException.class);
@@ -401,7 +401,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	void adminDownloadsWithHardenedHeadersAndTheDownloadIsAudited() throws Exception {
 		SonrisaUserDetails owner = admin();
 		byte[] data = pdf();
-		StoredFile stored = files.store(owner, "Informe final.pdf", FileCategory.DOCUMENT, stream(data));
+		StoredFile stored = files.store(owner, "Informe final.pdf", FileCategory.GENERAL, stream(data));
 		String email = createUser("ADMIN");
 		ApiClient client = loggedIn(email);
 
@@ -417,8 +417,20 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
-	void dentistAndAssistantAreForbiddenAndAnonymousIsUnauthorized() throws Exception {
+	void adminCannotReadAClinicalDocumentByItsFileId() throws Exception {
 		StoredFile stored = files.store(admin(), "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		String email = createUser("ADMIN");
+		ApiClient client = loggedIn(email);
+
+		client.get("/api/files/" + stored.id()).andExpect(status().isNotFound());
+		client.get("/api/files/" + stored.id() + "/content").andExpect(status().isNotFound())
+				.andExpect(content -> assertThat(content.getResponse().getContentAsString()).doesNotContain("%PDF"));
+		assertThat(auditCount("FILE_DOWNLOADED", email)).isEqualTo(2);
+	}
+
+	@Test
+	void dentistAndAssistantAreForbiddenAndAnonymousIsUnauthorized() throws Exception {
+		StoredFile stored = files.store(admin(), "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		String url = "/api/files/" + stored.id();
 
 		for (String role : new String[] { "DENTIST", "ASSISTANT" }) {
@@ -434,7 +446,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void unknownDeletedAndMalformedIdsAreNotServed() throws Exception {
 		SonrisaUserDetails owner = admin();
-		StoredFile stored = files.store(owner, "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(owner, "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		jdbc.sql("UPDATE stored_file SET deleted_at = now() WHERE id = :id").param("id", stored.id()).update();
 		ApiClient client = loggedIn(createUser("ADMIN"));
 
@@ -447,7 +459,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 	@Test
 	void corruptedFilesAreNotServedOverHttp() throws Exception {
 		SonrisaUserDetails owner = admin();
-		StoredFile stored = files.store(owner, "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(owner, "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		byte[] tampered = Files.readAllBytes(pathOf(stored));
 		tampered[10] ^= 0x01;
 		Files.write(pathOf(stored), tampered, StandardOpenOption.TRUNCATE_EXISTING);
@@ -460,7 +472,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void storedBytesAreNotReachableThroughAnyStaticOrUploadUrl() throws Exception {
-		StoredFile stored = files.store(admin(), "x.pdf", FileCategory.DOCUMENT, stream(pdf()));
+		StoredFile stored = files.store(admin(), "x.pdf", FileCategory.GENERAL, stream(pdf()));
 		String key = stored.storageKey().toString();
 		ApiClient client = loggedIn(createUser("ADMIN"));
 

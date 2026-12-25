@@ -178,7 +178,7 @@ class PatientDocumentController {
 		return signing.rejectInPerson(actor, id, participantId, request == null ? null : request.reason());
 	}
 
-	/** Creates the one-time remote link. Delivery is SIMULATED until phase 4: the secrets are returned only when the echo is on. */
+	/** Creates the one-time remote link. Refused (409) while there is no real delivery channel; see {@link SimulatedDelivery}. */
 	@PostMapping("/{id}/participants/{participantId}/signing-link")
 	@PreAuthorize(SIGN)
 	@ResponseStatus(HttpStatus.CREATED)
