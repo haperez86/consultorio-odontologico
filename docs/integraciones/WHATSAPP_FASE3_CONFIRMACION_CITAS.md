@@ -50,6 +50,7 @@ Orden de las comprobaciones (cada rechazo se audita como `CONFIRMATION_REPLY_REJ
 2. `DUPLICATE_EVENT`: ese wamid entrante ya se aplicó (idempotencia; además `response_message_id` es único).
 3. `UNKNOWN_TOKEN`.
 4. `CONTEXT_MISMATCH`: `context.id` debe ser el wamid de un mensaje **de esa solicitud**.
+   `BUTTON_MISMATCH` (agregado el 2026-12-25): el texto del botón que leyó el paciente (`button.text`) debe corresponder a su payload, `Confirmar cita` con `CONFIRM` y `Rechazar cita` con `REJECT`, sin distinguir mayúsculas. Si la plantilla se aprobó con los botones en otro orden o con otros textos, la respuesta no se registra.
 5. `PHONE_UNVERIFIABLE` (Meta omitió el número, p. ej. usuario con *username*) o `PHONE_MISMATCH` (el número del remitente no es el del paciente).
 6. `APPOINTMENT_CANCELLED`, `APPOINTMENT_RESCHEDULED`, `APPOINTMENT_NOT_ACTIVE` o `APPOINTMENT_CHANGED` (el horario ya no es el de la solicitud).
 7. `ALREADY_ANSWERED` (la primera respuesta es definitiva; un cambio lo hace el personal), `EXPIRED`, `NOT_PENDING`.
@@ -113,6 +114,14 @@ Fuente: documentación oficial de WhatsApp Business Platform (`developers.facebo
 - **Suite completa tras las correcciones**: 940 pruebas, 0 fallos, 2 errores (solo los de CREATEROLE), 20 omitidas (suposiciones condicionales preexistentes), 4 min 47 s.
 - **Frontend** (`ng test --no-watch`): 588 pruebas verdes (65 archivos): helper de estados, tarjeta, detalle y panel de ajustes. `ng build`: correcto (las dos advertencias de presupuesto de SCSS ya existían).
 - No se hizo captura visual a 360/390/768/1366 px: requiere la aplicación en marcha con sesión; queda pendiente (sección 9).
+
+### 7.1 Correcciones del 2026-12-25
+
+- **Fallo informado después por Meta:** un estado `failed` recibido por webhook pasa la solicitud a `SIN_CONTACTO`, salvo que otro mensaje de la misma solicitud siga vigente o tenga resultado incierto, o que el paciente ya haya respondido. Si después llega un estado de entrega, la solicitud se reabre; un `sent` atrasado no la reabre.
+- **Reintento manual:** un `failed` o `sent` repetido del intento anterior no altera el mensaje que volvió a la cola.
+- **Dos recordatorios que fallan a la vez:** la solicitud se bloquea antes de evaluar los demás mensajes, para que termine en `SIN_CONTACTO`.
+- **Texto del botón:** se agregó la comprobación `BUTTON_MISMATCH` (sección 3).
+- `ConfirmationFlowIntegrationTest`: 35 pruebas.
 
 ## 8. Evidencia de que los envíos reales y automáticos siguen apagados
 

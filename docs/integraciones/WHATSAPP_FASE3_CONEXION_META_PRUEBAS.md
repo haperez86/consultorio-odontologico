@@ -158,7 +158,7 @@ Solo lectura en el portal o con una consulta `GET` del administrador; **la aplic
 
 | # | Qué puede diferir | Consecuencia | Cómo se detecta |
 |---|---|---|---|
-| 1 | **Orden de los botones invertido** en la plantilla aprobada | «Rechazar» enviaría `CONFIRM:` (confirmación equivocada, sin error visible) | Punto 6 de 5.3, antes del primer envío. Es el riesgo más grave |
+| 1 | **Orden de los botones invertido** en la plantilla aprobada | «Rechazar» enviaría `CONFIRM:`. Desde el 2026-12-25 la respuesta se rechaza y se audita como `BUTTON_MISMATCH`; no se registra una confirmación equivocada, pero ninguna respuesta de esa plantilla servirá | Punto 6 de 5.3, antes del primer envío |
 | 2 | Idioma aprobado distinto de `es` (p. ej. `es_CO`) | Meta rechaza el envío (plantilla inexistente en ese idioma) | Punto 3 de 5.3 |
 | 3 | Variables con nombre en lugar de posicionales | Meta rechaza el envío por parámetros inválidos | Punto 5 de 5.3 |
 | 4 | Texto del cuerpo distinto (puntuación, espacios) | La aplicación bloquea con `TEMPLATE_RENDER_MISMATCH` antes de llamar a Meta | Punto 5 de 5.3 |
@@ -221,6 +221,7 @@ Una respuesta solo se aplica si cumple todo lo siguiente, en este orden; cada re
 | Duplicado | Una respuesta ya aplicada (mismo id de mensaje de Meta) no hace nada; el id de respuesta es único en la base de datos | `DUPLICATE_EVENT` |
 | Token opaco | 32 bytes aleatorios; identifica la solicitud. No se muestra en la API de la agenda ni se audita | `UNKNOWN_TOKEN` |
 | Mensaje original (`context.id`) | Debe ser el id de un mensaje enviado **de esa solicitud** | `CONTEXT_MISMATCH` |
+| Texto del botón (`button.text`) | Debe corresponder al payload: `Confirmar cita` / `Rechazar cita` | `BUTTON_MISMATCH` |
 | Teléfono | El número del remitente debe coincidir (dígitos E.164) con el del paciente. La asociación nunca se hace por teléfono: el teléfono solo se comprueba | `PHONE_UNVERIFIABLE` (Meta omitió el número, p. ej. usuario con *username*), `PHONE_MISMATCH` |
 | Estado de la cita | Vigente y con el mismo horario | `APPOINTMENT_CANCELLED`, `APPOINTMENT_RESCHEDULED`, `APPOINTMENT_NOT_ACTIVE`, `APPOINTMENT_CHANGED` |
 | Estado de la solicitud | Debe estar `PENDIENTE`; la primera respuesta válida es definitiva | `ALREADY_ANSWERED`, `NOT_PENDING` |
@@ -251,7 +252,7 @@ Todo esto está verificado solo contra el servidor simulado [VERIF]; cómo llega
 
 1. **Webhook público desde un equipo local.** No hay un dominio con TLS del consultorio. Un túnel temporal expondría el backend completo si no se filtra: debe publicarse **solo** `/api/public/whatsapp/webhook`. En la Fase 2.1 se decidió no usar túneles; hace falta una decisión tuya (túnel filtrado solo para la prueba, o un servidor de pruebas con dominio). Sin webhook no se verán los estados de entrega **ni las respuestas de los botones**: la prueba de confirmación no se puede completar.
 2. **Activar el job activa también el despacho automático.** `sonrisa.messaging.enabled=true` enciende planificador y despacho cada minuto. Se controla acotando el alcance (un destinatario, una cita, notificaciones secundarias apagadas, cola revisada) y apagándolo al terminar (sección 10). No existe hoy un modo «solo planificar» ni una acción manual para encolar un recordatorio; ambas serían funcionalidades nuevas, fuera de esta etapa.
-3. **Sincronización de plantillas sin verificación de botones.** La sincronización lee solo nombre, idioma, estado y categoría. Si Meta aprueba una versión sin botones, con otro orden o con otros textos, la aplicación no lo detecta: el envío con botones podría fallar o el paciente quedaría sin forma de responder, y un orden invertido haría que «Rechazar» confirme. Mitigación actual: la comprobación manual de las secciones 5.3 y 8. [VALID]
+3. **Sincronización de plantillas sin verificación de botones.** La sincronización lee solo nombre, idioma, estado y categoría. Si Meta aprueba una versión sin botones, con otro orden o con otros textos, la aplicación no lo detecta: el envío con botones podría fallar o el paciente quedaría sin forma de responder, y con un orden invertido todas las respuestas se rechazarían (`BUTTON_MISMATCH`, desde el 2026-12-25; antes, «Rechazar» confirmaba). Mitigación actual: la comprobación manual de las secciones 5.3 y 8. [VALID]
 4. **JSON de envío de `quick_reply` sin probar contra Meta real.** La estructura (componente `button`, `sub_type: quick_reply`, `index` base cero, `parameters` con `payload`) coincide con la documentación de Meta (2026-12-22); queda sin confirmar si acepta `index` como texto (sección 5.4, punto 7). Un rechazo de Meta se vería como fallo del envío.
 5. **Aprobación y categoría definitiva de la plantilla.** Meta puede recategorizarla a marketing (otro costo y otras reglas) o rechazarla.
 6. **Webhooks en modo desarrollo.** Algunos webhooks pueden no llegar con la app en modo desarrollo; si no llega `messages` de tipo `button`, la respuesta del paciente no se registra. [VALID]
