@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { SessionService } from '../../core/auth/session.service';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
@@ -27,6 +29,7 @@ import {
   statusLabel,
   statusTone,
 } from './agenda.models';
+import { AppointmentOrigin } from './appointment-origin.service';
 import { ClinicTimezone } from './clinic-timezone.service';
 
 type SheetKind = 'cancel' | 'reschedule' | null;
@@ -38,7 +41,7 @@ type SheetKind = 'cancel' | 'reschedule' | null;
 @Component({
   selector: 'app-appointment-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './appointment-detail.page.html',
   styleUrl: './appointment-detail.page.scss',
 })
@@ -48,11 +51,16 @@ export class AppointmentDetailPage implements OnInit {
   private readonly router = inject(Router);
   private readonly session = inject(SessionService);
   private readonly clinicTz = inject(ClinicTimezone);
+  private readonly origins = inject(AppointmentOrigin);
 
   /** Parámetro de ruta :id (withComponentInputBinding). */
   readonly id = input.required<string>();
 
   protected readonly tz = this.clinicTz.zone;
+  /** Pantalla desde la que se abrió la cita (Panel, Agenda o ficha del paciente). */
+  protected readonly origin = signal(this.origins.current());
+  protected readonly backTo = computed(() => this.router.parseUrl(this.origin().url));
+  private loadSub?: Subscription;
   protected readonly labels = ACTION_LABELS;
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
@@ -129,14 +137,29 @@ export class AppointmentDetailPage implements OnInit {
   protected readonly reminderLabels = REMINDER_LABELS;
   protected readonly blockedReasonLabel = blockedReasonLabel;
 
+  constructor() {
+    // Angular reutiliza la pantalla al pasar de una cita a otra (reprogramada desde / a): se vuelve a cargar todo.
+    effect(() => {
+      this.id();
+      untracked(() => {
+        this.origin.set(this.origins.forCurrentEntry());
+        this.appt.set(null);
+        this.actionError.set(null);
+        this.sheet.set(null);
+        this.load();
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.loadSub?.unsubscribe());
+  }
+
   ngOnInit(): void {
     this.clinicTz.load();
-    this.load();
   }
 
   protected load(): void {
     this.status.set('loading');
-    this.api.get(this.id()).subscribe({
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.api.get(this.id()).subscribe({
       next: (a) => {
         this.appt.set(a);
         this.status.set('ready');
@@ -149,7 +172,8 @@ export class AppointmentDetailPage implements OnInit {
   }
 
   private refresh(): void {
-    this.api.get(this.id()).subscribe({
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.api.get(this.id()).subscribe({
       next: (a) => this.appt.set(a),
       error: (e) => this.actionError.set(errorMessage(e, 'No se pudo actualizar la cita.')),
     });

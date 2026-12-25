@@ -13,6 +13,7 @@ import { ServicesApi } from '../services/services-api.service';
 import { AgendaApi } from './agenda-api.service';
 import { formatTimeRange, todayKey, utcRange, addDays, zonedToUtcIso } from './agenda-dates';
 import { AppointmentResponse, appointmentTitle, occupiesSlot } from './agenda.models';
+import { AppointmentOrigin } from './appointment-origin.service';
 import { ClinicTimezone } from './clinic-timezone.service';
 
 /**
@@ -33,6 +34,8 @@ export class AppointmentFormPage implements OnInit {
   private readonly servicesApi = inject(ServicesApi);
   private readonly session = inject(SessionService);
   private readonly clinicTz = inject(ClinicTimezone);
+  /** Cancelar vuelve a la pantalla de la que se partió, con su fecha y filtros. */
+  protected readonly cancelTo = this.router.parseUrl(inject(AppointmentOrigin).current().url);
 
   /** Query param opcional ?patientId= (enlazado por la ruta). */
   readonly patientId = input<string | undefined>(undefined);

@@ -1,4 +1,4 @@
-<p class="back"><a routerLink="/agenda">‹ Volver a la agenda</a></p>
+<p class="back"><a [routerLink]="backTo()"><sn-icon name="arrow-left" /> {{ origin().label }}</a></p>
 
 @switch (status()) {
   @case ('loading') {
@@ -104,7 +104,7 @@
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="appt-reminder">
         <h2 id="appt-reminder">Recordatorio</h2>
         @if (a.reminder; as r) {
-          <p class="sim-banner"><strong>SIMULADO: no se envía ningún mensaje.</strong></p>
+          <p class="sn-notice sn-notice--info"><strong>SIMULADO: no se envía ningún mensaje.</strong></p>
           <p>
             <sn-status-badge [label]="reminderLabels[r.status]" [tone]="r.status === 'BLOCKED' ? 'warn' : r.status === 'CANCELLED' ? 'muted' : 'ok'" />
           </p>
@@ -184,7 +184,7 @@
             @if (sheetError(); as msg) { <p class="sn-alert" role="alert">{{ msg }}</p> }
             <sn-sticky-actions>
               <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet()">Volver</button>
-              <button type="submit" class="sn-btn sn-btn--ghost sn-btn--danger" [disabled]="busy()">Confirmar cancelación</button>
+              <button type="submit" class="sn-btn sn-btn--danger" [disabled]="busy()">Confirmar cancelación</button>
             </sn-sticky-actions>
           </form>
         </sn-sheet>

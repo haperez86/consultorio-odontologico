@@ -54,7 +54,7 @@ import {
       display: flex; gap: var(--sn-space-3); min-height: 44px; padding: var(--sn-space-3);
       color: var(--sn-text); text-decoration: none;
       background: var(--sn-white); border: 1px solid var(--sn-border);
-      border-left: 5px solid var(--sn-gold); border-radius: var(--sn-radius);
+      border-left: 5px solid var(--sn-border-strong); border-radius: var(--sn-radius);
     }
     .appt:hover { background: var(--sn-gold-soft); }
     .appt--free { border-left-color: var(--sn-border); color: var(--sn-text-muted); }

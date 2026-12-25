@@ -129,15 +129,15 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 };
 
 const STATUS_TONES: Record<AppointmentStatus, BadgeTone> = {
-  PROGRAMADA: 'muted',
-  PENDIENTE_CONFIRMACION: 'warn',
+  PROGRAMADA: 'scheduled',
+  PENDIENTE_CONFIRMACION: 'pending',
   CONFIRMADA: 'ok',
-  EN_RECEPCION: 'ok',
-  EN_ATENCION: 'ok',
-  COMPLETADA: 'muted',
+  EN_RECEPCION: 'reception',
+  EN_ATENCION: 'attending',
+  COMPLETADA: 'done',
   CANCELADA: 'danger',
-  REPROGRAMADA: 'muted',
-  NO_ASISTIO: 'danger',
+  REPROGRAMADA: 'moved',
+  NO_ASISTIO: 'absent',
 };
 
 export function statusLabel(status: string): string {

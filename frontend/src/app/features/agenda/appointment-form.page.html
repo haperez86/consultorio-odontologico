@@ -17,7 +17,7 @@
           <div class="search-row">
             <input id="appt-patient-q" type="search" inputmode="search" autocomplete="off" enterkeyhint="search"
               [formControl]="searchTerm" (keydown.enter)="$event.preventDefault(); search()" />
-            <button type="button" class="sn-btn" (click)="search()">Buscar</button>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="search()">Buscar</button>
           </div>
         </div>
         @switch (searchState()) {
@@ -134,7 +134,7 @@
   }
 
   <sn-sticky-actions>
-    <a class="sn-btn sn-btn--ghost" routerLink="/agenda">Cancelar</a>
+    <a class="sn-btn sn-btn--ghost" [routerLink]="cancelTo">Cancelar</a>
     <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
       {{ saving() ? 'Guardando…' : 'Guardar cita' }}
     </button>

@@ -27,14 +27,17 @@
     </div>
   } @else {
     <div class="datenav">
-      <button type="button" class="sn-btn sn-btn--ghost datenav__step" (click)="shift(-1)" [attr.aria-label]="shiftLabel(-1)">‹</button>
+      <button type="button" class="sn-btn sn-btn--ghost datenav__step" (click)="shift(-1)" [attr.aria-label]="shiftLabel(-1)"><sn-icon name="chevron-left" /></button>
       <div class="datenav__date">
         <label class="sn-visually-hidden" for="agenda-date">Fecha</label>
         <input id="agenda-date" type="date" [value]="date()" (change)="onDate($any($event.target).value)" />
       </div>
-      <button type="button" class="sn-btn sn-btn--ghost datenav__step" (click)="shift(1)" [attr.aria-label]="shiftLabel(1)">›</button>
+      <button type="button" class="sn-btn sn-btn--ghost datenav__step" (click)="shift(1)" [attr.aria-label]="shiftLabel(1)"><sn-icon name="chevron-right" /></button>
       <button type="button" class="sn-btn sn-btn--ghost datenav__today" (click)="goToday()">Hoy</button>
     </div>
+    @if (isGrid() && !compact()) {
+      <button type="button" class="opt opt--btn" [attr.aria-pressed]="full24()" (click)="full24.set(!full24())">Ver 24 horas</button>
+    }
   }
 </div>
 
@@ -43,21 +46,44 @@
     <p class="sn-alert" role="alert">{{ rangeError() }}</p>
   }
 } @else {
-  <div class="agenda__meta">
-    <p class="agenda__heading" aria-live="polite">{{ heading() }}</p>
-    <div class="agenda__opts">
-      <label class="opt">
-        <input type="checkbox" [checked]="showInactive()" (change)="showInactive.set($any($event.target).checked)" />
-        Mostrar canceladas
-      </label>
-      @if (isGrid()) {
-        <button type="button" class="opt opt--btn" [attr.aria-pressed]="full24()" (click)="full24.set(!full24())">
-          {{ full24() ? 'Ver horas con citas' : 'Ver 24 horas' }}
-        </button>
-      }
-    </div>
-  </div>
+  <p class="agenda__heading" aria-live="polite">{{ heading() }}</p>
 }
+
+<div class="agenda__meta">
+  <p class="agenda__count" role="status">
+    @if (status() === 'ready' && !rangeError()) { {{ countText() }} }
+  </p>
+  <sn-filter-bar class="agenda__filters" [plain]="true" [live]="true" [activeCount]="activeFilters()">
+    <ng-template #filters>
+      <div class="sn-field sn-field--inline">
+        <label for="agenda-status">Estado</label>
+        <select id="agenda-status" (change)="onStatus($any($event.target).value)">
+          <option value="" [selected]="!statusFilter()">Todos</option>
+          @for (o of statusOptions; track o.value) { <option [value]="o.value" [selected]="statusFilter() === o.value">{{ o.label }}</option> }
+        </select>
+      </div>
+      <div class="sn-field sn-field--inline">
+        <label for="agenda-response">Respuesta del paciente</label>
+        <select id="agenda-response" (change)="onResponse($any($event.target).value)">
+          <option value="" [selected]="!responseFilter()">Todas</option>
+          @for (o of responseOptions; track o.value) { <option [value]="o.value" [selected]="responseFilter() === o.value">{{ o.label }}</option> }
+        </select>
+      </div>
+      @if (!statusFilter()) {
+        <label class="opt">
+          <input type="checkbox" [checked]="showReleased()" (change)="onReleased($any($event.target).checked)" />
+          Mostrar canceladas y reprogramadas
+        </label>
+      }
+      @if (isGrid() && compact()) {
+        <button type="button" class="opt opt--btn" [attr.aria-pressed]="full24()" (click)="full24.set(!full24())">Ver 24 horas</button>
+      }
+      @if (activeFilters() > 0) {
+        <button type="button" class="sn-btn sn-btn--text" (click)="clearFilters()">Quitar filtros</button>
+      }
+    </ng-template>
+  </sn-filter-bar>
+</div>
 
 @if (notice()) {
   <p class="agenda__notice" role="status">{{ notice() }}</p>
@@ -71,48 +97,59 @@
     <sn-state kind="error" [message]="loadError()" (retry)="retry()" />
   }
   @default {
+    @if (shown().length === 0 && items().length > 0 && view() !== 'lista') {
+      <p class="sn-hint agenda__empty">Ninguna cita coincide con lo que elegiste mostrar.</p>
+    } @else if (view() === 'dia' && items().length === 0) {
+      <p class="sn-hint agenda__empty">No hay citas para este día.{{ canWrite() ? ' Pulsa un espacio libre del calendario para crear una.' : '' }}</p>
+    }
     @switch (view()) {
       @case ('dia') {
         <div class="agenda__grid">
           <app-calendar-grid
-            [days]="gridDays()" [items]="items()" [tz]="tz()" [today]="today()" [nowMin]="nowMin()"
+            [days]="gridDays()" [items]="shown()" [tz]="tz()" [today]="today()" [nowMin]="nowMin()"
             [startHour]="hours().start" [endHour]="hours().end" [canWrite]="canWrite()"
-            [showInactive]="showInactive()" [scrollToMin]="full24() ? 420 : null"
+            [scrollToMin]="scrollMin() ?? (full24() ? 420 : null)"
             (create)="createAt($event)" (open)="openSummary($event)" (move)="proposeMove($event)" (dayOpen)="openDay($event)"
           />
         </div>
-        @if (items().length === 0) {
-          <p class="sn-hint agenda__empty">No hay citas para este día. Pulsa un espacio libre del calendario para crear una.</p>
-        }
       }
       @case ('semana') {
         <div class="agenda__grid">
           <app-calendar-grid
-            [days]="gridDays()" [items]="items()" [tz]="tz()" [today]="today()" [nowMin]="nowMin()"
+            [days]="gridDays()" [items]="shown()" [tz]="tz()" [today]="today()" [nowMin]="nowMin()"
             [startHour]="hours().start" [endHour]="hours().end" [canWrite]="canWrite()"
-            [showInactive]="showInactive()" [scrollToMin]="full24() ? 420 : null"
+            [scrollToMin]="scrollMin() ?? (full24() ? 420 : null)"
             (create)="createAt($event)" (open)="openSummary($event)" (move)="proposeMove($event)" (dayOpen)="openDay($event)"
           />
         </div>
       }
       @case ('mes') {
         <app-calendar-month
-          [days]="monthDays()" [month]="date()" [selected]="date()" [today]="today()" [items]="items()" [tz]="tz()"
-          [showInactive]="showInactive()" (open)="openSummary($event)" (dayOpen)="openDay($event)"
+          [days]="monthDays()" [month]="date()" [selected]="date()" [today]="today()" [items]="shown()" [tz]="tz()"
+          (open)="openSummary($event)" (dayOpen)="openDay($event)"
         />
       }
       @default {
         @if (rangeError()) {
           <!-- el aviso del rango ya se muestra arriba -->
+        } @else if (groups().length === 0 && items().length > 0) {
+          <sn-state kind="empty" message="Ninguna cita coincide con los filtros.">
+            <button snAction type="button" class="sn-btn sn-btn--ghost" (click)="clearFilters()">Quitar filtros</button>
+          </sn-state>
         } @else if (groups().length === 0) {
-          <sn-state kind="empty" message="No hay citas en el rango seleccionado." />
+          <sn-state kind="empty" message="No hay citas en el rango seleccionado." reason="Cambia las fechas para ver otras citas.">
+            <ng-container snAction>@if (canWrite()) { <a class="sn-btn sn-btn--ghost" routerLink="/agenda/nueva">Crear cita</a> }</ng-container>
+          </sn-state>
         } @else {
           @for (g of groups(); track g.key) {
             <section class="group" [attr.aria-label]="g.label">
-              <h2 class="group__head">{{ g.label }}</h2>
+              <h2 class="group__head">{{ g.label }} <span class="group__n">{{ g.rows.length === 1 ? '1 cita' : g.rows.length + ' citas' }}</span></h2>
               <ul class="appt-list">
-                @for (a of g.items; track a.id) {
-                  <li><app-appointment-card [appointment]="a" [timeZone]="tz()" /></li>
+                @for (r of g.rows; track r.id) {
+                  <li>
+                    <sn-appointment-row density="compact" [time]="r.time" [patient]="r.patient" [service]="r.service" [status]="r.status" [response]="r.response"
+                      [note]="r.note" [noteWarn]="r.noteWarn" [link]="['/citas', r.id]" />
+                  </li>
                 }
               </ul>
             </section>
@@ -124,13 +161,18 @@
 }
 
 @if (canWrite()) {
-  <a class="fab" routerLink="/agenda/nueva"><sn-icon name="plus" /> Nueva cita</a>
+  <a class="sn-fab" routerLink="/agenda/nueva" aria-label="Nueva cita"><sn-icon name="plus" /></a>
 }
 
 @if (summary(); as s) {
   <sn-sheet heading="Resumen de la cita" (closed)="closeSummary()">
     <div class="sum">
-      <p class="sum__status"><sn-status-badge [label]="s.status" [tone]="s.tone" /></p>
+      <p class="sum__status">
+        <span><span class="sn-visually-hidden">Estado: </span><sn-status-badge [label]="s.status" [tone]="s.tone" /></span>
+        @if (s.response; as r) {
+          <span><span class="sn-visually-hidden">Respuesta del paciente: </span><sn-status-badge [label]="r.label" [tone]="r.tone" /></span>
+        }
+      </p>
       <dl class="sn-dl">
         <div><dt>Paciente</dt><dd>{{ s.a.patient.firstName }} {{ s.a.patient.lastName }}</dd></div>
         <div><dt>Servicio o motivo</dt><dd>{{ s.a.service?.name ?? s.a.reason ?? '—' }}</dd></div>

@@ -1,7 +1,9 @@
 import { DestroyRef, ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
+import { AppointmentRowComponent } from '../../shared/ui/appointment-row.component';
+import { FilterBarComponent } from '../../shared/ui/filter-bar.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
@@ -24,8 +26,18 @@ import {
   weekStart,
   zonedToUtcIso,
 } from './agenda-dates';
-import { AppointmentCardComponent } from './appointment-card.component';
+import {
+  AgendaFilters,
+  PatientResponse,
+  RESPONSE_OPTIONS,
+  STATUS_OPTIONS,
+  applyFilters,
+  parseResponse,
+  parseStatus,
+  patientResponse,
+} from './agenda-filters';
 import { AppointmentResponse, REMINDER_LABELS, statusLabel, statusTone } from './agenda.models';
+import { AppointmentRowView, appointmentRow } from './appointment-row';
 import { CalendarGridComponent, MoveRequest, SlotSelection, isMovable } from './calendar-grid.component';
 import { CalendarMonthComponent } from './calendar-month.component';
 import { ClinicTimezone } from './clinic-timezone.service';
@@ -46,7 +58,7 @@ const DEFAULT_VISIBLE_END = 20;
 interface DayGroup {
   key: string;
   label: string;
-  items: AppointmentResponse[];
+  rows: (AppointmentRowView & { id: string })[];
 }
 
 interface Summary {
@@ -55,9 +67,16 @@ interface Summary {
   day: string;
   status: string;
   tone: ReturnType<typeof statusTone>;
+  response: PatientResponse | null;
   reminder: string | null;
   movable: boolean;
 }
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const LIST_DAYS = 13;
+
+/** Lo que la Agenda guarda en su dirección para conservarlo al volver de una cita. `null` = valor inicial. */
+type AgendaParams = Record<'vista' | 'fecha' | 'desde' | 'hasta' | 'estado' | 'respuesta' | 'canceladas' | 'horas', string | null>;
 
 /**
  * Agenda con vistas de calendario: Día y Semana (cuadrícula horaria), Mes y Lista. Crear desde un espacio libre,
@@ -75,7 +94,8 @@ interface Summary {
     StateMessageComponent,
     StatusBadgeComponent,
     StickyActionsComponent,
-    AppointmentCardComponent,
+    AppointmentRowComponent,
+    FilterBarComponent,
     CalendarGridComponent,
     CalendarMonthComponent,
   ],
@@ -87,24 +107,41 @@ export class AgendaPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly clinicTz = inject(ClinicTimezone);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Query params opcionales (?vista=dia|semana|mes|lista&fecha=yyyy-MM-dd), enlazados por la ruta. */
+  /**
+   * Estado en la dirección, enlazado por la ruta: ?vista=dia|semana|mes|lista&fecha=yyyy-MM-dd&desde=&hasta=
+   * &estado=CONFIRMADA&respuesta=rechazo&canceladas=1|0&horas=24. Solo aparece lo que difiere del valor inicial.
+   */
   readonly vista = input<string | undefined>(undefined);
   readonly fecha = input<string | undefined>(undefined);
+  readonly desde = input<string | undefined>(undefined);
+  readonly hasta = input<string | undefined>(undefined);
+  readonly estado = input<string | undefined>(undefined);
+  readonly respuesta = input<string | undefined>(undefined);
+  readonly canceladas = input<string | undefined>(undefined);
+  readonly horas = input<string | undefined>(undefined);
 
   protected readonly tz = this.clinicTz.zone;
   protected readonly view = signal<AgendaView>('dia');
   protected readonly date = signal(todayKey(this.clinicTz.zone()));
   protected readonly listFrom = signal(todayKey(this.clinicTz.zone()));
-  protected readonly listTo = signal(addDays(todayKey(this.clinicTz.zone()), 13));
+  protected readonly listTo = signal(addDays(todayKey(this.clinicTz.zone()), LIST_DAYS));
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
   protected readonly rangeError = signal('');
   protected readonly items = signal<AppointmentResponse[]>([]);
   protected readonly notice = signal('');
-  protected readonly showInactive = signal(false);
+  protected readonly statusFilter = signal<AgendaFilters['status']>(null);
+  protected readonly responseFilter = signal<AgendaFilters['response']>(null);
+  /** Elección expresa sobre canceladas y reprogramadas; `null` = lo habitual de la vista. */
+  private readonly releasedChoice = signal<boolean | null>(null);
+  protected readonly statusOptions = STATUS_OPTIONS;
+  protected readonly responseOptions = RESPONSE_OPTIONS;
+  /** Minuto al que se desplaza la cuadrícula al cargar: la hora actual si el día de hoy está a la vista. */
+  protected readonly scrollMin = signal<number | null>(null);
   protected readonly full24 = signal(false);
   /** Pantalla angosta (< 768 px): sin vista Semana; se prioriza Día y Lista. */
   protected readonly compact = signal(false);
@@ -157,6 +194,45 @@ export class AgendaPage implements OnInit {
     }
   });
 
+  /** En el calendario una cita cancelada taparía a la que ocupa ahora su horario; la Lista las muestra. */
+  private readonly releasedDefault = computed(() => this.view() === 'lista');
+  protected readonly showReleased = computed(() => this.releasedChoice() ?? this.releasedDefault());
+  protected readonly activeFilters = computed(
+    () => (this.statusFilter() ? 1 : 0) + (this.responseFilter() ? 1 : 0) + (this.showReleased() === this.releasedDefault() ? 0 : 1),
+  );
+  private readonly filtered = computed(() =>
+    applyFilters(this.items(), { status: this.statusFilter(), response: this.responseFilter(), showReleased: this.showReleased() }),
+  );
+  /** Citas que se muestran en cualquiera de las vistas. */
+  protected readonly shown = computed(() => this.filtered().shown);
+
+  /** Total que corresponde a lo que se ve. En Mes no cuenta los días de los meses vecinos. */
+  protected readonly countText = computed(() => {
+    const month = this.date().slice(0, 7);
+    const inScope = (a: AppointmentResponse) => this.view() !== 'mes' || dayKey(a.startsAt, this.tz()).startsWith(month);
+    const scoped = this.items().filter(inScope);
+    const { released } = applyFilters(scoped, { status: this.statusFilter(), response: this.responseFilter(), showReleased: this.showReleased() });
+    const shown = this.shown().filter(inScope).length;
+    const filtering = this.statusFilter() || this.responseFilter();
+    const count = filtering ? `${shown} de ${scoped.length} citas` : shown === 1 ? '1 cita' : `${shown} citas`;
+    return released > 0 ? `${count} · ${released === 1 ? '1 cancelada o reprogramada' : `${released} canceladas o reprogramadas`} sin mostrar` : count;
+  });
+
+  private readonly params = computed<AgendaParams>(() => {
+    const today = this.today();
+    const choice = this.releasedChoice();
+    return {
+      vista: this.view() === 'dia' ? null : this.view(),
+      fecha: this.date() === today ? null : this.date(),
+      desde: this.listFrom() === today ? null : this.listFrom(),
+      hasta: this.listTo() === addDays(today, LIST_DAYS) ? null : this.listTo(),
+      estado: this.statusFilter(),
+      respuesta: this.responseFilter(),
+      canceladas: choice === null ? null : choice ? '1' : '0',
+      horas: this.full24() ? '24' : null,
+    };
+  });
+
   protected readonly gridDays = computed(() => {
     if (this.view() === 'semana') {
       const start = weekStart(this.date());
@@ -173,10 +249,7 @@ export class AgendaPage implements OnInit {
     }
     let start = DEFAULT_VISIBLE_START;
     let end = DEFAULT_VISIBLE_END;
-    for (const a of this.items()) {
-      if (!this.showInactive() && (a.status === 'CANCELADA' || a.status === 'REPROGRAMADA' || a.status === 'NO_ASISTIO')) {
-        continue;
-      }
+    for (const a of this.shown()) {
       start = Math.min(start, Math.floor(minutesOfDay(a.startsAt, this.tz()) / 60));
       const endMin = minutesOfDay(new Date(new Date(a.endsAt).getTime() - 1), this.tz()) + 1;
       end = Math.max(end, Math.min(24, Math.ceil(endMin / 60)));
@@ -185,14 +258,15 @@ export class AgendaPage implements OnInit {
   });
 
   protected readonly groups = computed<DayGroup[]>(() => {
-    const byDay = new Map<string, AppointmentResponse[]>();
-    for (const a of this.items()) {
+    const byDay = new Map<string, DayGroup['rows']>();
+    for (const a of [...this.shown()].sort((x, y) => Date.parse(x.startsAt) - Date.parse(y.startsAt))) {
       const key = dayKey(a.startsAt, this.tz());
-      byDay.set(key, [...(byDay.get(key) ?? []), a]);
+      const row = { id: a.id, ...appointmentRow(a, this.tz()), response: patientResponse(a) };
+      byDay.set(key, [...(byDay.get(key) ?? []), row]);
     }
     return [...byDay.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, items]) => ({ key, label: formatDayLong(key), items }));
+      .map(([key, rows]) => ({ key, label: formatDayLong(key), rows }));
   });
 
   constructor() {
@@ -200,6 +274,29 @@ export class AgendaPage implements OnInit {
     effect(() => {
       this.tz();
       untracked(() => this.load());
+    });
+    // Estado → dirección: reemplaza la entrada del historial para que «Atrás» no recorra cada filtro.
+    effect(() => {
+      const params = this.params();
+      untracked(() => {
+        if (!this.sameAsUrl(params)) {
+          void this.router.navigate([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge', replaceUrl: true });
+        }
+      });
+    });
+    // Dirección → estado: por ejemplo, pulsar «Agenda» en el menú estando ya en ella vuelve al día de hoy.
+    effect(() => {
+      this.urlParams();
+      untracked(() => {
+        if (!this.initialized || this.sameAsUrl(this.params())) {
+          return;
+        }
+        const before = JSON.stringify(this.params());
+        this.applyUrl();
+        if (JSON.stringify(this.params()) !== before) {
+          this.load();
+        }
+      });
     });
   }
 
@@ -220,14 +317,63 @@ export class AgendaPage implements OnInit {
     const timer = setInterval(() => this.now.set(new Date()), 60_000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
 
-    const v = this.vista();
-    if (v === 'dia' || v === 'semana' || v === 'mes' || v === 'lista') {
-      this.view.set(v === 'semana' && this.compact() ? 'dia' : v);
-    }
-    const f = this.fecha();
-    if (f && /^\d{4}-\d{2}-\d{2}$/.test(f)) {
-      this.date.set(f);
-    }
+    this.applyUrl();
+    this.initialized = true;
+  }
+
+  private initialized = false;
+
+  private urlParams(): AgendaParams {
+    const value = (v: string | undefined) => v || null;
+    return {
+      vista: value(this.vista()),
+      fecha: value(this.fecha()),
+      desde: value(this.desde()),
+      hasta: value(this.hasta()),
+      estado: value(this.estado()),
+      respuesta: value(this.respuesta()),
+      canceladas: value(this.canceladas()),
+      horas: value(this.horas()),
+    };
+  }
+
+  private sameAsUrl(params: AgendaParams): boolean {
+    const url = this.urlParams();
+    return (Object.keys(url) as (keyof AgendaParams)[]).every((k) => url[k] === params[k]);
+  }
+
+  /** Un valor ausente o no válido equivale al inicial. */
+  private applyUrl(): void {
+    const url = this.urlParams();
+    const today = this.today();
+    const day = (value: string | null, fallback: string) => (value && DATE_KEY.test(value) ? value : fallback);
+    const view = this.views().find((v) => v.id === url.vista)?.id ?? 'dia';
+    this.view.set(view);
+    this.date.set(day(url.fecha, today));
+    this.listFrom.set(day(url.desde, today));
+    this.listTo.set(day(url.hasta, addDays(today, LIST_DAYS)));
+    this.statusFilter.set(parseStatus(url.estado ?? undefined));
+    this.responseFilter.set(parseResponse(url.respuesta ?? undefined));
+    this.releasedChoice.set(url.canceladas === '1' ? true : url.canceladas === '0' ? false : null);
+    this.full24.set(url.horas === '24');
+  }
+
+  protected onStatus(value: string): void {
+    this.statusFilter.set(parseStatus(value));
+  }
+
+  protected onResponse(value: string): void {
+    this.responseFilter.set(parseResponse(value));
+  }
+
+  protected onReleased(show: boolean): void {
+    this.releasedChoice.set(show === this.releasedDefault() ? null : show);
+  }
+
+  protected clearFilters(): void {
+    this.statusFilter.set(null);
+    this.responseFilter.set(null);
+    this.releasedChoice.set(null);
   }
 
   protected setView(view: AgendaView): void {
@@ -256,8 +402,7 @@ export class AgendaPage implements OnInit {
 
   protected shiftLabel(direction: -1 | 1): string {
     const unit = { dia: 'Día', semana: 'Semana', mes: 'Mes', lista: 'Día' }[this.view()];
-    const fem = this.view() === 'semana';
-    return direction === -1 ? `${unit} ${fem ? 'anterior' : 'anterior'}` : `${unit} ${fem ? 'siguiente' : 'siguiente'}`;
+    return direction === -1 ? `${unit} anterior` : `${unit} siguiente`;
   }
 
   protected onDate(value: string): void {
@@ -332,6 +477,7 @@ export class AgendaPage implements OnInit {
           return;
         }
         this.items.set(list);
+        this.scrollMin.set(this.isGrid() && this.gridDays().includes(this.today()) ? Math.max(0, this.nowMin() - 60) : null);
         this.status.set('ready');
       },
       error: (e) => {
@@ -369,6 +515,7 @@ export class AgendaPage implements OnInit {
       day: formatDayLong(dayKey(a.startsAt, this.tz())),
       status: statusLabel(a.status),
       tone: statusTone(a.status),
+      response: patientResponse(a),
       reminder: a.reminder ? REMINDER_LABELS[a.reminder.status] : null,
       movable: this.canWrite() && isMovable(a.status),
     });

@@ -1,0 +1,170 @@
+/* Se adapta al alto (duración) y ancho del bloque que lo contiene, no a los de la pantalla. */
+:host {
+  display: block;
+  height: 100%;
+}
+/* Angosto y corto: nombre y, a la derecha, los iconos de estado y respuesta. */
+.appt__in {
+  display: flex;
+  align-items: center;
+  gap: 0 3px;
+  height: 100%;
+  padding: 0 3px;
+  > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  sn-icon {
+    flex: none;
+    font-size: 0.6875rem; /* tamaño del dibujo (14 px), no de texto */
+  }
+}
+.appt__name {
+  flex: 1;
+  font-weight: 700;
+}
+/* Donde no cabe el nombre se muestra la inicial; el nombre completo sigue en el texto. */
+.first::before {
+  content: attr(data-ini);
+}
+.appt__state,
+.appt__resp {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.appt__resp {
+  max-width: 100%;
+  margin-left: -3px;
+  padding: 0 3px;
+  color: var(--tone-fg);
+  background: var(--tone-bg);
+  border-radius: 4px;
+}
+.appt__time {
+  font-variant-numeric: tabular-nums;
+}
+.full,
+.appt__time,
+.appt__svc {
+  display: none;
+}
+/* Menos de 25 minutos: un renglón. El nombre ocupa el espacio; estado y respuesta quedan en su icono. */
+@container (max-height: 40px) and (max-width: 599px) {
+  .appt__state > span,
+  .appt__resp > span {
+    display: none;
+  }
+}
+@container (min-height: 41px) {
+  .appt__in {
+    flex-direction: column;
+    align-items: flex-start;
+    > * {
+      flex: none;
+      max-width: 100%;
+    }
+  }
+  .appt__in:not(.has-resp) .appt__time {
+    display: block;
+  }
+}
+@container (min-height: 60px) {
+  .appt__time,
+  .appt__in:not(.has-resp) .appt__svc {
+    display: block;
+  }
+}
+@container (min-height: 74px) {
+  .appt__svc {
+    display: block;
+  }
+}
+/* Medio (Día en móvil y tableta): nombre completo; estado y respuesta en la misma línea. */
+@container (min-width: 201px) {
+  .appt__name .full {
+    display: inline;
+  }
+  .first::before {
+    content: none;
+  }
+}
+@container (min-width: 201px) and (min-height: 41px) {
+  .appt__in {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    gap: 0 var(--sn-space-2);
+    padding-inline: var(--sn-space-2);
+  }
+  .appt__name {
+    grid-column: 1 / -1;
+    font-size: var(--sn-fs-sm);
+  }
+  .appt__state {
+    grid-column: 1;
+  }
+  .appt__resp {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .appt__in .appt__time,
+  .appt__in .appt__svc {
+    display: block;
+    grid-row: 3;
+  }
+}
+@container (min-width: 201px) and (min-height: 64px) {
+  .appt__in .appt__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+/* Ancho (Día en escritorio): hora, paciente y servicio, estado y respuesta en columnas. */
+@container (min-width: 600px) {
+  .appt__in {
+    display: grid;
+    grid-template: 'time name state resp' auto 'time svc state resp' auto / 6.5rem minmax(0, 1fr) auto 10rem;
+    align-content: center;
+    gap: 0 var(--sn-space-3);
+    padding-inline: var(--sn-space-3);
+    font-size: var(--sn-fs-sm);
+  }
+  .appt__name {
+    grid-area: name;
+  }
+  .appt__state {
+    grid-area: state;
+  }
+  .appt__resp {
+    grid-area: resp;
+    justify-self: start;
+  }
+  .appt__in .appt__time {
+    display: block;
+    grid-area: time;
+    font-weight: 700;
+  }
+  .appt__in .appt__svc {
+    grid-area: svc;
+  }
+  .full {
+    display: inline;
+  }
+  .ini {
+    display: none;
+  }
+}
+@container (min-width: 600px) and (max-height: 40px) {
+  .appt__in .appt__svc {
+    display: none;
+  }
+}

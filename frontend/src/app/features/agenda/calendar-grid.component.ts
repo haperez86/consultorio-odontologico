@@ -10,8 +10,10 @@ import {
   signal,
   viewChildren,
 } from '@angular/core';
+import { isReleased, patientResponse } from './agenda-filters';
 import { AppointmentResponse, statusLabel, statusTone } from './agenda.models';
 import { formatTime, formatWeekday, dayOfMonth, minutesToTime } from './agenda-dates';
+import { AppointmentBlockComponent } from './appointment-block.component';
 import { layoutDay } from './calendar-layout';
 
 /** Granularidad de arrastre y selección (minutos). */
@@ -70,6 +72,7 @@ export function isMovable(status: string): boolean {
 @Component({
   selector: 'app-calendar-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [AppointmentBlockComponent],
   template: `
     <div
       class="cal"
@@ -122,11 +125,9 @@ export function isMovable(status: string): boolean {
                 class="appt"
                 role="button"
                 tabindex="0"
-                [class]="'appt tone-' + tone(b.appointment) + ' st-' + b.appointment.status + (inactive(b.appointment) ? ' is-inactive' : '')"
+                [class]="'appt tone-' + tone(b.appointment) + ' st-' + b.appointment.status + (released(b.appointment) ? ' is-inactive' : '')"
                 [class.is-dragging]="drag()?.appointment?.id === b.appointment.id && drag()?.active"
                 [class.is-movable]="canMove(b.appointment)"
-                [class.is-short]="b.endMin - b.startMin <= 30"
-                [class.is-mid]="b.endMin - b.startMin > 30 && b.endMin - b.startMin <= 50"
                 [style.top.px]="top(b.startMin)"
                 [style.height.px]="height(b.endMin - b.startMin)"
                 [style.left.%]="(b.lane / b.lanes) * 100"
@@ -136,10 +137,7 @@ export function isMovable(status: string): boolean {
                 (keydown.enter)="open.emit(b.appointment)"
                 (keydown.space)="$event.preventDefault(); open.emit(b.appointment)"
               >
-                <span class="appt__time">{{ range(b.appointment) }}</span>
-                <span class="appt__name">{{ b.appointment.patient.firstName }} {{ b.appointment.patient.lastName }}</span>
-                <span class="appt__svc">{{ b.appointment.service?.name ?? b.appointment.reason ?? 'Sin motivo' }}</span>
-                <span class="appt__state">{{ statusText(b.appointment) }}</span>
+                <app-appointment-block [appointment]="b.appointment" [tz]="tz()" />
                 @if (canMove(b.appointment)) {
                   <span
                     class="appt__grip"
@@ -154,8 +152,8 @@ export function isMovable(status: string): boolean {
               @if (g.day === d.key) {
                 <div class="appt appt--ghost" [class]="'appt appt--ghost tone-' + tone(g.appointment)"
                   [style.top.px]="top(g.startMin)" [style.height.px]="height(g.duration)">
-                  <span class="appt__time">{{ time(g.startMin) }} – {{ time(g.startMin + g.duration) }}</span>
-                  <span class="appt__name">{{ g.appointment.patient.firstName }} {{ g.appointment.patient.lastName }}</span>
+                  <span class="ghost__time">{{ time(g.startMin) }} – {{ time(g.startMin + g.duration) }}</span>
+                  <span class="ghost__name">{{ g.appointment.patient.firstName }} {{ g.appointment.patient.lastName }}</span>
                 </div>
               }
             }
@@ -180,8 +178,8 @@ export class CalendarGridComponent {
   readonly startHour = input(7);
   readonly endHour = input(20);
   readonly canWrite = input(false);
-  readonly showInactive = input(false);
-  readonly hourHeight = input(64);
+  /** 30 minutos miden 48 px: caben nombre, estado y respuesta, y el bloque se puede tocar con el dedo. */
+  readonly hourHeight = input(96);
   /** Minutos desde la medianoche a los que desplazar la vista al cambiar (null = no desplazar). */
   readonly scrollToMin = input<number | null>(null);
 
@@ -222,7 +220,6 @@ export class CalendarGridComponent {
   });
 
   protected readonly columns = computed(() => {
-    const visible = this.items().filter((a) => this.showInactive() || !this.inactive(a));
     return this.days().map((key) => ({
       key,
       weekday: formatWeekday(key),
@@ -231,7 +228,7 @@ export class CalendarGridComponent {
       label: new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
         new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10), 12)),
       ),
-      blocks: layoutDay(visible, key, this.tz()),
+      blocks: layoutDay(this.items(), key, this.tz()),
     }));
   });
 
@@ -251,7 +248,7 @@ export class CalendarGridComponent {
   }
 
   protected height(durationMin: number): number {
-    return Math.max((durationMin / 60) * this.hourHeight(), 18);
+    return Math.max((durationMin / 60) * this.hourHeight(), 22);
   }
 
   protected time(min: number): string {
@@ -262,16 +259,12 @@ export class CalendarGridComponent {
     return statusTone(a.status);
   }
 
-  protected inactive(a: AppointmentResponse): boolean {
-    return a.status === 'CANCELADA' || a.status === 'REPROGRAMADA' || a.status === 'NO_ASISTIO';
+  protected released(a: AppointmentResponse): boolean {
+    return isReleased(a.status);
   }
 
   protected canMove(a: AppointmentResponse): boolean {
     return this.canWrite() && isMovable(a.status);
-  }
-
-  protected statusText(a: AppointmentResponse): string {
-    return statusLabel(a.status);
   }
 
   protected range(a: AppointmentResponse): string {
@@ -280,7 +273,8 @@ export class CalendarGridComponent {
 
   protected ariaLabel(a: AppointmentResponse): string {
     const what = a.service?.name ?? a.reason ?? 'sin motivo';
-    return `${this.range(a)}, ${a.patient.firstName} ${a.patient.lastName}, ${what}, ${statusLabel(a.status)}. Abrir resumen.`;
+    const response = patientResponse(a);
+    return `${this.range(a)}, ${a.patient.firstName} ${a.patient.lastName}, ${what}. Estado: ${statusLabel(a.status)}.${response ? ` Respuesta del paciente: ${response.label}.` : ''} Abrir resumen.`;
   }
 
   // ---- Interacciones de puntero (ratón/lápiz) ----

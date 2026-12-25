@@ -17,7 +17,7 @@
 }
 /* Semana: columnas con un mínimo legible; si no caben (tablet) el área se desplaza horizontalmente. */
 .cal--week {
-  --col-min: 6.75rem;
+  --col-min: 7.75rem;
 }
 
 .cal__head,
@@ -60,13 +60,12 @@
   border-radius: var(--sn-radius);
   cursor: pointer;
   &:hover {
-    background: var(--sn-gold-soft);
+    background: var(--sn-surface-2);
   }
 }
 .cal__wd {
   font-size: var(--sn-fs-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--sn-text-muted);
 }
@@ -80,11 +79,11 @@
   border-radius: 999px;
 }
 .is-today .cal__dom {
-  color: var(--sn-black);
-  background: var(--sn-gold);
+  color: var(--sn-white);
+  background: var(--sn-black);
 }
 .is-today .cal__wd {
-  color: var(--sn-gold-dark);
+  color: var(--sn-text);
 }
 
 .cal__body {
@@ -119,15 +118,15 @@
   /* Líneas por hora y media hora. */
   background-image:
     linear-gradient(to bottom, var(--sn-border) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(217, 211, 199, 0.45) 1px, transparent 1px);
+    linear-gradient(to bottom, color-mix(in srgb, var(--sn-border) 45%, transparent) 1px, transparent 1px);
   background-size:
     100% var(--hour-h),
     100% calc(var(--hour-h) / 2);
   &:hover {
-    background-color: rgba(201, 162, 75, 0.04);
+    background-color: var(--sn-surface);
   }
-  &.is-today {
-    background-color: rgba(201, 162, 75, 0.07);
+  .cal--week &.is-today {
+    background-color: var(--sn-surface);
   }
 }
 
@@ -148,7 +147,7 @@
 .cal__now {
   position: absolute;
   inset-inline: 0;
-  z-index: 3;
+  z-index: 1; /* detrás de las citas: no tacha sus textos */
   height: 0;
   border-top: 2px solid var(--sn-danger);
   pointer-events: none;
@@ -163,27 +162,20 @@
   }
 }
 
-/* ---- Bloques de cita ---- */
+/* ---- Bloques de cita: colores del estado en .tone-* (styles.scss). El contenido es <app-appointment-block>. ---- */
 .appt {
-  --tone: var(--sn-gold);
-  --tone-bg: #fbf3df;
-  --tone-fg: var(--sn-text);
   position: absolute;
   z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 0.05rem;
   box-sizing: border-box;
-  padding: 0.2rem var(--sn-space-1) 0.2rem var(--sn-space-2);
+  container-type: size;
   overflow: hidden;
-  font-size: var(--sn-fs-sm);
-  line-height: 1.25;
+  font-size: var(--sn-fs-xs);
+  line-height: 1.2;
   color: var(--tone-fg);
   background: var(--tone-bg);
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, white);
-  border-left: 4px solid var(--tone);
+  border: 1px solid color-mix(in srgb, var(--tone-line) 45%, white);
+  border-left: 4px solid var(--tone-line);
   border-radius: 6px;
-  box-shadow: 0 1px 2px rgba(9, 9, 9, 0.12);
   cursor: pointer;
   user-select: none;
   &:hover {
@@ -193,87 +185,33 @@
   &:focus-visible {
     z-index: 6;
   }
-}
-.appt.tone-ok {
-  --tone: var(--sn-ok);
-  --tone-bg: var(--sn-ok-bg);
-}
-.appt.tone-warn {
-  --tone: #b97a00;
-  --tone-bg: var(--sn-warn-bg);
-  --tone-fg: #4a2f00;
-}
-.appt.st-COMPLETADA {
-  --tone: #8a8374;
-  --tone-bg: #efece5;
-  --tone-fg: var(--sn-text-muted);
-}
-.appt.tone-danger {
-  --tone: var(--sn-danger);
-  --tone-bg: var(--sn-danger-bg);
-}
-.appt.is-inactive {
-  opacity: 0.6;
-  border-style: dashed;
-  .appt__name {
-    text-decoration: line-through;
+  &.is-inactive {
+    border-style: dashed;
+    .appt__name {
+      text-decoration: line-through;
+    }
   }
-}
-.appt.is-movable {
-  cursor: grab;
-}
-.appt.is-dragging {
-  opacity: 0.35;
-  cursor: grabbing;
+  &.is-movable {
+    cursor: grab;
+  }
+  &.is-dragging {
+    opacity: 0.35;
+  }
 }
 .appt--ghost {
   z-index: 5;
-  opacity: 0.95;
-  cursor: grabbing;
   pointer-events: none;
-  border-style: solid;
-  box-shadow: 0 6px 16px rgba(9, 9, 9, 0.3);
   outline: 2px solid var(--sn-black);
-}
-.appt__time {
-  white-space: nowrap;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.appt__name {
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.appt__svc,
-.appt__state {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.appt__state {
-  font-size: var(--sn-fs-xs);
-  font-weight: 600;
-  color: var(--tone);
-}
-.appt.tone-warn .appt__state {
-  color: var(--sn-warn);
-}
-/* Citas de 50 min o menos: sin servicio ni estado (cabrían cortados); las de 30 min o menos, en una línea. */
-.appt.is-mid,
-.appt.is-short {
-  gap: 0;
-  padding-block: 0.1rem;
-  .appt__svc,
-  .appt__state {
-    display: none;
+  > span {
+    display: block;
+    padding-inline: var(--sn-space-1);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 }
-.appt.is-short {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--sn-space-1);
+.ghost__time {
+  font-weight: 700;
 }
 .appt__grip {
   position: absolute;
@@ -289,7 +227,7 @@
     width: 1.6rem;
     height: 3px;
     transform: translateX(-50%);
-    background: var(--tone);
+    background: currentColor;
     border-radius: 2px;
     opacity: 0;
   }

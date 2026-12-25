@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { signInWith } from '../../core/auth/testing';
 import { addDays, todayKey, weekStart } from './agenda-dates';
 import { AgendaPage } from './agenda.page';
+import { ConfirmationResponse } from './agenda.models';
 import { fakeAppointment } from './testing';
 
 describe('AgendaPage', () => {
@@ -82,17 +83,17 @@ describe('AgendaPage', () => {
     expect((el.querySelector('#agenda-date') as HTMLInputElement).value).toBe(today);
   });
 
-  it('lista: muestra cada cita con alerta de recordatorio bloqueado y las canceladas atenuadas', () => {
+  it('lista: muestra cada cita con alerta de recordatorio bloqueado, también las canceladas', () => {
     const { el, flush } = setup(undefined, { vista: 'lista' });
     const today = todayKey();
     flush([
       fakeAppointment({ id: 'a1', startsAt: `${today}T13:00:00Z`, endsAt: `${today}T13:30:00Z`, reminder: { id: 'r', status: 'BLOCKED', blockedReason: 'NO_OPT_IN', scheduledFor: null, simulatedAt: null, messagePreview: null } }),
       fakeAppointment({ id: 'a2', startsAt: `${today}T14:00:00Z`, endsAt: `${today}T14:30:00Z`, status: 'CANCELADA' }),
     ]);
-    expect(el.querySelectorAll('app-appointment-card').length).toBe(2);
+    expect(el.querySelectorAll('sn-appointment-row').length).toBe(2);
     expect(el.textContent).toContain('Recordatorio bloqueado');
     expect(el.textContent).toContain('no ha aceptado recibir mensajes');
-    expect(el.querySelector('.appt--free')).not.toBeNull();
+    expect(el.querySelectorAll('sn-appointment-row')[1].textContent).toContain('Cancelada');
   });
 
   it('día: cuadrícula horaria con el bloque de la cita (hora, paciente, servicio y estado); las canceladas se ocultan por defecto', () => {
@@ -147,8 +148,8 @@ describe('AgendaPage', () => {
     ]);
     fixture.detectChanges();
     expect(el.querySelectorAll('.cell').length).toBe(42);
-    expect(el.querySelectorAll('.cell .chip').length).toBe(3);
-    expect(el.querySelector('.cell__more')?.textContent).toContain('+1 más');
+    expect(el.querySelectorAll('.cell .chip').length).toBe(2);
+    expect(el.querySelector('.cell__more')?.textContent).toContain('+2 más');
     click('button[aria-label="Mes siguiente"]');
     const next = http.expectOne((r) => r.url === '/api/appointments');
     expect(next.request.params.get('from')).toBe('2026-12-28T05:00:00Z');
@@ -225,6 +226,91 @@ describe('AgendaPage', () => {
   it('ofrece "Nueva cita" con appointment:write (acción principal para el pulgar)', () => {
     const a = setup();
     a.flush([]);
-    expect(a.el.querySelector('a.fab[href="/agenda/nueva"]')).not.toBeNull();
+    expect(a.el.querySelector('a.sn-fab[href="/agenda/nueva"]')).not.toBeNull();
+  });
+
+  describe('filtros y estados', () => {
+    const today = todayKey();
+    const at = (hour: number, minutes = 30) => ({ startsAt: `${today}T${hour}:00:00Z`, endsAt: `${today}T${hour}:${minutes}:00Z` });
+    const answer = (status: string, extra = {}) => ({ status, statusReason: null, overdue: false, ...extra }) as ConfirmationResponse;
+    const list = () => [
+      fakeAppointment({ id: 'prog', ...at(13), status: 'PROGRAMADA', confirmation: answer('SIN_CONTACTO') }),
+      fakeAppointment({ id: 'pend', ...at(14), status: 'PENDIENTE_CONFIRMACION', confirmation: answer('RECHAZADA') }),
+      fakeAppointment({ id: 'conf', ...at(15), status: 'CONFIRMADA', confirmation: answer('CONFIRMADA') }),
+      fakeAppointment({ id: 'noas', ...at(16), status: 'NO_ASISTIO' }),
+      fakeAppointment({ id: 'canc', ...at(17), status: 'CANCELADA', confirmation: answer('RECHAZADA') }),
+      fakeAppointment({ id: 'repr', ...at(18), status: 'REPROGRAMADA' }),
+    ];
+    const pick = (el: HTMLElement, selector: string, value: string) => {
+      const s = el.querySelector(selector) as HTMLSelectElement;
+      s.value = value;
+      s.dispatchEvent(new Event('change'));
+    };
+    const count = (el: HTMLElement) => el.querySelector('.agenda__count')!.textContent!.trim();
+
+    for (const vista of ['dia', 'semana', 'mes']) {
+      it(`${vista}: las inasistencias se ven y el filtro solo afecta a canceladas y reprogramadas`, () => {
+        const { el, flush, fixture } = setup(undefined, { vista });
+        flush(list().slice(vista === 'mes' ? 3 : 0));
+        const items = () => Array.from(el.querySelectorAll('.cal__col .appt, .chip')).map((b) => b.getAttribute('aria-label')!);
+        const text = () => items().join('|');
+        expect(text()).toContain('Estado: No asistió');
+        expect(text()).not.toMatch(/Estado: (Cancelada|Reprogramada)/);
+        expect(count(el)).toContain('2 canceladas o reprogramadas sin mostrar');
+        const box = el.querySelector('.opt input') as HTMLInputElement;
+        expect(box.closest('label')!.textContent!.trim()).toBe('Mostrar canceladas y reprogramadas');
+        box.click();
+        fixture.detectChanges();
+        expect(text() + (el.querySelector('.cell__more')?.textContent ?? '')).toMatch(/Estado: Cancelada/);
+        expect(count(el)).toBe(vista === 'mes' ? '3 citas' : '6 citas');
+      });
+    }
+
+    it('filtra por estado y respuesta, combinados, con conteos que coinciden con lo mostrado', () => {
+      const { el, flush, fixture } = setup(undefined, { vista: 'lista' });
+      flush(list());
+      const ids = () => Array.from(el.querySelectorAll('sn-appointment-row a')).map((a) => a.getAttribute('href')!.split('/').pop());
+      expect(ids()).toHaveLength(6);
+      expect(count(el)).toBe('6 citas');
+      pick(el, '#agenda-response', 'rechazo');
+      fixture.detectChanges();
+      expect(ids()).toEqual(['pend', 'canc']);
+      expect(count(el)).toBe('2 de 6 citas');
+      (el.querySelector('.opt input') as HTMLInputElement).click();
+      fixture.detectChanges();
+      expect(ids()).toEqual(['pend']);
+      expect(count(el)).toBe('1 de 6 citas · 1 cancelada o reprogramada sin mostrar');
+      pick(el, '#agenda-status', 'CANCELADA');
+      fixture.detectChanges();
+      expect(ids()).toEqual(['canc']);
+      expect(el.querySelector('.group__n')!.textContent).toContain('1 cita');
+      pick(el, '#agenda-status', 'EN_ATENCION');
+      fixture.detectChanges();
+      expect(el.querySelector('sn-state')!.textContent).toContain('Ninguna cita coincide con los filtros.');
+      (el.querySelector('sn-state button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(ids()).toHaveLength(6);
+    });
+
+    it('el bloque distingue el estado de la cita y la respuesta del paciente, también en 30 minutos', () => {
+      const { el, flush } = setup();
+      flush(list());
+      const block = el.querySelectorAll('.cal__col .appt')[1];
+      expect(block.querySelector('.appt__name')!.textContent).toContain('Prueba');
+      expect(block.querySelector('.appt__state')!.textContent).toContain('Pendiente de confirmación');
+      expect(block.querySelector('.appt__resp')!.textContent).toContain('Paciente rechazó');
+      expect(block.getAttribute('aria-label')).toContain('Estado: Pendiente de confirmación. Respuesta del paciente: Paciente rechazó.');
+      expect((block as HTMLElement).style.height).toBe('48px');
+    });
+
+    it('el resumen muestra la respuesta aparte del estado y enlaza al detalle', () => {
+      const { el, flush, fixture } = setup();
+      flush(list());
+      el.querySelectorAll('.cal__col .appt')[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+      const badges = Array.from(el.querySelectorAll('.sum__status sn-status-badge')).map((b) => b.textContent!.trim());
+      expect(badges).toEqual(['Pendiente de confirmación', 'Paciente rechazó']);
+      expect(el.querySelector('sn-sheet a[href="/citas/pend"]')).not.toBeNull();
+    });
   });
 });

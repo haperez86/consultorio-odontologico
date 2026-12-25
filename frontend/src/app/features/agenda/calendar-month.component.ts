@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { TONE_ICONS } from '../../shared/ui/status-badge.component';
+import { initialOf, patientResponse, statusParts } from './agenda-filters';
 import { AppointmentResponse, statusLabel, statusTone } from './agenda.models';
 import { dayKey, dayOfMonth, formatTime } from './agenda-dates';
 
 /** Citas visibles por celda antes de mostrar «+N más». */
-const MAX_VISIBLE = 3;
+const MAX_VISIBLE = 2;
 const WEEKDAYS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 
 /**
@@ -13,6 +16,7 @@ const WEEKDAYS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 @Component({
   selector: 'app-calendar-month',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [IconComponent],
   template: `
     <div class="month" role="grid" aria-label="Calendario mensual">
       <div class="month__wd" role="row">
@@ -27,17 +31,18 @@ const WEEKDAYS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
               <span>{{ c.dom }}</span>
             </button>
             @if (c.count > 0) {
-              <button type="button" class="cell__count" (click)="dayOpen.emit(c.key)" [attr.aria-label]="c.label">
-                {{ c.count }}
-              </button>
+              <span class="cell__count" aria-hidden="true">{{ c.count }}</span>
             }
             <ul class="cell__list">
               @for (a of c.visible; track a.id) {
                 <li>
                   <button type="button" class="chip" [class]="'chip tone-' + tone(a) + ' st-' + a.status" (click)="open.emit(a)"
                     [attr.aria-label]="ariaLabel(a)">
-                    <span class="chip__t">{{ time(a) }}</span>
-                    <span class="chip__n">{{ a.patient.firstName }} {{ a.patient.lastName }}</span>
+                    <span class="chip__t"><sn-icon [name]="icon(a)" />{{ time(a) }}
+                      @if (response(a); as r) { <span class="chip__resp" [class]="'chip__resp tone-' + r.tone" [title]="r.label"><sn-icon [name]="toneIcons[r.tone]" /></span> }
+                    </span>
+                    <span class="chip__n">{{ initial(a) }} {{ a.patient.lastName }}</span>
+                    <span class="chip__s">{{ state(a) }}</span>
                   </button>
                 </li>
               }
@@ -59,7 +64,6 @@ export class CalendarMonthComponent {
   readonly today = input.required<string>();
   readonly items = input.required<AppointmentResponse[]>();
   readonly tz = input.required<string>();
-  readonly showInactive = input(false);
 
   readonly open = output<AppointmentResponse>();
   readonly dayOpen = output<string>();
@@ -69,9 +73,6 @@ export class CalendarMonthComponent {
   protected readonly cells = computed(() => {
     const byDay = new Map<string, AppointmentResponse[]>();
     for (const a of this.items()) {
-      if (!this.showInactive() && (a.status === 'CANCELADA' || a.status === 'REPROGRAMADA' || a.status === 'NO_ASISTIO')) {
-        continue;
-      }
       const key = dayKey(a.startsAt, this.tz());
       byDay.set(key, [...(byDay.get(key) ?? []), a]);
     }
@@ -91,8 +92,23 @@ export class CalendarMonthComponent {
     });
   });
 
+  protected readonly toneIcons = TONE_ICONS;
+  protected readonly response = patientResponse;
+
+  protected initial(a: AppointmentResponse): string {
+    return initialOf(a.patient.firstName);
+  }
+
+  protected state(a: AppointmentResponse): string {
+    return statusParts(a.status).main;
+  }
+
   protected tone(a: AppointmentResponse): string {
     return statusTone(a.status);
+  }
+
+  protected icon(a: AppointmentResponse): string {
+    return TONE_ICONS[statusTone(a.status)];
   }
 
   protected time(a: AppointmentResponse): string {
@@ -100,6 +116,7 @@ export class CalendarMonthComponent {
   }
 
   protected ariaLabel(a: AppointmentResponse): string {
-    return `${this.time(a)}, ${a.patient.firstName} ${a.patient.lastName}, ${statusLabel(a.status)}. Abrir resumen.`;
+    const response = patientResponse(a);
+    return `${this.time(a)}, ${a.patient.firstName} ${a.patient.lastName}. Estado: ${statusLabel(a.status)}.${response ? ` Respuesta del paciente: ${response.label}.` : ''} Abrir resumen.`;
   }
 }
