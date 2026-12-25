@@ -1,7 +1,7 @@
 # Módulo financiero (v1.1 §13, RF-083…RF-135)
 
 Objetivo: módulo financiero real integrado con pacientes, plan de tratamiento y catálogo. Rama `feat/documents-professional-link` (sin commits en esta etapa por orden del usuario). Entrega por fases F0–F6 (ver Tasks). Runner: backend `./mvnw -o test` (UN solo maven a la vez; BD aislada local), frontend `CI=true npx ng test --no-watch` + `npx ng build`.
-Fuente funcional vigente: `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.1.md` §13 (la auditoría inicial usó la v1.0; **la v1.1 prevalece**: el valor acordado vive en la *orden de trabajo*, hay libro de caja, cierres y períodos). Auditoría y cuestionario: `docs/finanzas/`.
+Fuente funcional del módulo: `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.1.md` §13, **borrador pendiente de validación del odontólogo** (la v1.0 sigue siendo la especificación oficial; la auditoría inicial usó la v1.0 y este módulo se desarrolló sobre la v1.1: el valor acordado vive en la *orden de trabajo*, hay libro de caja, cierres y períodos). Auditoría y cuestionario: `docs/finanzas/`.
 
 ## Specs
 S1. «No inventar respuestas del consultorio.» Toda decisión pendiente queda **configurable o documentada**; ningún ejemplo se convierte en decisión aprobada.
