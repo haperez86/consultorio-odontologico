@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../core/navigation/while-open';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
@@ -31,11 +33,11 @@ function validityOrder(group: AbstractControl): ValidationErrors | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   template: `
-    <section class="sn-card sn-card--flat sn-section" aria-labelledby="reps-title">
+    <section class="section" aria-labelledby="reps-title">
       <div class="sn-page-head">
-        <h2 id="reps-title">Representantes</h2>
+        <h3 id="reps-title">Representantes</h3>
         @if (canWrite()) {
-          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openCreate()">Agregar representante</button>
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openCreate()">Agregar<span class="sn-visually-hidden"> representante</span></button>
         }
       </div>
       @if (actionError(); as text) {
@@ -46,27 +48,28 @@ function validityOrder(group: AbstractControl): ValidationErrors | null {
         @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
         @default {
           @if (items().length === 0) {
-            <sn-state kind="empty" message="No hay representantes registrados." />
+            <p class="sn-hint">No hay representantes registrados.</p>
           } @else {
-            <ul class="sn-cards reps">
+            <ul class="reps">
               @for (r of items(); track r.id) {
-                <li class="sn-item-card">
-                  <h3>{{ r.fullName }}</h3>
-                  <p>
+                <li>
+                  <p class="now">
+                    <strong>{{ r.fullName }}</strong>
                     <sn-status-badge [label]="r.active ? 'Vigente' : 'Inactivo'" [tone]="r.active ? 'ok' : 'muted'" />
-                    · {{ r.relationship }}
                   </p>
-                  <p>{{ r.documentType }} {{ r.documentNumber }}</p>
-                  @if (r.phone) { <p>Tel.: {{ r.phone }}</p> }
+                  <p>{{ r.relationship }} · {{ r.documentType }} {{ r.documentNumber }}</p>
+                  @if (r.phone) {
+                    <p>Tel.: <a class="phone" [href]="'tel:' + r.phone" [attr.aria-label]="'Llamar a ' + r.fullName + ': ' + r.phone">{{ r.phone }}</a></p>
+                  }
                   @if (r.email) { <p>{{ r.email }}</p> }
                   @if (r.validFrom || r.validUntil) {
                     <p class="sn-hint">Vigencia: {{ formatDate(r.validFrom) }} a {{ r.validUntil ? formatDate(r.validUntil) : 'sin fecha de fin' }}</p>
                   }
                   @if (canWrite()) {
-                    <div class="sn-item-card__actions">
-                      <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(r)">Editar</button>
+                    <div class="actions">
+                      <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openEdit(r)">Editar<span class="sn-visually-hidden"> a {{ r.fullName }}</span></button>
                       <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="toggle(r)">
-                        {{ r.active ? 'Desactivar' : 'Activar' }}
+                        {{ r.active ? 'Desactivar' : 'Activar' }}<span class="sn-visually-hidden"> a {{ r.fullName }}</span>
                       </button>
                     </div>
                   }
@@ -140,7 +143,7 @@ function validityOrder(group: AbstractControl): ValidationErrors | null {
               <p class="sn-error sn-field--wide" role="alert">La fecha final no puede ser anterior a la inicial.</p>
             }
           </div>
-          <sn-sticky-actions>
+          <sn-sticky-actions [inline]="true">
             <button type="button" class="sn-btn sn-btn--ghost" (click)="formOpen.set(false)">Cancelar</button>
             <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
           </sn-sticky-actions>
@@ -148,11 +151,17 @@ function validityOrder(group: AbstractControl): ValidationErrors | null {
       </sn-sheet>
     }
   `,
+  styleUrl: './patient-section.scss',
   styles: `
-    .reps { display: grid !important; }
+    .reps { margin: 0; padding: 0; list-style: none; }
+    .reps li { padding-block: var(--sn-space-2); overflow-wrap: anywhere; }
+    .reps li + li { border-top: 1px solid var(--sn-border); }
+    .phone { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--sn-gold-dark); }
+    .actions { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); margin-top: var(--sn-space-1); }
   `,
 })
 export class RepresentativesSectionComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(PatientsApi);
   private readonly fb = inject(FormBuilder);
 
@@ -202,7 +211,7 @@ export class RepresentativesSectionComponent implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.representatives(this.patientId()).subscribe({
+    this.api.representatives(this.patientId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.items.set(list);
         this.status.set('ready');
@@ -215,7 +224,8 @@ export class RepresentativesSectionComponent implements OnInit {
     });
   }
 
-  protected openCreate(): void {
+  /** También la abre la ficha desde el aviso «menor sin representante». */
+  openCreate(): void {
     this.editing.set(null);
     this.form.reset();
     this.formError.set(null);
@@ -263,7 +273,7 @@ export class RepresentativesSectionComponent implements OnInit {
     const call = current
       ? this.api.updateRepresentative(this.patientId(), current.id, body)
       : this.api.createRepresentative(this.patientId(), body);
-    call.subscribe({
+    call.pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.formOpen.set(false);
@@ -279,7 +289,7 @@ export class RepresentativesSectionComponent implements OnInit {
 
   protected toggle(r: RepresentativeResponse): void {
     this.actionError.set(null);
-    this.api.setRepresentativeActive(this.patientId(), r.id, !r.active).subscribe({
+    this.api.setRepresentativeActive(this.patientId(), r.id, !r.active).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.load();
         this.changed.emit();

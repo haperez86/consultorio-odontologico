@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
 import { IconComponent } from '../../shared/ui/icon.component';
+import { NoticeComponent } from '../../shared/ui/notice.component';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
@@ -11,13 +14,13 @@ import { errorMessage } from '../../shared/util/http-errors';
 import { formatDate, formatDateTime } from '../../shared/util/format';
 import { ConsentSectionComponent } from './consent-section.component';
 import { PatientAppointmentsSlot } from './patient-appointments.slot';
-import { PatientResponse, RepresentativeResponse, SEX_LABELS } from './patient.models';
+import { PatientResponse, PatientSavedInfo, RepresentativeResponse, SEX_LABELS } from './patient.models';
 import { PatientsApi } from './patients-api.service';
 import { PreferencesSectionComponent } from './preferences-section.component';
 import { RepresentativesSectionComponent } from './representatives-section.component';
 
 /**
- * Ficha del paciente (S1-S4). Secciones: datos, representantes, privacidad y comunicación, citas.
+ * Ficha del paciente (S1-S4): identidad y acciones, accesos, citas, datos, privacidad y autorizaciones, administración.
  * Cada bloque carga sus datos por separado y según permisos de UX (el backend autoriza).
  */
 @Component({
@@ -27,6 +30,7 @@ import { RepresentativesSectionComponent } from './representatives-section.compo
     ReactiveFormsModule,
     RouterLink,
     IconComponent,
+    NoticeComponent,
     SheetComponent,
     StateMessageComponent,
     StatusBadgeComponent,
@@ -37,25 +41,10 @@ import { RepresentativesSectionComponent } from './representatives-section.compo
     PatientAppointmentsSlot,
   ],
   templateUrl: './patient-detail.page.html',
-  styles: `
-    .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-2) var(--sn-space-3); }
-    .head h1 { min-width: 0; overflow-wrap: anywhere; }
-    .entries { display: grid; gap: var(--sn-space-3); margin-bottom: var(--sn-space-6); }
-    @media (min-width: 768px) { .entries { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } }
-    .entry {
-      position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sn-space-1) var(--sn-space-3);
-      padding: var(--sn-space-4); min-height: 4.5rem; background: var(--sn-white); border: 1px solid var(--sn-border);
-      border-radius: var(--sn-radius-lg); box-shadow: var(--sn-shadow-sm);
-      &:hover, &:focus-within { border-color: var(--sn-gold); box-shadow: var(--sn-shadow-md); }
-    }
-    .entry__icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; color: var(--sn-gold-dark); background: var(--sn-gold-soft); border-radius: var(--sn-radius); }
-    .entry__text { min-width: 0; h2 { margin: 0; font-size: var(--sn-fs-lg); } p { margin: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); } }
-    .entry__link { color: inherit; text-decoration: none; &::after { content: ''; position: absolute; inset: 0; border-radius: inherit; } &:focus-visible { outline: none; } }
-    .entry:has(.entry__link:focus-visible) { outline: 2px solid var(--sn-focus); outline-offset: 2px; }
-    .entry__go { grid-column: 2; font-size: var(--sn-fs-md); font-weight: 600; color: var(--sn-gold-dark); }
-  `,
+  styleUrl: './patient-detail.page.scss',
 })
-export class PatientDetailPage implements OnInit {
+export class PatientDetailPage {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(PatientsApi);
   private readonly session = inject(SessionService);
   private readonly fb = inject(FormBuilder);
@@ -70,6 +59,9 @@ export class PatientDetailPage implements OnInit {
   protected readonly loadError = signal('');
   protected readonly patient = signal<PatientResponse | null>(null);
   protected readonly representatives = signal<RepresentativeResponse[]>([]);
+  private readonly representativesSection = viewChild(RepresentativesSectionComponent);
+  /** Confirmación del formulario que abrió esta ficha. Vive solo en esta navegación, así que no se repite al recargar ni al volver. */
+  protected readonly saved = signal((inject(Router).currentNavigation()?.extras.info as PatientSavedInfo | undefined)?.patientSaved ?? null);
   protected readonly deactivateOpen = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -79,6 +71,7 @@ export class PatientDetailPage implements OnInit {
     const has = (p: string) => this.session.hasPermission(p);
     return {
       write: has('patient:write'),
+      newAppointment: has('appointment:read') && has('appointment:write'),
       deactivate: has('patient:deactivate'),
       privacyRead: has('privacy:read'),
       privacyWrite: has('privacy:write'),
@@ -95,23 +88,62 @@ export class PatientDetailPage implements OnInit {
     Validators.maxLength(300),
   ]);
 
-  ngOnInit(): void {
-    this.load();
+  /** Datos opcionales vacíos: se nombran en una línea en vez de ocupar una fila cada uno. */
+  protected readonly missing = computed(() => {
+    const p = this.patient();
+    const empty = p
+      ? [
+          !p.sex && 'sexo',
+          !p.secondaryPhone && 'teléfono secundario',
+          !p.email && 'correo electrónico',
+          !p.address && 'dirección',
+          !p.city && 'ciudad',
+        ].filter(Boolean)
+      : [];
+    return empty.join(', ').replace(/, ([^,]+)$/, ' y $1');
+  });
+
+  constructor() {
+    // El historial puede pasar de una ficha a otra sin salir de esta pantalla: nada de la anterior debe quedar a la vista.
+    effect(() => {
+      this.id();
+      untracked(() => this.load());
+    });
+  }
+
+  /** El número completo está en los datos personales; en el encabezado basta el final para confirmar de quién se trata. */
+  protected shortDocument({ documentType, documentNumber }: PatientResponse): string {
+    return documentNumber.length > 5 ? `${documentType} terminado en ${documentNumber.slice(-3)}` : `${documentType} ${documentNumber}`;
+  }
+
+  protected addRepresentative(): void {
+    this.representativesSection()?.openCreate();
   }
 
   protected load(): void {
     this.status.set('loading');
+    this.patient.set(null);
+    this.representatives.set([]);
+    this.deactivateOpen.set(false);
+    this.actionError.set(null);
     this.refresh(() => this.status.set('ready'));
   }
 
   /** Recarga la ficha sin volver al estado de carga (p. ej. tras cambiar representantes). */
   protected refresh(done?: () => void): void {
-    this.api.get(this.id()).subscribe({
+    const id = this.id();
+    this.api.get(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (p) => {
+        if (id !== this.id()) {
+          return; // respuesta tardía de otra ficha
+        }
         this.patient.set(p);
         done?.();
       },
       error: (e) => {
+        if (id !== this.id()) {
+          return;
+        }
         this.loadError.set(errorMessage(e, 'No se pudo cargar el paciente.'));
         this.status.set('error');
       },
@@ -119,6 +151,7 @@ export class PatientDetailPage implements OnInit {
   }
 
   protected openDeactivate(): void {
+    this.saved.set(null); // la confirmación anterior ya no describe lo último que se hizo
     this.reason.reset('');
     this.actionError.set(null);
     this.deactivateOpen.set(true);
@@ -130,7 +163,7 @@ export class PatientDetailPage implements OnInit {
       return;
     }
     this.busy.set(true);
-    this.api.deactivate(this.id(), this.reason.value.trim()).subscribe({
+    this.api.deactivate(this.id(), this.reason.value.trim()).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (p) => {
         this.busy.set(false);
         this.patient.set(p);
@@ -144,9 +177,10 @@ export class PatientDetailPage implements OnInit {
   }
 
   protected reactivate(): void {
+    this.saved.set(null);
     this.actionError.set(null);
     this.busy.set(true);
-    this.api.reactivate(this.id()).subscribe({
+    this.api.reactivate(this.id()).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (p) => {
         this.busy.set(false);
         this.patient.set(p);

@@ -156,4 +156,142 @@ describe('PatientDetailPage', () => {
     sections(false);
     expect(el.querySelector('a[href="/pacientes/p1/cuenta"]')).toBeNull();
   });
+
+  const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const appointments = () => http.match((r) => r.url === '/api/appointments').forEach((r) => r.flush([]));
+  const byText = (el: HTMLElement, value: string) =>
+    Array.from(el.querySelectorAll<HTMLElement>('button, a')).find((b) => text(b) === value);
+
+  it('el encabezado identifica al paciente y permite llamarlo, sin el documento completo', () => {
+    const { el, loadPatient, sections } = setup(['patient:read']);
+    loadPatient({ ...PATIENT, phone: '300 000 0000' });
+    sections(false);
+    const head = el.querySelector('.identity')!;
+    expect(text(head.querySelector('h1'))).toBe('Menor Prueba');
+    expect(text(head)).toContain('TI terminado en 002 · 8 años (menor de edad)');
+    expect(text(head)).not.toContain('0000002');
+    expect(head.querySelector('a[href="tel:300 000 0000"]')?.getAttribute('aria-label')).toBe('Llamar a Menor Prueba: 300 000 0000');
+    expect(text(head)).not.toContain('Activo'); // solo se señala lo excepcional
+    expect(text(el.querySelector('.sn-dl'))).toContain('TI 0000002');
+  });
+
+  it('sin teléfono lo dice, y agrupa en una línea los datos sin registrar', () => {
+    const { el, loadPatient, sections } = setup(['patient:read']);
+    loadPatient({ ...PATIENT, phone: null, email: 'paciente@example.test' });
+    sections(false);
+    expect(text(el.querySelector('.identity'))).toContain('Sin teléfono');
+    expect(el.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(text(el)).toContain('Sin registrar: teléfono secundario, dirección y ciudad.');
+    expect(text(el.querySelector('.sn-dl'))).toContain('paciente@example.test');
+  });
+
+  it('las citas van antes que los datos, la privacidad y la administración', () => {
+    const { el, loadPatient, sections } = setup(['patient:read', 'patient:write', 'patient:deactivate', 'privacy:read', 'appointment:read']);
+    loadPatient();
+    sections(true, true);
+    appointments();
+    expect(Array.from(el.querySelectorAll('h1, h2')).map(text)).toEqual([
+      'Menor Prueba', 'Citas', 'Datos personales y contacto', 'Privacidad y autorizaciones', 'Administración de la ficha',
+    ]);
+  });
+
+  it('el aviso de menor sin representante abre el registro; sin permiso solo informa', () => {
+    const { el, fixture, loadPatient, sections } = setup(['patient:read', 'patient:write']);
+    loadPatient();
+    sections(false, true);
+    byText(el.querySelector('sn-notice')!, 'Agregar representante')!.click();
+    fixture.detectChanges();
+    expect(text(el.querySelector('sn-sheet h2'))).toBe('Nuevo representante');
+  });
+
+  it('sin patient:write el aviso de menor no ofrece registrarlo', () => {
+    const { el, loadPatient, sections } = setup(['patient:read']);
+    loadPatient();
+    sections(false);
+    expect(text(el.querySelector('sn-notice'))).toContain('Menor de edad sin representante');
+    expect(el.querySelector('sn-notice button')).toBeNull();
+  });
+
+  it('un paciente inactivo se señala en el encabezado, con fecha y motivo', () => {
+    const { el, loadPatient, sections } = setup(['patient:read', 'patient:write', 'patient:deactivate']);
+    loadPatient({ ...PATIENT, status: 'INACTIVE', needsRepresentative: false, deactivatedAt: '2026-01-02T15:00:00Z', deactivationReason: 'Motivo de ejemplo' });
+    sections(false, true);
+    expect(text(el.querySelector('.identity'))).toContain('Inactivo');
+    expect(text(el.querySelector('sn-notice'))).toContain('Motivo: Motivo de ejemplo');
+    expect(byText(el, 'Reactivar paciente')).toBeDefined();
+    expect(byText(el, 'Desactivar paciente')).toBeUndefined();
+  });
+
+  it('si falla la reactivación, el error aparece junto al botón', () => {
+    const { el, fixture, loadPatient, sections } = setup(['patient:read', 'patient:write', 'patient:deactivate']);
+    loadPatient({ ...PATIENT, status: 'INACTIVE' });
+    sections(false, true);
+    byText(el, 'Reactivar paciente')!.click();
+    http.expectOne('/api/patients/p1/reactivate').flush(null, { status: 500, statusText: 'x' });
+    fixture.detectChanges();
+    expect(el.querySelector('.admin [role="alert"]')).not.toBeNull();
+  });
+
+  it('mientras carga lo indica y no muestra datos', () => {
+    const { el } = setup(['patient:read']);
+    expect(text(el)).toContain('Cargando ficha del paciente');
+    expect(el.querySelector('h1')).toBeNull();
+    http.expectOne('/api/patients/p1').flush(PATIENT);
+  });
+
+  it('al pasar a otra ficha retira la anterior y descarta su respuesta tardía', () => {
+    const { el, fixture, loadPatient, sections } = setup(['patient:read', 'patient:write']);
+    loadPatient();
+    sections(false, true);
+    byText(el, 'Agregar representante')!.click();
+    fixture.componentRef.setInput('id', 'p2');
+    fixture.detectChanges();
+    expect(text(el)).not.toContain('Menor Prueba');
+    const second = http.expectOne('/api/patients/p2');
+    fixture.componentRef.setInput('id', 'p3');
+    fixture.detectChanges();
+    second.flush({ ...PATIENT, id: 'p2', firstName: 'Tardío' });
+    fixture.detectChanges();
+    expect(text(el)).not.toContain('Tardío');
+    http.expectOne('/api/patients/p3').flush({ ...PATIENT, id: 'p3', firstName: 'Tercero' });
+    fixture.detectChanges();
+    http.match(() => true);
+    expect(text(el.querySelector('h1'))).toBe('Tercero Prueba');
+  });
+
+  describe('roles', () => {
+    // Permisos de las migraciones V4 a V27 que usa esta pantalla.
+    const ADMIN = ['patient:read', 'patient:write', 'patient:deactivate', 'privacy:read', 'privacy:write', 'appointment:read', 'appointment:write', 'finance:read'];
+    const DENTIST = ['patient:read', 'privacy:read', 'appointment:read', 'appointment:attend', 'clinical:read', 'clinical:write', 'document:read', 'document:issue', 'finance:read'];
+    const ASSISTANT = ['patient:read', 'patient:write', 'privacy:read', 'privacy:write', 'appointment:read', 'appointment:write', 'finance:read'];
+    const REGISTER = ['Registrar consentimiento', 'Registrar preferencia', 'Agregar representante'];
+    const CASES: [string, string[], string[]][] = [
+      ['ADMIN', ADMIN, ['Volver a pacientes', 'Nueva cita', 'Editar datos', 'Cuenta', ...REGISTER, 'Desactivar paciente']],
+      ['DENTIST', DENTIST, ['Volver a pacientes', 'Historia clínica', 'Documentos', 'Cuenta']],
+      ['ASSISTANT', ASSISTANT, ['Volver a pacientes', 'Nueva cita', 'Editar datos', 'Cuenta', ...REGISTER]],
+    ];
+
+    it.each(CASES)('%s ve exactamente las acciones que tiene permitidas', (_role, permissions, actions) => {
+      const { el, loadPatient, sections } = setup(permissions);
+      loadPatient({ ...PATIENT, needsRepresentative: false, phone: null });
+      sections(true, permissions.includes('patient:write'));
+      appointments();
+      expect(Array.from(el.querySelectorAll('a, button')).map(text)).toEqual(actions);
+    });
+
+    it('«Nueva cita» lleva el paciente ya elegido', () => {
+      const { el, loadPatient, sections } = setup(ADMIN);
+      loadPatient();
+      sections(true, true);
+      appointments();
+      expect(byText(el, 'Nueva cita')!.getAttribute('href')).toBe('/agenda/nueva?patientId=p1');
+    });
+
+    it('con document:read hay acceso a documentos', () => {
+      const { el, loadPatient, sections } = setup(['patient:read', 'document:read']);
+      loadPatient();
+      sections(false);
+      expect(text(el.querySelector('a[href="/pacientes/p1/documentos"]'))).toBe('Documentos');
+    });
+  });
 });

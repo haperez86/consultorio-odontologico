@@ -1,0 +1,24 @@
+/* Bloque de «Privacidad y autorizaciones» en la ficha: título, estado actual, acción e historial, sin tarjeta propia. */
+:host { display: block; }
+.section { padding-block: var(--sn-space-4); border-top: 1px solid var(--sn-border); }
+.sn-page-head { flex-wrap: nowrap; align-items: center; gap: var(--sn-space-3); margin-bottom: var(--sn-space-1); }
+.sn-page-head h3 { min-width: 0; margin: 0; font-size: var(--sn-fs-base); }
+.sn-page-head .sn-btn { flex: none; }
+p { margin: 0; }
+.now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-1) var(--sn-space-2); margin-bottom: var(--sn-space-1); }
+.date { white-space: nowrap; } /* la hora no deja «m.» suelto en otra línea */
+
+details { margin-top: var(--sn-space-1); font-size: var(--sn-fs-md); }
+summary {
+  display: inline-flex; align-items: center; gap: var(--sn-space-1); min-height: 44px; font-weight: 600; color: var(--sn-gold-dark); cursor: pointer; list-style: none;
+  &::-webkit-details-marker { display: none; }
+  sn-icon { transition: transform 0.15s; }
+}
+details[open] > summary sn-icon { transform: rotate(90deg); }
+details ul { margin: 0; padding: 0; list-style: none; }
+details li { padding: var(--sn-space-2) 0; border-top: 1px solid var(--sn-border); overflow-wrap: anywhere; }
+
+/* Chrome descuenta el relleno de la hoja al fijar los botones: sin esto asoma un campo por debajo. */
+@media (max-width: 767.98px) {
+  sn-sheet { --sn-sticky-offset: calc(-1 * (var(--sn-space-5) + env(safe-area-inset-bottom, 0px))); }
+}

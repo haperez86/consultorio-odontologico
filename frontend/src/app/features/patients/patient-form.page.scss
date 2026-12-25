@@ -1,0 +1,39 @@
+.form { max-width: 52rem; }
+.note { margin-bottom: var(--sn-space-3); }
+
+.section { margin-bottom: var(--sn-space-4); padding-bottom: 0; }
+.section h2 { margin: 0 0 var(--sn-space-3); font-size: var(--sn-fs-lg); }
+.section h2 + .sn-hint { margin: calc(-1 * var(--sn-space-2)) 0 var(--sn-space-3); }
+
+.opt { font-weight: 400; color: var(--sn-text-muted); }
+
+/* Reciben el foco al aparecer; el margen evita que la cabecera fija del móvil los tape. */
+.summary, .duplicate { scroll-margin-top: 5.5rem; }
+.summary:focus, .duplicate:focus { outline: 3px solid var(--sn-focus); outline-offset: 2px; }
+
+.summary ul { margin: var(--sn-space-1) 0 0; padding: 0; list-style: none; }
+.jump {
+  min-height: 44px; padding: var(--sn-space-1) 0; font: inherit; font-weight: 600; text-align: left; color: inherit;
+  text-decoration: underline; text-underline-offset: 0.2em; background: none; border: 0; cursor: pointer;
+}
+
+.matches { margin: var(--sn-space-3) 0; padding: 0; list-style: none; color: var(--sn-text); }
+.matches li { padding: var(--sn-space-2) 0; border-top: 1px solid var(--notice-fg); }
+.matches p { font-size: var(--sn-fs-md); }
+.matches a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sn-text); }
+.duplicate .sn-field { margin: var(--sn-space-3) 0; }
+
+.retry { align-self: flex-start; }
+
+@media (min-width: 768px) {
+  .summary, .duplicate { scroll-margin-top: 8rem; } /* deja a la vista el título, con el nombre del paciente */
+  .section h2 { font-size: var(--sn-fs-xl); }
+  .only-mobile { display: none; }
+}
+@media (max-width: 767.98px) {
+  /* La barra fija ocupa todo el ancho: los campos no asoman por los lados al desplazarse. */
+  sn-sticky-actions { margin-inline: calc(-1 * var(--sn-space-4)); padding-inline: var(--sn-space-4); }
+  .duplicate { padding-left: var(--sn-space-4); }
+  .duplicate h2 { padding-left: 1.75rem; }
+  .duplicate .sn-btn { width: 100%; }
+}

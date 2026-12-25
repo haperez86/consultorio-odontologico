@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge.component';
@@ -25,27 +28,27 @@ import { PatientsApi } from './patients-api.service';
 @Component({
   selector: 'app-preferences-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [ReactiveFormsModule, IconComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   template: `
-    <section class="sn-card sn-card--flat sn-section" aria-labelledby="prefs-title">
+    <section class="section" aria-labelledby="prefs-title">
       <div class="sn-page-head">
-        <h2 id="prefs-title">Preferencias de comunicación</h2>
+        <h3 id="prefs-title">Preferencias de comunicación</h3>
         @if (canWrite()) {
-          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="open()">Registrar preferencia</button>
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="open()">Registrar<span class="sn-visually-hidden"> preferencia</span></button>
         }
       </div>
       @switch (status()) {
         @case ('loading') { <sn-state kind="loading" message="Cargando preferencias…" /> }
         @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
         @default {
-          <dl class="sn-dl">
+          <dl class="channels">
             @for (ch of channels; track ch[0]) {
               <div>
                 <dt>{{ ch[1] }}</dt>
                 <dd>
                   @if (current()[ch[0]]; as p) {
                     <sn-status-badge [label]="prefLabels[p.status]" [tone]="p.status === 'OPT_IN' ? 'ok' : 'danger'" />
-                    <span class="sn-hint">{{ formatDateTime(p.recordedAt) }}</span>
+                    <span class="sn-hint date">{{ formatDateTime(p.recordedAt) }}</span>
                   } @else {
                     <sn-status-badge label="Sin registro" tone="muted" />
                   }
@@ -55,12 +58,12 @@ import { PatientsApi } from './patients-api.service';
           </dl>
           @if (history().length > 0) {
             <details>
-              <summary>Historial ({{ history().length }} registros)</summary>
+              <summary><sn-icon name="chevron-right" />Historial ({{ history().length }} registros)</summary>
               <ul>
                 @for (h of history(); track h.id) {
                   <li>
                     {{ channelLabels[h.channel] }}: {{ prefLabels[h.status] }} · {{ sourceLabels[h.source] }} ·
-                    {{ formatDateTime(h.recordedAt) }} · {{ h.recordedByName }}
+                    <span class="date">{{ formatDateTime(h.recordedAt) }}</span> · {{ h.recordedByName }}
                     @if (h.note) { <br /><span class="sn-hint">{{ h.note }}</span> }
                   </li>
                 }
@@ -99,7 +102,7 @@ import { PatientsApi } from './patients-api.service';
               <textarea id="pf-note" maxlength="300" formControlName="note"></textarea>
             </div>
           </div>
-          <sn-sticky-actions>
+          <sn-sticky-actions [inline]="true">
             <button type="button" class="sn-btn sn-btn--ghost" (click)="formOpen.set(false)">Cancelar</button>
             <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Registrar' }}</button>
           </sn-sticky-actions>
@@ -107,8 +110,17 @@ import { PatientsApi } from './patients-api.service';
       </sn-sheet>
     }
   `,
+  styleUrl: './patient-section.scss',
+  styles: `
+    .channels { margin: 0; }
+    .channels > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: var(--sn-space-2); padding-block: var(--sn-space-1); }
+    @media (min-width: 768px) { .channels > div { grid-template-columns: 9rem minmax(0, 1fr); } }
+    dt { font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+    dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-1) var(--sn-space-2); margin: 0; }
+  `,
 })
 export class PreferencesSectionComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(PatientsApi);
   private readonly fb = inject(FormBuilder);
 
@@ -148,7 +160,7 @@ export class PreferencesSectionComponent implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.communicationPreferences(this.patientId()).subscribe({
+    this.api.communicationPreferences(this.patientId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.current.set(res.current);
         this.history.set(res.history);
@@ -180,7 +192,7 @@ export class PreferencesSectionComponent implements OnInit {
     };
     this.saving.set(true);
     this.formError.set(null);
-    this.api.recordCommunicationPreference(this.patientId(), body).subscribe({
+    this.api.recordCommunicationPreference(this.patientId(), body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.formOpen.set(false);

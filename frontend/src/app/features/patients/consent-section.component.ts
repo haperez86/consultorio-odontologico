@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { StatusBadgeComponent, BadgeTone } from '../../shared/ui/status-badge.component';
@@ -29,13 +32,13 @@ const TONES: Record<ConsentDecision, BadgeTone> = { ACCEPTED: 'ok', REJECTED: 'd
 @Component({
   selector: 'app-consent-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [ReactiveFormsModule, IconComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   template: `
-    <section class="sn-card sn-card--flat sn-section" aria-labelledby="consent-title">
+    <section class="section" aria-labelledby="consent-title">
       <div class="sn-page-head">
-        <h2 id="consent-title">Consentimiento de datos</h2>
+        <h3 id="consent-title">Consentimiento de datos</h3>
         @if (canWrite()) {
-          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="open()">Registrar consentimiento</button>
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="open()">Registrar<span class="sn-visually-hidden"> consentimiento</span></button>
         }
       </div>
       @switch (status()) {
@@ -43,25 +46,25 @@ const TONES: Record<ConsentDecision, BadgeTone> = { ACCEPTED: 'ok', REJECTED: 'd
         @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
         @default {
           @if (current(); as c) {
-            <p>
+            <p class="now">
               <sn-status-badge [label]="decisionLabels[c.decision]" [tone]="tone(c)" />
-              Política versión <strong>{{ c.policyVersion }}</strong>
+              <span>Política versión <strong>{{ c.policyVersion }}</strong></span>
             </p>
             <p class="sn-hint">
               {{ channelLabels[c.channel] }} · lo dio {{ givenByLabels[c.givenBy].toLowerCase() }} ·
-              {{ formatDateTime(c.grantedAt) }} · registrado por {{ c.recordedByName }}
+              <span class="date">{{ formatDateTime(c.grantedAt) }}</span> · registrado por {{ c.recordedByName }}
             </p>
           } @else {
-            <sn-state kind="empty" message="Sin consentimiento de datos registrado." />
+            <p class="sn-hint">Sin consentimiento de datos registrado.</p>
           }
           @if (history().length > 1) {
             <details>
-              <summary>Historial ({{ history().length }} registros)</summary>
+              <summary><sn-icon name="chevron-right" />Historial ({{ history().length }} registros)</summary>
               <ul>
                 @for (h of history(); track h.id) {
                   <li>
                     {{ decisionLabels[h.decision] }} · versión {{ h.policyVersion }} · {{ channelLabels[h.channel] }} ·
-                    {{ formatDateTime(h.grantedAt) }} · {{ h.recordedByName }}
+                    <span class="date">{{ formatDateTime(h.grantedAt) }}</span> · {{ h.recordedByName }}
                     @if (h.evidenceNote) { <br /><span class="sn-hint">Evidencia: {{ h.evidenceNote }}</span> }
                   </li>
                 }
@@ -126,7 +129,7 @@ const TONES: Record<ConsentDecision, BadgeTone> = { ACCEPTED: 'ok', REJECTED: 'd
               <p class="sn-hint">Describe la evidencia (p. ej. formato físico archivado). No escribas datos de salud.</p>
             </div>
           </div>
-          <sn-sticky-actions>
+          <sn-sticky-actions [inline]="true">
             <button type="button" class="sn-btn sn-btn--ghost" (click)="formOpen.set(false)">Cancelar</button>
             <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Registrar' }}</button>
           </sn-sticky-actions>
@@ -134,8 +137,10 @@ const TONES: Record<ConsentDecision, BadgeTone> = { ACCEPTED: 'ok', REJECTED: 'd
       </sn-sheet>
     }
   `,
+  styleUrl: './patient-section.scss',
 })
 export class ConsentSectionComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(PatientsApi);
   private readonly fb = inject(FormBuilder);
 
@@ -192,7 +197,7 @@ export class ConsentSectionComponent implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.privacyConsents(this.patientId()).subscribe({
+    this.api.privacyConsents(this.patientId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.current.set(res.current);
         this.history.set(res.history);
@@ -229,7 +234,7 @@ export class ConsentSectionComponent implements OnInit {
     };
     this.saving.set(true);
     this.formError.set(null);
-    this.api.recordPrivacyConsent(this.patientId(), body).subscribe({
+    this.api.recordPrivacyConsent(this.patientId(), body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.formOpen.set(false);

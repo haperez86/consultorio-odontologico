@@ -1,23 +1,44 @@
 <div class="sn-page-head">
-  <h1>{{ editing ? 'Editar paciente' : 'Nuevo paciente' }}</h1>
+  <div class="sn-page-head__title">
+    <h1>{{ editing ? 'Editar paciente' : 'Nuevo paciente' }}</h1>
+    @if (editing) {
+      @if (patientName(); as name) { <p class="sn-page-head__sub"><strong>{{ name }}</strong></p> }
+    } @else {
+      <p class="sn-page-head__sub">Registra sus datos de identificación y contacto.</p>
+    }
+  </div>
 </div>
 
 @if (loadState() === 'loading') {
   <sn-state kind="loading" message="Cargando paciente…" />
 } @else if (loadState() === 'error') {
-  <sn-state kind="error" [message]="loadError()" (retry)="ngOnInit()" />
+  <sn-state kind="error" [message]="loadError()" (retry)="loadPatient()" />
 } @else {
-  <form class="sn-card sn-card--flat sn-form-page" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-    @if (submitError(); as text) {
-      <div class="sn-alert" role="alert">{{ text }}</div>
+  <form class="form" [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()" novalidate>
+    @if (submitError() || (attempted() && problems().length)) {
+      <div class="sn-alert summary" role="alert" tabindex="-1">
+        @if (submitError(); as text) { <p>{{ text }}</p> }
+        @if (problems(); as list) {
+          @if (list.length) {
+            <h2>{{ list.length === 1 ? 'Revisa 1 campo' : 'Revisa ' + list.length + ' campos' }}</h2>
+            <ul>
+              @for (p of list; track p.id) {
+                <li><button type="button" class="jump" (click)="goTo(p.id)">{{ p.message }}</button></li>
+              }
+            </ul>
+          }
+        }
+      </div>
     }
 
-    <fieldset class="sn-fieldset">
-      <legend>Identificación</legend>
+    <p class="sn-hint note">Todos los campos son obligatorios, salvo los marcados como opcionales.</p>
+
+    <section class="sn-card sn-card--flat section" role="group" aria-labelledby="p-identity">
+      <h2 id="p-identity">Identificación</h2>
       <div class="sn-form-grid">
         <div class="sn-field">
           <label for="p-doctype">Tipo de documento</label>
-          <select id="p-doctype" formControlName="documentType"
+          <select id="p-doctype" formControlName="documentType" aria-required="true"
             [attr.aria-invalid]="fieldError('documentType') ? 'true' : null"
             [attr.aria-describedby]="fieldError('documentType') ? 'p-doctype-error' : null">
             <option value="">Selecciona…</option>
@@ -26,112 +47,143 @@
             }
           </select>
           @if (fieldError('documentType'); as msg) { <p class="sn-error" id="p-doctype-error">{{ msg }}</p> }
+          @if (typesError(); as msg) {
+            <p class="sn-error" role="alert">{{ msg }}</p>
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm retry" (click)="loadDocumentTypes()">Reintentar</button>
+          }
         </div>
         <div class="sn-field">
           <label for="p-docnum">Número de documento</label>
-          <input id="p-docnum" type="text" inputmode="text" autocomplete="off" formControlName="documentNumber"
+          <input type="text" autocomplete="off" id="p-docnum" formControlName="documentNumber" aria-required="true"
             [attr.aria-invalid]="fieldError('documentNumber') ? 'true' : null"
             [attr.aria-describedby]="fieldError('documentNumber') ? 'p-docnum-error' : null" />
           @if (fieldError('documentNumber'); as msg) { <p class="sn-error" id="p-docnum-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
           <label for="p-first">Nombres</label>
-          <input id="p-first" type="text" autocomplete="given-name" formControlName="firstName"
+          <input type="text" autocomplete="off" id="p-first" formControlName="firstName" aria-required="true"
             [attr.aria-invalid]="fieldError('firstName') ? 'true' : null"
             [attr.aria-describedby]="fieldError('firstName') ? 'p-first-error' : null" />
           @if (fieldError('firstName'); as msg) { <p class="sn-error" id="p-first-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
           <label for="p-last">Apellidos</label>
-          <input id="p-last" type="text" autocomplete="family-name" formControlName="lastName"
+          <input type="text" autocomplete="off" id="p-last" formControlName="lastName" aria-required="true"
             [attr.aria-invalid]="fieldError('lastName') ? 'true' : null"
             [attr.aria-describedby]="fieldError('lastName') ? 'p-last-error' : null" />
           @if (fieldError('lastName'); as msg) { <p class="sn-error" id="p-last-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
           <label for="p-birth">Fecha de nacimiento</label>
-          <input id="p-birth" type="date" autocomplete="bday" formControlName="birthDate"
+          <input type="date" autocomplete="off" id="p-birth" formControlName="birthDate" aria-required="true"
             [attr.aria-invalid]="fieldError('birthDate') ? 'true' : null"
             [attr.aria-describedby]="fieldError('birthDate') ? 'p-birth-error' : null" />
           @if (fieldError('birthDate'); as msg) { <p class="sn-error" id="p-birth-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
-          <label for="p-sex">Sexo (opcional)</label>
-          <select id="p-sex" formControlName="sex">
+          <label for="p-sex">Sexo <span class="opt">(opcional)</span></label>
+          <select id="p-sex" formControlName="sex"
+            [attr.aria-invalid]="fieldError('sex') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('sex') ? 'p-sex-error' : null">
             <option value="">Sin indicar</option>
             @for (s of sexOptions; track s[0]) {
               <option [value]="s[0]">{{ s[1] }}</option>
             }
           </select>
+          @if (fieldError('sex'); as msg) { <p class="sn-error" id="p-sex-error">{{ msg }}</p> }
         </div>
       </div>
-    </fieldset>
+    </section>
 
-    <fieldset class="sn-fieldset">
-      <legend>Contacto</legend>
-      <p class="sn-hint">Indica al menos un teléfono o un correo electrónico.</p>
-      @if (contactError()) {
-        <p class="sn-error" role="alert">Falta un teléfono o un correo electrónico.</p>
-      }
+    <section class="sn-card sn-card--flat section" role="group" aria-labelledby="p-contact">
+      <h2 id="p-contact">Contacto</h2>
+      <p class="sn-hint" id="p-contact-hint">Indica al menos un teléfono o un correo electrónico.</p>
       <div class="sn-form-grid">
         <div class="sn-field">
           <label for="p-phone">Teléfono</label>
-          <input id="p-phone" type="tel" inputmode="tel" autocomplete="tel" formControlName="phone" />
+          <input type="tel" autocomplete="off" inputmode="tel" id="p-phone" formControlName="phone"
+            [attr.aria-invalid]="fieldError('phone') || contactError() ? 'true' : null"
+            [attr.aria-describedby]="fieldError('phone') ? 'p-phone-error' : 'p-contact-hint'" />
+          @if (fieldError('phone'); as msg) { <p class="sn-error" id="p-phone-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
-          <label for="p-phone2">Teléfono secundario (opcional)</label>
-          <input id="p-phone2" type="tel" inputmode="tel" autocomplete="off" formControlName="secondaryPhone" />
-        </div>
-        <div class="sn-field sn-field--wide">
           <label for="p-email">Correo electrónico</label>
-          <input id="p-email" type="email" inputmode="email" autocomplete="email" formControlName="email"
-            [attr.aria-invalid]="fieldError('email') ? 'true' : null"
-            [attr.aria-describedby]="fieldError('email') ? 'p-email-error' : null" />
+          <input type="email" autocomplete="off" inputmode="email" id="p-email" formControlName="email"
+            [attr.aria-invalid]="fieldError('email') || contactError() ? 'true' : null"
+            [attr.aria-describedby]="fieldError('email') ? 'p-email-error' : 'p-contact-hint'" />
           @if (fieldError('email'); as msg) { <p class="sn-error" id="p-email-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
-          <label for="p-address">Dirección (opcional)</label>
-          <input id="p-address" type="text" autocomplete="street-address" formControlName="address" />
+          <label for="p-phone2">Teléfono secundario <span class="opt">(opcional)</span></label>
+          <input type="tel" autocomplete="off" inputmode="tel" id="p-phone2" formControlName="secondaryPhone"
+            [attr.aria-invalid]="fieldError('secondaryPhone') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('secondaryPhone') ? 'p-phone2-error' : null" />
+          @if (fieldError('secondaryPhone'); as msg) { <p class="sn-error" id="p-phone2-error">{{ msg }}</p> }
         </div>
         <div class="sn-field">
-          <label for="p-city">Ciudad (opcional)</label>
-          <input id="p-city" type="text" autocomplete="address-level2" formControlName="city" />
+          <label for="p-address">Dirección <span class="opt">(opcional)</span></label>
+          <input type="text" autocomplete="off" id="p-address" formControlName="address"
+            [attr.aria-invalid]="fieldError('address') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('address') ? 'p-address-error' : null" />
+          @if (fieldError('address'); as msg) { <p class="sn-error" id="p-address-error">{{ msg }}</p> }
+        </div>
+        <div class="sn-field">
+          <label for="p-city">Ciudad <span class="opt">(opcional)</span></label>
+          <input type="text" autocomplete="off" id="p-city" formControlName="city"
+            [attr.aria-invalid]="fieldError('city') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('city') ? 'p-city-error' : null" />
+          @if (fieldError('city'); as msg) { <p class="sn-error" id="p-city-error">{{ msg }}</p> }
         </div>
       </div>
-    </fieldset>
+    </section>
 
     @if (duplicates(); as matches) {
-      <section class="sn-notice" role="alert" aria-labelledby="dup-title">
+      <section class="sn-notice duplicate" role="alert" tabindex="-1" aria-labelledby="dup-title">
         <h2 id="dup-title">Posible paciente duplicado</h2>
-        <p>Ya existen pacientes con datos coincidentes. Revísalos antes de crear uno nuevo.</p>
-        <ul>
-          @for (m of matches; track m.patient.id) {
-            <li>
-              <a [routerLink]="['/pacientes', m.patient.id]" target="_blank">{{ fullName(m.patient) }}</a>
-              · {{ m.patient.documentType }} {{ m.patient.documentNumber }} · {{ formatDate(m.patient.birthDate) }}
-              — <em>{{ reasonText(m) }}</em>
-            </li>
-          }
-        </ul>
+        @if (matches.length) {
+          <p>Todavía no se ha creado. Comprueba si es la misma persona.</p>
+          <ul class="matches">
+            @for (m of matches; track m.patient.id) {
+              <li>
+                <strong>{{ fullName(m.patient) }}</strong> · {{ maskedDocument(m) }}
+                <p>{{ reasonText(m) }}</p>
+                <a [routerLink]="['/pacientes', m.patient.id]" target="_blank" [attr.aria-label]="'Abrir la ficha de ' + fullName(m.patient) + ' en otra pestaña'">Abrir ficha en otra pestaña</a>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p>Ya existe un paciente con ese tipo y número de documento. No se guardó nada. Corrige el documento o explica por qué se repite.</p>
+        }
         <div class="sn-field">
-          <label for="p-justification">Justificación para crear de todos modos (mínimo {{ minJustification }} caracteres)</label>
-          <textarea id="p-justification" [formControl]="justification"
+          <label for="p-justification">Si son personas distintas, explica por qué</label>
+          <textarea id="p-justification" rows="3" [formControl]="justification" [attr.maxlength]="maxJustification"
             [attr.aria-invalid]="justificationError() ? 'true' : null"
-            [attr.aria-describedby]="justificationError() ? 'p-justification-error' : null"></textarea>
-          @if (justificationError()) {
-            <p class="sn-error" id="p-justification-error">Escribe una justificación de al menos {{ minJustification }} caracteres.</p>
+            [attr.aria-describedby]="justificationError() ? 'p-justification-error' : 'p-justification-help'"></textarea>
+          @if (justificationError(); as msg) {
+            <p class="sn-error" id="p-justification-error">{{ msg }}</p>
+          } @else {
+            <p class="sn-field__help" id="p-justification-help">Mínimo {{ minJustification }} caracteres.</p>
           }
         </div>
+        <button type="submit" class="sn-btn sn-btn--ghost" [disabled]="saving()">
+          {{ saving() ? 'Guardando…' : editing ? 'Guardar de todos modos' : 'Crear de todos modos' }}
+        </button>
       </section>
     }
 
-    <sn-sticky-actions>
+    <sn-sticky-actions [inline]="true">
       <a class="sn-btn sn-btn--ghost" [routerLink]="editing ? ['/pacientes', id()] : ['/pacientes']">Cancelar</a>
-      <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
-        @if (saving()) { Guardando… }
-        @else if (duplicates()) { Crear de todos modos }
-        @else { Guardar }
-      </button>
+      @if (duplicates()) {
+        <button type="button" class="sn-btn sn-btn--gold only-mobile" (click)="reviewDuplicate()">Revisar aviso</button>
+      } @else {
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
+          {{ saving() ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear paciente' }}
+        </button>
+      }
     </sn-sticky-actions>
   </form>
 }
+<sn-unsaved-changes
+  [changed]="hasChanges"
+  [message]="editing ? 'Perderás los cambios que hiciste en los datos de ' + patientName() + '.' : 'Perderás los datos que escribiste del nuevo paciente.'"
+/>

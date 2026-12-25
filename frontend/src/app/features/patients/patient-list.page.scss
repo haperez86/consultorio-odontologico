@@ -1,0 +1,63 @@
+.head { margin-bottom: var(--sn-space-4); }
+
+/* Búsqueda, resumen y filtro comparten la barra: en móvil el resumen va junto a «Filtros» y desde tablet, debajo. */
+.search { flex: 1 1 100%; }
+.search__box { position: relative; }
+.search__icon { position: absolute; left: var(--sn-space-3); top: 50%; display: inline-flex; color: var(--sn-text-muted); transform: translateY(-50%); pointer-events: none; }
+.search input {
+  width: 100%;
+  padding-inline: 2.75rem;
+  &::-webkit-search-cancel-button { display: none; } /* el botón propio es visible siempre y mide 44 px */
+}
+.search__clear {
+  position: absolute; right: 0; top: 0; bottom: 0; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0;
+  color: var(--sn-text-muted); background: none; border: 0; border-radius: var(--sn-radius); cursor: pointer;
+  &:hover { color: var(--sn-text); }
+  &:focus-visible { outline: 2px solid var(--sn-focus); outline-offset: -2px; }
+}
+.summary { flex: 1 1 0; min-width: 0; align-self: center; margin: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); overflow-wrap: anywhere; }
+.applied { margin-top: var(--sn-space-2); }
+.order { display: none; margin: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+.notice { display: block; margin-top: var(--sn-space-4); }
+.results { margin-top: var(--sn-space-3); transition: opacity 120ms; }
+.results--busy { opacity: 0.6; }
+
+.rows { margin: 0 0 var(--sn-space-4); padding: 0; list-style: none; background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); overflow: hidden; }
+.row {
+  position: relative; display: grid; align-items: center; gap: 0 var(--sn-space-3); min-height: 3.5rem; padding: var(--sn-space-2) var(--sn-space-4);
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'who phone' 'meta phone';
+  & + & { border-top: 1px solid var(--sn-border); }
+  &:hover { background: var(--sn-surface); }
+  &:has(.name:focus-visible) { outline: 2px solid var(--sn-focus); outline-offset: -2px; }
+}
+.who { grid-area: who; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-1) var(--sn-space-2); min-width: 0; }
+.name {
+  min-width: 0; font-weight: 600; color: var(--sn-text); text-decoration: none; overflow-wrap: anywhere;
+  &::after { content: ''; position: absolute; inset: 0; } /* toda la fila abre la ficha */
+  &:focus-visible { outline: none; }
+}
+.row:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 0 var(--sn-space-3); min-width: 0; } /* si no caben juntos, la edad baja de línea */
+.doc, .age, .phone--none { font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+.doc { grid-area: doc; overflow-wrap: anywhere; }
+.age { grid-area: age; white-space: nowrap; }
+.phone { grid-area: phone; justify-self: end; font-size: var(--sn-fs-md); font-variant-numeric: tabular-nums; }
+a.phone {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--sn-gold-dark); text-decoration: none;
+  &:hover { text-decoration: underline; }
+}
+@media (max-width: 767px) {
+  .phone { max-width: 9rem; margin-left: var(--sn-space-2); text-align: right; }
+}
+@media (min-width: 768px) {
+  .search { flex: 1 1 50%; }
+  .state { flex: 0 0 11rem; }
+  .summary { order: 1; flex-basis: 60%; }
+  .order { display: block; order: 2; }
+  .phone { justify-self: start; }
+  .meta { display: contents; }
+  .row { grid-template-columns: minmax(0, 1fr) 7rem 9rem; grid-template-areas: 'who age phone' 'doc age phone'; }
+}
+@media (min-width: 1024px) {
+  .row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr) 9rem; grid-template-areas: 'who doc age phone'; }
+}

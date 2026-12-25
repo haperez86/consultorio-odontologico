@@ -14,6 +14,10 @@ export interface DocumentType {
 
 export type PatientStatus = 'ACTIVE' | 'INACTIVE';
 export type StatusFilter = PatientStatus | 'ALL';
+/** Dato que el formulario entrega a la ficha en `info` de la navegación, solo tras la respuesta correcta del servidor. */
+export interface PatientSavedInfo {
+  patientSaved: 'created' | 'updated';
+}
 export type Sex = 'FEMENINO' | 'MASCULINO' | 'OTRO';
 
 export const SEX_LABELS: Record<Sex, string> = {
