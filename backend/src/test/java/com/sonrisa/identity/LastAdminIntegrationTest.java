@@ -80,7 +80,7 @@ class LastAdminIntegrationTest extends AbstractIntegrationTest {
 			try {
 				Callable<Boolean> aDeactivatesB = () -> attempt(start, () -> service.deactivate(principal(a), b));
 				Callable<Boolean> bDemotesA = () -> attempt(start,
-						() -> service.replaceRoles(principal(b), a, Set.of("DENTIST")));
+						() -> service.replaceRoles(principal(b), a, Set.of("ASSISTANT")));
 				List<Future<Boolean>> results = pool.invokeAll(List.of(aDeactivatesB, bDemotesA));
 				int succeeded = 0;
 				for (Future<Boolean> r : results) {

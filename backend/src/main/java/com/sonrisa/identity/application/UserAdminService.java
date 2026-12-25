@@ -14,7 +14,10 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
@@ -25,12 +28,23 @@ import com.sonrisa.identity.domain.UserAccount;
 import com.sonrisa.identity.persistence.UserRepository;
 import com.sonrisa.shared.web.ApiException;
 
-/** Administration of users and roles (RF-002). Every change is audited in the same transaction. */
+/**
+ * Administration of users and roles (RF-002). Every change is audited in the same transaction.
+ *
+ * <p>Administration and clinical work stay in separate accounts: nobody changes their own roles, and no account holds
+ * ADMIN and DENTIST together. The clinic has one dentist, so at most one enabled account holds DENTIST. Attempts to
+ * break any of these rules are refused and audited.
+ *
+ * <p>An administrator receives the temporary passwords issued here, so whoever ends up as the dentist must not depend
+ * on one: until a delivery channel the administrator cannot read exists, no operation creates, grants or resets the
+ * dentist's access. Existing dentist accounts keep working.
+ */
 @Service
 public class UserAdminService {
 
 	private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 	private static final String ADMIN_ROLE = "ADMIN";
+	private static final String DENTIST_ROLE = "DENTIST";
 
 	private final UserRepository users;
 	private final PasswordEncoder passwordEncoder;
@@ -38,16 +52,19 @@ public class UserAdminService {
 	private final AuditService audit;
 	private final UserSessionService sessions;
 	private final Clock clock;
+	private final TransactionTemplate independentTx;
 
 	UserAdminService(UserRepository users, PasswordEncoder passwordEncoder,
 			TemporaryPasswordGenerator passwordGenerator, AuditService audit, UserSessionService sessions,
-			Clock clock) {
+			Clock clock, PlatformTransactionManager transactionManager) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.passwordGenerator = passwordGenerator;
 		this.audit = audit;
 		this.sessions = sessions;
 		this.clock = clock;
+		this.independentTx = new TransactionTemplate(transactionManager);
+		this.independentTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
 
 	@Transactional(readOnly = true)
@@ -66,6 +83,12 @@ public class UserAdminService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "El correo electrónico no es válido.");
 		}
 		Set<String> validRoles = requireValidRoles(roles);
+		requireSeparateDuties(actor, AuditEventType.USER_CREATED, null, validRoles);
+		if (validRoles.contains(DENTIST_ROLE)) {
+			users.lockAdminChanges();
+			requireNoOtherEnabledDentist(actor, AuditEventType.USER_CREATED, null);
+			throw noSecureDelivery(actor, AuditEventType.USER_CREATED, null);
+		}
 		if (users.existsByEmail(email)) {
 			throw duplicateEmail();
 		}
@@ -86,14 +109,20 @@ public class UserAdminService {
 	@Transactional
 	public UserSummary replaceRoles(SonrisaUserDetails actor, UUID id, Set<String> roles) {
 		UserAccount user = require(id);
-		Set<String> newRoles = requireValidRoles(roles);
-		if (actor.id().equals(id) && !newRoles.contains(ADMIN_ROLE)) {
-			throw new ApiException(HttpStatus.CONFLICT, "No puede quitarse a sí mismo el rol de administrador.");
+		if (actor.id().equals(id)) {
+			throw reject(actor, AuditEventType.USER_ROLES_CHANGED, id, "SELF", "No puede modificar sus propios roles.");
 		}
+		Set<String> newRoles = requireValidRoles(roles);
+		requireSeparateDuties(actor, AuditEventType.USER_ROLES_CHANGED, id, newRoles);
+		users.lockAdminChanges();
 		if (!newRoles.contains(ADMIN_ROLE)) {
 			requireAnotherEnabledAdmin(id);
 		}
 		Set<String> oldRoles = users.findRoleCodes(id);
+		if (newRoles.contains(DENTIST_ROLE) && !oldRoles.contains(DENTIST_ROLE)) {
+			requireNoOtherEnabledDentist(actor, AuditEventType.USER_ROLES_CHANGED, id);
+			throw noSecureDelivery(actor, AuditEventType.USER_ROLES_CHANGED, id);
+		}
 		users.replaceRoles(id, newRoles);
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("from", oldRoles);
@@ -109,6 +138,7 @@ public class UserAdminService {
 		if (actor.id().equals(id)) {
 			throw new ApiException(HttpStatus.CONFLICT, "No puede desactivar su propia cuenta.");
 		}
+		users.lockAdminChanges();
 		requireAnotherEnabledAdmin(id);
 		users.setEnabled(id, false);
 		audit.record(AuditEventType.USER_DEACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id, Map.of());
@@ -118,16 +148,28 @@ public class UserAdminService {
 
 	@Transactional
 	public UserSummary activate(SonrisaUserDetails actor, UUID id) {
-		require(id);
+		users.lockAdminChanges();
+		UserAccount user = require(id);
+		Set<String> roles = users.findRoleCodes(id);
+		if (!user.enabled() && roles.contains(DENTIST_ROLE)) {
+			requireSeparateDuties(actor, AuditEventType.USER_ACTIVATED, id, roles);
+			requireNoOtherEnabledDentist(actor, AuditEventType.USER_ACTIVATED, id);
+			if (user.mustChangePassword()) {
+				throw noSecureDelivery(actor, AuditEventType.USER_ACTIVATED, id);
+			}
+		}
 		users.setEnabled(id, true);
 		audit.record(AuditEventType.USER_ACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id, Map.of());
 		return summary(id);
 	}
 
-	/** Sets a new temporary password (returned once), forces a change and ends the user's sessions. */
+	/** Sets a new temporary password (returned once), forces a change and ends the user's sessions. Never for the dentist. */
 	@Transactional
 	public TemporaryPassword resetPassword(SonrisaUserDetails actor, UUID id) {
 		UserAccount user = require(id);
+		if (users.findRoleCodes(id).contains(DENTIST_ROLE)) {
+			throw noSecureDelivery(actor, AuditEventType.USER_PASSWORD_RESET, id);
+		}
 		String temporaryPassword = passwordGenerator.generate();
 		users.updatePassword(id, passwordEncoder.encode(temporaryPassword), true);
 		audit.record(AuditEventType.USER_PASSWORD_RESET, AuditOutcome.SUCCESS, actor.id(), actor.email(), id,
@@ -137,16 +179,43 @@ public class UserAdminService {
 	}
 
 	/**
-	 * Serialises administrator changes and rejects the change when {@code targetId} is the only enabled
-	 * administrator. Deciding on rows read after the lock closes the race where two administrators demote or
-	 * deactivate each other at the same time and leave the system without one.
+	 * Rejects the change when {@code targetId} is the only enabled administrator. The caller must already hold
+	 * {@link UserRepository#lockAdminChanges()}: deciding on rows read after the lock closes the race where two
+	 * administrators demote or deactivate each other at the same time and leave the system without one.
 	 */
 	private void requireAnotherEnabledAdmin(UUID targetId) {
-		users.lockAdminChanges();
 		List<UUID> admins = users.findEnabledAdminIds();
 		if (admins.contains(targetId) && admins.stream().allMatch(targetId::equals)) {
 			throw new ApiException(HttpStatus.CONFLICT, "Debe quedar al menos un administrador activo.");
 		}
+	}
+
+	private void requireSeparateDuties(SonrisaUserDetails actor, AuditEventType type, UUID targetId, Set<String> roles) {
+		if (roles.contains(ADMIN_ROLE) && roles.contains(DENTIST_ROLE)) {
+			throw reject(actor, type, targetId, "ADMIN_WITH_DENTIST",
+					"Una misma cuenta no puede tener los roles de administrador y odontólogo.");
+		}
+	}
+
+	/** The caller must already hold {@link UserRepository#lockAdminChanges()}, so that two changes cannot both pass. */
+	private void requireNoOtherEnabledDentist(SonrisaUserDetails actor, AuditEventType type, UUID targetId) {
+		if (users.findEnabledDentistIds().stream().anyMatch(id -> !id.equals(targetId))) {
+			throw reject(actor, type, targetId, "DENTIST_ALREADY_ACTIVE",
+					"Ya existe una cuenta de odontólogo activa. El consultorio admite solo una.");
+		}
+	}
+
+	private ApiException noSecureDelivery(SonrisaUserDetails actor, AuditEventType type, UUID targetId) {
+		return reject(actor, type, targetId, "NO_SECURE_DELIVERY",
+				"Por ahora la administración no puede crear, asignar ni restablecer el acceso del odontólogo: "
+						+ "falta un canal seguro para entregárselo.");
+	}
+
+	/** Audits the refused attempt in its own transaction, so it survives the rollback of the refused one. */
+	private ApiException reject(SonrisaUserDetails actor, AuditEventType type, UUID targetId, String reason, String message) {
+		independentTx.executeWithoutResult(s -> audit.record(type, AuditOutcome.FAILURE, actor.id(), actor.email(), targetId,
+				Map.of("reason", reason)));
+		return new ApiException(HttpStatus.CONFLICT, message);
 	}
 
 	private UserAccount require(UUID id) {

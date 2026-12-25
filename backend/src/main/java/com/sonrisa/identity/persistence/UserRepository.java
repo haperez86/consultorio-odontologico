@@ -133,8 +133,8 @@ public class UserRepository {
 	private static final long ADMIN_CHANGES_LOCK = 7_001_001L;
 
 	/**
-	 * Serialises every change that can remove an administrator until the transaction ends. A row lock on
-	 * {@code app_user} is not enough: removing the ADMIN role only touches {@code app_user_role}, so a waiting
+	 * Serialises every change that can remove an administrator or enable a dentist until the transaction ends. A row
+	 * lock on {@code app_user} is not enough: a role change only touches {@code app_user_role}, so a waiting
 	 * transaction would not see it. After this call the next statement runs with a fresh snapshot.
 	 */
 	public void lockAdminChanges() {
@@ -142,11 +142,20 @@ public class UserRepository {
 	}
 
 	public List<UUID> findEnabledAdminIds() {
+		return findEnabledIdsByRole("ADMIN");
+	}
+
+	public List<UUID> findEnabledDentistIds() {
+		return findEnabledIdsByRole("DENTIST");
+	}
+
+	private List<UUID> findEnabledIdsByRole(String roleCode) {
 		return jdbc.sql("""
 				SELECT u.id FROM app_user u
 				WHERE u.enabled
-				  AND EXISTS (SELECT 1 FROM app_user_role ur WHERE ur.user_id = u.id AND ur.role_code = 'ADMIN')
+				  AND EXISTS (SELECT 1 FROM app_user_role ur WHERE ur.user_id = u.id AND ur.role_code = :role)
 				""")
+				.param("role", roleCode)
 				.query(UUID.class)
 				.list();
 	}

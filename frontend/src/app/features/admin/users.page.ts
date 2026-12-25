@@ -15,7 +15,8 @@ import { AdminUser, RoleDefinition } from './admin.models';
 
 /**
  * User administration (`user:read` to see, `user:manage` to change). The backend owns every rule
- * (last administrator, self-lockout, password policy); this page only calls it and explains the answer.
+ * (last administrator, self-lockout, own roles, single dentist, password policy); this page only calls it and explains
+ * the answer.
  */
 @Component({
   selector: 'app-users-page',
@@ -25,7 +26,7 @@ import { AdminUser, RoleDefinition } from './admin.models';
     <header class="head">
       <div>
         <h1>Usuarios</h1>
-        <p class="sn-muted">Cuentas de acceso del consultorio y sus roles.</p>
+        <p class="sn-hint">Cuentas de acceso del consultorio y sus roles.</p>
       </div>
       <div class="head__actions">
         @if (canProfessionals()) {
@@ -56,19 +57,21 @@ import { AdminUser, RoleDefinition } from './admin.models';
       }
       @default {
         @if (users().length === 0) {
-          <sn-state kind="empty" message="Aún no hay usuarios registrados." />
+          <sn-state kind="empty" message="Aún no hay usuarios registrados.">
+            <ng-container snAction>@if (canManage()) { <button type="button" class="sn-btn sn-btn--ghost" (click)="openCreate()">Crear usuario</button> }</ng-container>
+          </sn-state>
         } @else {
           <ul class="list">
             @for (u of users(); track u.id) {
               <li class="card">
                 <div class="card__main">
                   <strong>{{ u.displayName }}</strong>
-                  <span class="sn-muted">{{ u.email }}</span>
+                  <span class="sn-hint">{{ u.email }}</span>
                   <span class="roles">{{ rolesText(u) }}</span>
                   @if (linkedProfessional(u.id); as name) {
-                    <span class="sn-muted">Profesional asociado: {{ name }}</span>
+                    <span class="sn-hint">Profesional asociado: {{ name }}</span>
                   }
-                  <span class="sn-muted">
+                  <span class="sn-hint">
                     {{ u.lastLoginAt ? 'Último ingreso: ' + (u.lastLoginAt | date: 'dd/MM/yyyy HH:mm') : 'Nunca ha ingresado' }}
                   </span>
                 </div>
@@ -83,8 +86,12 @@ import { AdminUser, RoleDefinition } from './admin.models';
                 </div>
                 @if (canManage()) {
                   <div class="card__actions">
-                    <button type="button" class="sn-btn sn-btn--ghost" (click)="openRoles(u)">Roles</button>
-                    <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmReset.set(u)">Restablecer contraseña</button>
+                    @if (u.id !== selfId()) {
+                      <button type="button" class="sn-btn sn-btn--ghost" (click)="openRoles(u)">Roles</button>
+                    }
+                    @if (!isDentist(u)) {
+                      <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmReset.set(u)">Restablecer contraseña</button>
+                    }
                     @if (u.id !== selfId()) {
                       <button type="button" class="sn-btn sn-btn--ghost" (click)="u.enabled ? confirmDeactivate.set(u) : activate(u)">
                         {{ u.enabled ? 'Desactivar' : 'Activar' }}
@@ -119,10 +126,11 @@ import { AdminUser, RoleDefinition } from './admin.models';
             <legend>Rol</legend>
             @for (r of roles(); track r.code) {
               <label class="check">
-                <input type="checkbox" [checked]="picked().has(r.code)" (change)="toggleRole(r.code)" />
+                <input type="checkbox" [checked]="picked().has(r.code)" [disabled]="r.code === 'DENTIST'" (change)="toggleRole(r.code)" />
                 <span>{{ roleLabel(r.code) }}</span>
               </label>
             }
+            @if (offersDentist()) { <p class="sn-hint">{{ dentistUnavailable }}</p> }
             @if (touched('roles') && picked().size === 0) { <p class="sn-error">Elige al menos un rol.</p> }
           </fieldset>
           <sn-sticky-actions>
@@ -142,9 +150,13 @@ import { AdminUser, RoleDefinition } from './admin.models';
           <legend>Roles asignados</legend>
           @for (r of roles(); track r.code) {
             <label class="check">
-              <input type="checkbox" [checked]="picked().has(r.code)" (change)="toggleRole(r.code)" />
+              <input type="checkbox" [checked]="picked().has(r.code)" [disabled]="r.code === 'DENTIST' && !isDentist(u)" (change)="toggleRole(r.code)" />
               <span>{{ roleLabel(r.code) }}</span>
             </label>
+          }
+          @if (offersDentist() && !isDentist(u)) { <p class="sn-hint">{{ dentistUnavailable }}</p> }
+          @if (isDentist(u) && !picked().has('DENTIST')) {
+            <p class="sn-error" role="status">Si quitas el rol de {{ roleLabel('DENTIST') }}, por ahora no podrás volver a asignarlo.</p>
           }
         </fieldset>
         <sn-sticky-actions>
@@ -159,7 +171,7 @@ import { AdminUser, RoleDefinition } from './admin.models';
         <p>¿Desactivar a <strong>{{ u.displayName }}</strong>? No podrá ingresar y sus sesiones abiertas se cierran. No se elimina.</p>
         <sn-sticky-actions>
           <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmDeactivate.set(null)">Cancelar</button>
-          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="deactivate(u)">Desactivar</button>
+          <button type="button" class="sn-btn sn-btn--danger" [disabled]="busy()" (click)="deactivate(u)">Desactivar</button>
         </sn-sticky-actions>
       </sn-sheet>
     }
@@ -190,12 +202,12 @@ import { AdminUser, RoleDefinition } from './admin.models';
     .head h1 { margin: 0; }
     .head__actions, .card__actions, .card__state { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); }
     .list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-3); }
-    .card { display: grid; gap: var(--sn-space-3); padding: var(--sn-space-4); background: var(--sn-surface); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-md); }
+    .card { display: grid; gap: var(--sn-space-3); padding: var(--sn-space-4); background: var(--sn-surface); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); }
     .card__main { display: grid; gap: 0.125rem; min-width: 0; overflow-wrap: anywhere; }
     .roles { font-weight: 600; }
     .check { display: flex; align-items: center; justify-content: flex-start; gap: var(--sn-space-2); min-height: 2.75rem; }
     .check input { width: 1.375rem; height: 1.375rem; flex: none; margin: 0; }
-    .secret { padding: var(--sn-space-3); background: var(--sn-bg); border: 1px dashed var(--sn-border); border-radius: var(--sn-radius-md); overflow-wrap: anywhere; }
+    .secret { padding: var(--sn-space-3); background: var(--sn-surface-2); border: 1px dashed var(--sn-border); border-radius: var(--sn-radius); overflow-wrap: anywhere; }
     @media (min-width: 1024px) { .card { grid-template-columns: minmax(0, 2fr) auto auto; align-items: center; } }
   `,
 })
@@ -206,6 +218,7 @@ export class UsersPage implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   protected readonly roleLabel = roleLabel;
+  protected readonly dentistUnavailable = `Por ahora no se puede asignar el rol de ${roleLabel('DENTIST')}: falta un canal seguro para entregar el acceso.`;
   protected readonly canManage = computed(() => (this.session.user(), this.session.hasPermission('user:manage')));
   protected readonly canRoles = computed(() => (this.session.user(), this.session.hasPermission('role:read')));
   protected readonly canProfessionals = computed(
@@ -266,6 +279,14 @@ export class UsersPage implements OnInit {
 
   protected linkedProfessional(userId: string): string | null {
     return this.linkNames().get(userId) ?? null;
+  }
+
+  protected isDentist(u: AdminUser): boolean {
+    return u.roles.includes('DENTIST');
+  }
+
+  protected offersDentist(): boolean {
+    return this.roles().some((r) => r.code === 'DENTIST');
   }
 
   protected rolesText(u: AdminUser): string {

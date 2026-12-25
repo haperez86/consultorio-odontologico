@@ -28,11 +28,11 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 		String newEmail = uniqueEmail();
 
 		MvcResult created = admin.post("/api/admin/users",
-				"{\"email\":\"" + newEmail.toUpperCase() + "\",\"displayName\":\"Ana Prueba\",\"roles\":[\"DENTIST\"]}")
+				"{\"email\":\"" + newEmail.toUpperCase() + "\",\"displayName\":\"Ana Prueba\",\"roles\":[\"ASSISTANT\"]}")
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.user.email").value(newEmail))
 				.andExpect(jsonPath("$.user.mustChangePassword").value(true))
-				.andExpect(jsonPath("$.user.roles[0]").value("DENTIST"))
+				.andExpect(jsonPath("$.user.roles[0]").value("ASSISTANT"))
 				.andExpect(jsonPath("$.temporaryPassword").isNotEmpty())
 				.andReturn();
 		String temporaryPassword = json.readTree(created.getResponse().getContentAsString())
@@ -83,9 +83,9 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 		UUID targetId = users.findByEmail(targetEmail).orElseThrow().id();
 		target.get("/api/auth/me").andExpect(status().isOk());
 
-		admin.put("/api/admin/users/" + targetId + "/roles", "{\"roles\":[\"DENTIST\"]}")
+		admin.put("/api/admin/users/" + targetId + "/roles", "{\"roles\":[\"ADMIN\"]}")
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.roles[0]").value("DENTIST"));
+				.andExpect(jsonPath("$.roles[0]").value("ADMIN"));
 
 		target.get("/api/auth/me").andExpect(status().isUnauthorized());
 		assertThat(auditCount("USER_ROLES_CHANGED", adminEmail)).isEqualTo(1);
