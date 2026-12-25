@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { NoticeComponent } from '../../shared/ui/notice.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { errorMessage } from '../../shared/util/http-errors';
 import { ConnectionPanelComponent } from './connection-panel.component';
@@ -13,11 +14,13 @@ import { TemplatesPanelComponent } from './templates-panel.component';
 @Component({
   selector: 'app-whatsapp-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StateMessageComponent, ConnectionPanelComponent, EffectiveConfigPanelComponent, SettingsPanelComponent, TemplatesPanelComponent, HistoryPanelComponent],
+  imports: [NoticeComponent, StateMessageComponent, ConnectionPanelComponent, EffectiveConfigPanelComponent, SettingsPanelComponent, TemplatesPanelComponent, HistoryPanelComponent],
   template: `
     <header class="sn-page-head">
-      <h1>WhatsApp</h1>
-      <p class="sn-muted">Conexión, notificaciones, plantillas e historial de mensajes del consultorio.</p>
+      <div class="sn-page-head__title">
+        <h1>WhatsApp</h1>
+        <p class="sn-page-head__sub">Conexión, notificaciones, plantillas e historial de mensajes del consultorio.</p>
+      </div>
     </header>
 
     @switch (status()) {
@@ -26,7 +29,7 @@ import { TemplatesPanelComponent } from './templates-panel.component';
       @default {
         @if (connection(); as c) {
           @if (c.simulation) {
-            <div class="sn-alert sim" role="status"><strong>SIMULACIÓN:</strong> no se envía ningún mensaje real a pacientes.</div>
+            <sn-notice tone="info" role="status"><strong>SIMULACIÓN:</strong> no se envía ningún mensaje real a pacientes.</sn-notice>
           }
           <div class="stack">
             <app-connection-panel [connection]="c" (saved)="connection.set($event)" />
@@ -41,7 +44,6 @@ import { TemplatesPanelComponent } from './templates-panel.component';
   `,
   styles: `
     :host { display: block; }
-    .sim { border-left: 4px solid var(--sn-gold); font-size: var(--sn-fs-base); }
     .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sn-space-4); }
   `,
 })

@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
  * Barra de acciones del formulario: pegajosa al pie en móvil (zona del pulgar),
  * alineada a la derecha en escritorio. Uso: `<sn-sticky-actions>` + botones dentro;
- * el botón principal va al final.
+ * el botón principal va al final. Con `inline`, en móvil los botones comparten la línea.
  */
 @Component({
   selector: 'sn-sticky-actions',
@@ -23,6 +23,8 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
       margin-top: var(--sn-space-4);
     }
     :host ::ng-deep .sn-btn { width: 100%; }
+    :host(.inline) { flex-direction: row; }
+    :host(.inline) ::ng-deep .sn-btn { flex: 1 1 auto; width: auto; }
     @media (min-width: 768px) {
       :host {
         position: static;
@@ -32,8 +34,11 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
         background: transparent;
         padding-bottom: 0;
       }
-      :host ::ng-deep .sn-btn { width: auto; }
+      :host ::ng-deep .sn-btn, :host(.inline) ::ng-deep .sn-btn { flex: none; width: auto; }
     }
   `,
+  host: { '[class.inline]': 'inline()' },
 })
-export class StickyActionsComponent {}
+export class StickyActionsComponent {
+  readonly inline = input(false);
+}

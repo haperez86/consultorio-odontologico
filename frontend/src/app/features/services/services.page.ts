@@ -26,7 +26,7 @@ type Filter = 'active' | 'inactive' | 'all';
   /* En tablet la tabla de siete columnas no cabe: tarjetas en cuadrícula hasta 1024 px. */
   styles: `
     @media (max-width: 1199px) {
-      .sn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+      .sn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); }
       .sn-table-wrap { display: none; }
     }
     @media (min-width: 1200px) { .sn-cards { display: none; } }

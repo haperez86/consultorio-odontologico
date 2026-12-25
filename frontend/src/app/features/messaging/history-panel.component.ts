@@ -55,7 +55,7 @@ import {
         @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
         @default {
           @if (messages().length === 0) {
-            <sn-state kind="empty" message="No hay mensajes registrados con este filtro." />
+            <sn-state kind="empty" message="No hay mensajes registrados con este filtro." [reason]="filter() ? 'Elige «Todos» para ver el historial completo.' : null"></sn-state>
           } @else {
             <ul class="cards">
               @for (m of messages(); track m.id) {
@@ -161,7 +161,7 @@ import {
     .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-3); }
     .timeline li { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); align-items: center; }
     .detail { flex-basis: 100%; overflow-wrap: anywhere; }
-    @media (min-width: 1400px) {
+    @media (min-width: 1520px) {
       .cards { display: none; }
       .wide { display: block; overflow-x: auto; border: 1px solid var(--sn-border); border-radius: var(--sn-radius-lg); }
     }

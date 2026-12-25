@@ -76,7 +76,7 @@ const STATUS_LABELS: Record<TariffStatus, string> = {
           </div>
           <div class="sn-row-actions">
             <button type="button" class="sn-btn sn-btn--ghost" (click)="rejecting.set(null)">Cancelar</button>
-            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Confirmar rechazo</button>
+            <button type="submit" class="sn-btn sn-btn--danger" [disabled]="busy()">Confirmar rechazo</button>
           </div>
         </form>
       }

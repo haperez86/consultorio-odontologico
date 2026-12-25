@@ -10,7 +10,7 @@ export type Readiness =
   | 'SIMULATION_ACTIVE'
   | 'CONNECTION_VALIDATED'
   | 'REAL_SEND_ENABLED';
-export type BadgeToneName = 'ok' | 'warn' | 'danger' | 'muted';
+export type BadgeToneName = 'info' | 'ok' | 'warn' | 'danger' | 'muted';
 
 export interface Connection {
   provider: ProviderCode;
@@ -196,7 +196,7 @@ export function reasonLabel(code: string | null): string | null {
 }
 
 export const CONNECTION_STATUS: Record<ConnectionStatus, { label: string; tone: BadgeToneName }> = {
-  SIMULATED: { label: 'Simulación', tone: 'warn' },
+  SIMULATED: { label: 'Simulación', tone: 'info' },
   NOT_CONFIGURED: { label: 'Sin configurar', tone: 'muted' },
   PENDING: { label: 'Pendiente de verificación', tone: 'warn' },
   CONNECTED: { label: 'Conectado', tone: 'ok' },
@@ -228,7 +228,7 @@ export const APPROVAL_LABELS: Record<ApprovalStatus, { label: string; tone: Badg
 export const READINESS: Record<Readiness, { label: string; tone: BadgeToneName; help: string }> = {
   NOT_CONFIGURED: { label: 'No configurado', tone: 'muted', help: 'Faltan credenciales o el número empresarial en el servidor.' },
   CONFIGURED_DISABLED: { label: 'Configurado pero desactivado', tone: 'warn', help: 'Hay credenciales, pero el envío real no está habilitado.' },
-  SIMULATION_ACTIVE: { label: 'Simulación activa', tone: 'warn', help: 'No se envía nada a pacientes reales.' },
+  SIMULATION_ACTIVE: { label: 'Simulación activa', tone: 'info', help: 'No se envía nada a pacientes reales.' },
   CONNECTION_VALIDATED: { label: 'Conexión real validada', tone: 'ok', help: 'Meta respondió. Validar la conexión no autoriza enviar mensajes.' },
   REAL_SEND_ENABLED: { label: 'Envíos reales habilitados', tone: 'danger', help: 'Los mensajes de la cola salen a Meta.' },
 };

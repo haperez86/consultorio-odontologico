@@ -32,7 +32,9 @@
   }
   @default {
     @if (services().length === 0) {
-      <sn-state kind="empty" message="No hay servicios para este filtro." />
+      <sn-state kind="empty" message="No hay servicios para este filtro." reason="Cambia el filtro «Mostrar» para ver los demás.">
+        <ng-container snAction>@if (canManage()) { <button type="button" class="sn-btn sn-btn--ghost" (click)="openCreate()">Crear servicio</button> }</ng-container>
+      </sn-state>
     } @else {
       <ul class="sn-cards" aria-labelledby="services-title">
         @for (s of services(); track s.id) {
@@ -217,7 +219,7 @@
     </p>
     <sn-sticky-actions>
       <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmDeactivate.set(null)">Cancelar</button>
-      <button type="button" class="sn-btn sn-btn--gold" (click)="deactivate()">Desactivar</button>
+      <button type="button" class="sn-btn sn-btn--danger" (click)="deactivate()">Desactivar</button>
     </sn-sticky-actions>
   </sn-sheet>
 }

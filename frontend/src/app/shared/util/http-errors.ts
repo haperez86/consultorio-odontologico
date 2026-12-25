@@ -18,6 +18,22 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Errores por campo de una solicitud rechazada. El servidor los envía en `errors` como `campo: mensaje`;
+ * de cada campo se conserva el primero.
+ */
+export function fieldErrors(error: unknown): Record<string, string> {
+  const list = error instanceof HttpErrorResponse ? (error.error as { errors?: unknown } | null)?.errors : null;
+  const result: Record<string, string> = {};
+  for (const item of Array.isArray(list) ? list : []) {
+    const [, field, message] = /^(\w+): (.+)$/s.exec(String(item)) ?? [];
+    if (field && !(field in result)) {
+      result[field] = message;
+    }
+  }
+  return result;
+}
+
 /** Evita redirecciones abiertas: solo rutas internas. */
 export function safeReturnUrl(value: string | null | undefined): string {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';

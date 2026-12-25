@@ -42,20 +42,21 @@
   --sn-logo-bg: var(--sn-black); /* el logo se funde con las superficies negras */
   --sn-gold: #c9a24b;
   --sn-gold-strong: #e0b95c;
-  --sn-gold-dark: #7a5c14; /* dorado oscuro: texto sobre fondo claro (7,0:1 sobre blanco) */
+  --sn-gold-dark: #7a5c14; /* dorado oscuro: texto sobre fondo claro (6,2:1 sobre blanco) */
   --sn-gold-soft: rgba(201, 162, 75, 0.14); /* hover/selección sutil */
 
   /* Superficies y texto */
   --sn-white: #ffffff;
-  --sn-surface: #faf8f4; /* fondo de página */
-  --sn-surface-2: #f3efe6; /* encabezados de tabla y fondos secundarios */
-  --sn-border: #e2dccf; /* separadores y contenedores */
-  --sn-border-strong: #8f8775; /* borde de controles (>= 3:1 sobre blanco, WCAG 1.4.11) */
+  --sn-surface: #f7f6f3; /* fondo de página */
+  --sn-surface-2: #efede8; /* encabezados de tabla y fondos secundarios */
+  --sn-border: #dedad2; /* separadores y contenedores */
+  --sn-border-strong: #857e70; /* borde de controles (4,0:1 sobre blanco, WCAG 1.4.11) */
   --sn-text: #1b1812;
-  --sn-text-muted: #5b5548; /* 7,2:1 sobre --sn-surface */
+  --sn-text-muted: #57524a; /* 7,2:1 sobre --sn-surface */
 
   /* Estados (texto sobre su fondo >= 4,5:1) */
   --sn-danger: #a11c1c;
+  --sn-danger-strong: #861515; /* botón destructivo al pasar el puntero */
   --sn-danger-bg: #fdecec;
   --sn-ok: #1d6b34;
   --sn-ok-bg: #e8f5ec;
@@ -64,8 +65,13 @@
   --sn-info: #1d4f91;
   --sn-info-bg: #e8f0fb;
   --sn-focus: #0b57d0;
+  /* Estados propios de la cita; los demás reutilizan los tokens de arriba (ver .tone-*). */
+  --sn-scheduled: #3f4a5a;
+  --sn-scheduled-bg: #eef1f5;
+  --sn-reception: #0f5e6b;
+  --sn-reception-bg: #e3f3f5;
 
-  /* Escala tipográfica */
+  /* Escala tipográfica (raíz = 16 px, tamaño por defecto del navegador) */
   --sn-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --sn-fs-xs: 0.75rem; /* 12: encabezados de tabla, insignias pequeñas */
   --sn-fs-sm: 0.8125rem; /* 13: ayudas, metadatos */
@@ -87,9 +93,9 @@
   --sn-space-8: 2rem;
   --sn-space-10: 2.5rem;
 
-  /* Controles: 44 px táctil por defecto, 40 px con puntero fino en escritorio */
+  /* Controles: 44 px en todos los tamaños; `-sm` solo reduce relleno y texto */
   --sn-control-h: 2.75rem;
-  --sn-control-h-sm: 2.25rem;
+  --sn-control-h-sm: 2.75rem;
   --sn-bottomnav-h: 4rem;
 
   /* Radios y sombras */
@@ -99,15 +105,29 @@
   --sn-shadow-sm: 0 1px 2px rgba(9, 9, 9, 0.05);
   --sn-shadow-md: 0 4px 12px rgba(9, 9, 9, 0.08);
 
+  /* Iconos de los avisos (máscaras: toman el color del texto) */
+  --sn-mask-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01'/%3E%3C/svg%3E");
+  --sn-mask-ok: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 100 18 9 9 0 000-18zM8 12l3 3 5-6'/%3E%3C/svg%3E");
+  --sn-mask-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3zM12 10v4M12 17h.01'/%3E%3C/svg%3E");
+  --sn-mask-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 100 18 9 9 0 000-18zM9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E");
+
   --sn-page-max: 100rem; /* ancho máximo del contenido en pantallas muy grandes */
 }
 
-@media (min-width: 1024px) and (pointer: fine) {
-  :root {
-    --sn-control-h: 2.5rem;
-    --sn-control-h-sm: 2.125rem;
-  }
-}
+/*
+ * Tonos de estado: única fuente para insignias, calendario y mes. Solo definen variables;
+ * cada componente decide cómo las pinta. El icono de cada tono está en status-badge.component.ts.
+ */
+.tone-info { --tone-fg: var(--sn-info); --tone-bg: var(--sn-info-bg); --tone-line: var(--sn-info); }
+.tone-ok { --tone-fg: var(--sn-ok); --tone-bg: var(--sn-ok-bg); --tone-line: var(--sn-ok); }
+.tone-warn, .tone-pending { --tone-fg: var(--sn-warn); --tone-bg: var(--sn-warn-bg); --tone-line: var(--sn-warn); }
+.tone-danger { --tone-fg: var(--sn-danger); --tone-bg: var(--sn-danger-bg); --tone-line: var(--sn-danger); }
+.tone-muted, .tone-done { --tone-fg: var(--sn-text-muted); --tone-bg: var(--sn-surface-2); --tone-line: var(--sn-border-strong); }
+.tone-scheduled { --tone-fg: var(--sn-scheduled); --tone-bg: var(--sn-scheduled-bg); --tone-line: var(--sn-scheduled); }
+.tone-reception { --tone-fg: var(--sn-reception); --tone-bg: var(--sn-reception-bg); --tone-line: var(--sn-reception); }
+.tone-attending { --tone-fg: var(--sn-white); --tone-bg: var(--sn-reception); --tone-line: var(--sn-reception); }
+.tone-moved { --tone-fg: var(--sn-text-muted); --tone-bg: var(--sn-white); --tone-line: var(--sn-border-strong); --tone-border: dashed; }
+.tone-absent { --tone-fg: var(--sn-danger); --tone-bg: var(--sn-white); --tone-line: var(--sn-danger); }
 
 /* 3) Base */
 *,
@@ -116,10 +136,15 @@
   box-sizing: border-box;
 }
 
+html {
+  font-size: 100%; /* 1rem = 16 px y respeta el tamaño elegido en el navegador; no reducir aquí */
+}
 html,
 body {
   margin: 0;
   min-height: 100%;
+}
+body {
   font-family: var(--sn-font);
   font-size: var(--sn-fs-base);
   line-height: var(--sn-lh-base);
@@ -174,6 +199,14 @@ a:not([class]),
     color: var(--sn-black);
   }
 }
+/* Enlaces sueltos (volver, abrir una sección): objetivo táctil de 44 px sin cambiar el texto. */
+.sn-link,
+p > a:has(> sn-icon:first-child) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sn-space-1);
+  min-height: 44px;
+}
 .sn-link {
   text-decoration: none;
   &:hover {
@@ -181,7 +214,10 @@ a:not([class]),
   }
 }
 
-/* 4) Botones: primario negro (por defecto), dorado = acción principal de la vista, ghost = secundario */
+/*
+ * 4) Botones. Principal: --gold (uno por vista). Secundario: --ghost. Terciario: --text.
+ * Destructivo: --ghost --danger para abrir la acción y --danger (relleno) para confirmarla en su diálogo.
+ */
 .sn-btn {
   display: inline-flex;
   align-items: center;
@@ -214,6 +250,24 @@ a:not([class]),
     color: var(--sn-black);
     &:hover:not(:disabled) {
       background: var(--sn-gold-strong);
+    }
+  }
+  &.sn-btn--danger:not(.sn-btn--ghost) {
+    background: var(--sn-danger);
+    color: var(--sn-white);
+    &:hover:not(:disabled) {
+      background: var(--sn-danger-strong);
+    }
+  }
+  &.sn-btn--text {
+    padding-inline: var(--sn-space-2);
+    background: transparent;
+    color: var(--sn-gold-dark);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    &:hover:not(:disabled) {
+      color: var(--sn-black);
+      background: var(--sn-gold-soft);
     }
   }
 }
@@ -319,6 +373,18 @@ a:not([class]),
   margin: 0;
 }
 
+/* Casilla de verificación con su texto. */
+.sn-check {
+  display: flex;
+  align-items: center;
+  gap: var(--sn-space-2);
+  min-height: 44px;
+  input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
 /* Formularios: una columna en móvil, dos desde tablet */
 .sn-form-grid {
   display: grid;
@@ -330,6 +396,13 @@ a:not([class]),
       grid-column: 1 / -1;
     }
   }
+}
+/* Agrupa campos solo para bloquearlos juntos mientras se guardan: no cambia el aspecto. */
+fieldset.sn-lock {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 fieldset.sn-fieldset {
   border: 1px solid var(--sn-border);
@@ -373,28 +446,86 @@ fieldset.sn-fieldset {
 }
 
 /* 6) Contenedores, avisos y tablas */
+/*
+ * Avisos: un solo aspecto y cuatro tonos (información, éxito, advertencia, error), siempre con icono.
+ * .sn-notice es advertencia por defecto y .sn-alert es error. Con acción contextual: <sn-notice>.
+ */
+.sn-notice,
 .sn-alert {
-  padding: var(--sn-space-3) var(--sn-space-4);
-  margin-bottom: var(--sn-space-4);
-  border-radius: var(--sn-radius);
-  border: 1px solid var(--sn-danger);
-  background: var(--sn-danger-bg);
-  color: var(--sn-danger);
-  font-size: var(--sn-fs-base);
-}
-.sn-alert--ok {
-  background: var(--sn-ok-bg);
-  color: var(--sn-ok);
-  border-color: var(--sn-ok);
-}
-.sn-notice {
-  padding: var(--sn-space-3) var(--sn-space-4);
+  --notice-fg: var(--sn-warn);
+  --notice-bg: var(--sn-warn-bg);
+  --notice-icon: var(--sn-mask-alert);
+  position: relative;
   margin: 0 0 var(--sn-space-4);
+  padding: var(--sn-space-3) var(--sn-space-4) var(--sn-space-3) 2.75rem;
+  border: 1px solid var(--notice-fg);
   border-radius: var(--sn-radius);
-  border: 1px solid var(--sn-warn);
-  background: var(--sn-warn-bg);
-  color: var(--sn-warn);
+  background: var(--notice-bg);
+  color: var(--notice-fg);
   font-size: var(--sn-fs-base);
+  &::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--sn-space-3) + 0.1rem);
+    left: var(--sn-space-4);
+    width: 1.25rem;
+    height: 1.25rem;
+    background: currentColor;
+    mask: var(--notice-icon) center / contain no-repeat;
+  }
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  h2,
+  h3 {
+    font-size: var(--sn-fs-base);
+  }
+  p + .sn-btn {
+    margin-top: var(--sn-space-2);
+  }
+  a:not([class]) {
+    color: inherit;
+    font-weight: 600;
+  }
+}
+.sn-alert,
+.sn-notice--danger {
+  --notice-fg: var(--sn-danger);
+  --notice-bg: var(--sn-danger-bg);
+  --notice-icon: var(--sn-mask-error);
+}
+.sn-notice--info {
+  --notice-fg: var(--sn-info);
+  --notice-bg: var(--sn-info-bg);
+  --notice-icon: var(--sn-mask-info);
+}
+.sn-alert--ok,
+.sn-notice--ok {
+  --notice-fg: var(--sn-ok);
+  --notice-bg: var(--sn-ok-bg);
+  --notice-icon: var(--sn-mask-ok);
+}
+/*
+ * Resultado de una acción: se fija bajo la cabecera para que se vea aunque la acción esté al final de una página larga.
+ * Contiene los avisos comunes (<sn-notice>), no es otro tipo de aviso.
+ */
+.sn-feedback {
+  position: sticky;
+  top: 4.25rem; /* debajo de la barra superior del móvil */
+  z-index: 5;
+  @media (min-width: 768px) {
+    top: var(--sn-space-3);
+  }
+  .sn-notice,
+  .sn-alert {
+    box-shadow: var(--sn-shadow-md);
+  }
+  /* Texto y «Cerrar aviso» en la misma línea también en móvil. */
+  .sn-notice > .text {
+    flex-basis: 9rem;
+  }
 }
 .sn-hint {
   margin: 0;
@@ -470,7 +601,7 @@ fieldset.sn-fieldset {
     }
   }
 }
-/* Barra de filtros: en tablet/escritorio es una barra blanca con borde y todos los controles en línea. */
+/* Barra de filtros: en tablet/escritorio es una barra blanca con borde y todos los controles en línea (ver <sn-filter-bar>). */
 .sn-toolbar {
   display: flex;
   flex-direction: column;
@@ -480,7 +611,7 @@ fieldset.sn-fieldset {
     margin-bottom: 0;
   }
   @media (min-width: 768px) {
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: flex-end;
     padding: var(--sn-space-3) var(--sn-space-4);
     background: var(--sn-white);
@@ -491,6 +622,16 @@ fieldset.sn-fieldset {
       flex: 1;
     }
   }
+}
+/* Sin recuadro: la barra forma parte de otra cabecera. */
+.sn-toolbar--plain {
+  align-items: center;
+  gap: var(--sn-space-2) var(--sn-space-4);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
 }
 /* Barra de filtros en una línea (listados con un solo filtro): etiqueta junto al control. */
 .sn-toolbar--inline {
@@ -563,6 +704,13 @@ fieldset.sn-fieldset {
   p {
     margin: 0 0 var(--sn-space-1);
   }
+  /* Enlaces de la tarjeta (nombre, teléfono): objetivo táctil completo. */
+  a:not([class]) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
   .sn-item-card__actions {
     display: flex;
     flex-wrap: wrap;
@@ -601,7 +749,13 @@ table.sn-table {
     color: var(--sn-text);
     background: transparent;
   }
+  /* 44 px de alto táctil; el margen negativo evita que la fila crezca. */
   a:not([class]) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: calc(-1 * var(--sn-space-2));
     text-decoration: none;
     &:hover {
       text-decoration: underline;
@@ -727,7 +881,38 @@ dl.sn-dl {
   font-size: var(--sn-fs-md);
 }
 
-/* Lista de la hoja "Más" del shell */
+/* Botón flotante de la acción principal, sobre la barra inferior (solo móvil): solo icono, con aria-label. La página deja espacio al final. */
+.sn-fab {
+  position: fixed;
+  right: var(--sn-space-4);
+  bottom: calc(var(--sn-bottomnav-h) + var(--sn-space-4) + env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  font-size: var(--sn-fs-xl);
+  text-decoration: none;
+  color: var(--sn-black);
+  background: var(--sn-gold);
+  border: 2px solid var(--sn-black);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+
+/* Hoja "Más" del shell: mismos grupos que la barra lateral. */
+.sn-more__group {
+  margin: var(--sn-space-3) 0 0;
+  font-size: var(--sn-fs-sm);
+  font-weight: 600;
+  color: var(--sn-text-muted);
+  &:first-child {
+    margin-top: 0;
+  }
+}
 .sn-more {
   list-style: none;
   margin: 0 0 var(--sn-space-4);
@@ -749,6 +934,11 @@ dl.sn-dl {
   border: 0;
   border-bottom: 1px solid var(--sn-border);
   cursor: pointer;
+  &--active {
+    font-weight: 600;
+    background: var(--sn-gold-soft);
+    box-shadow: inset 3px 0 0 var(--sn-gold-dark);
+  }
 }
 
 /* Insignias consecutivas en celdas/párrafos (p. ej. «Activo» + «Menor sin representante»). */

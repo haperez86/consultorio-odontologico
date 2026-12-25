@@ -25,7 +25,9 @@
   }
   @default {
     @if (professionals().length === 0) {
-      <sn-state kind="empty" message="Aún no hay perfiles profesionales." />
+      <sn-state kind="empty" message="Aún no hay perfiles profesionales." reason="Cada odontólogo necesita un perfil para firmar documentos.">
+        <ng-container snAction>@if (canEdit()) { <button type="button" class="sn-btn sn-btn--ghost" (click)="openCreate()">Crear profesional</button> }</ng-container>
+      </sn-state>
     } @else {
       <ul class="pro-grid" aria-labelledby="prof-title">
         @for (p of professionals(); track p.id) {
@@ -159,7 +161,7 @@
     </p>
     <sn-sticky-actions>
       <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmToggle.set(null)">Cancelar</button>
-      <button type="button" class="sn-btn sn-btn--gold" (click)="toggle(target)">Desactivar</button>
+      <button type="button" class="sn-btn sn-btn--danger" (click)="toggle(target)">Desactivar</button>
     </sn-sticky-actions>
   </sn-sheet>
 }
@@ -250,7 +252,7 @@
     </div>
     <sn-sticky-actions>
       <button type="button" class="sn-btn sn-btn--ghost" (click)="unlinkTarget.set(null)">Cancelar</button>
-      <button type="button" class="sn-btn sn-btn--gold" [disabled]="!reasonValid() || unlinkBusy()" (click)="confirmUnlink()">Desvincular</button>
+      <button type="button" class="sn-btn sn-btn--danger" [disabled]="!reasonValid() || unlinkBusy()" (click)="confirmUnlink()">Desvincular</button>
     </sn-sticky-actions>
   </sn-sheet>
 }

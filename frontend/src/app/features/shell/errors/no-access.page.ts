@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
     <section class="sn-card" aria-labelledby="noaccess-title">
       <h1 id="noaccess-title">Sin acceso</h1>
       <p>No tienes permiso para ver esta sección. Si crees que es un error, consulta con el administrador del consultorio.</p>
-      <a class="sn-btn" routerLink="/">Volver al panel</a>
+      <a class="sn-btn sn-btn--gold" routerLink="/">Volver al panel</a>
     </section>
   `,
 })

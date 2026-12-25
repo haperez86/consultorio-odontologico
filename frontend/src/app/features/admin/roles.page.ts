@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { roleLabel } from '../../core/auth/auth.models';
+import { IconComponent } from '../../shared/ui/icon.component';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
 import { errorMessage } from '../../shared/util/http-errors';
 import { AdminApi } from './admin-api.service';
@@ -10,11 +11,11 @@ import { RoleDefinition } from './admin.models';
 @Component({
   selector: 'app-roles-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StateMessageComponent],
+  imports: [IconComponent, RouterLink, StateMessageComponent],
   template: `
-    <a class="back sn-link" routerLink="/administracion/usuarios">← Volver a Usuarios</a>
+    <a class="back sn-link" routerLink="/administracion/usuarios"><sn-icon name="arrow-left" /> Volver a Usuarios</a>
     <h1>Roles y permisos</h1>
-    <p class="sn-muted">Consulta de lo que puede hacer cada rol. Los permisos los define el sistema y no se editan aquí.</p>
+    <p class="sn-hint">Consulta de lo que puede hacer cada rol. Los permisos los define el sistema y no se editan aquí.</p>
 
     @switch (status()) {
       @case ('loading') {
@@ -28,7 +29,7 @@ import { RoleDefinition } from './admin.models';
           @for (r of roles(); track r.code) {
             <li class="card">
               <h2>{{ roleLabel(r.code) }}</h2>
-              <p class="sn-muted">{{ r.description }}</p>
+              <p class="sn-hint">{{ r.description }}</p>
               <details>
                 <summary>{{ r.permissions.length }} permisos</summary>
                 <ul class="perms">
@@ -47,7 +48,7 @@ import { RoleDefinition } from './admin.models';
     :host { display: block; }
     .back { display: inline-block; margin-bottom: var(--sn-space-3); }
     .list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-3); }
-    .card { padding: var(--sn-space-4); background: var(--sn-surface); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-md); }
+    .card { padding: var(--sn-space-4); background: var(--sn-surface); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); }
     .card h2 { margin: 0 0 var(--sn-space-1); }
     summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }
     .perms { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); list-style: none; margin: 0; padding: 0; }

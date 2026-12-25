@@ -10,7 +10,7 @@ import { RouterLink } from '@angular/router';
       <section class="sn-card" aria-labelledby="notfound-title">
         <h1 id="notfound-title">Página no encontrada</h1>
         <p>La dirección que buscas no existe o fue movida.</p>
-        <a class="sn-btn" routerLink="/">Ir al inicio</a>
+        <a class="sn-btn sn-btn--gold" routerLink="/">Ir al inicio</a>
       </section>
     </main>
   `,

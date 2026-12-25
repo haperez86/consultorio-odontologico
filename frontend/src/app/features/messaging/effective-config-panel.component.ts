@@ -15,7 +15,7 @@ interface Row {
   template: `
     <section class="panel" aria-labelledby="wa-eff-h">
       <h2 id="wa-eff-h">Configuración efectiva del backend</h2>
-      <p class="sn-muted">Valores que el servidor en ejecución está usando ahora. Solo lectura: no se cambian desde aquí.</p>
+      <p class="sn-hint">Valores que el servidor en ejecución está usando ahora. Solo lectura: no se cambian desde aquí.</p>
       <dl class="facts">
         @for (row of rows(); track row.label) {
           <div>

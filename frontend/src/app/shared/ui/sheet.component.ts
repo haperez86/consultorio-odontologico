@@ -8,6 +8,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { IconComponent } from './icon.component';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -23,10 +24,13 @@ let nextId = 0;
 @Component({
   selector: 'sn-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [IconComponent],
   template: `
     <div class="backdrop" (click)="closed.emit()" aria-hidden="true"></div>
     <div
       class="sheet"
+      [class.sheet--compact]="compact()"
+      [class.sheet--wide]="wide()"
       role="dialog"
       aria-modal="true"
       [attr.aria-labelledby]="titleId"
@@ -35,7 +39,7 @@ let nextId = 0;
       <header class="sheet__head">
         <h2 [id]="titleId" class="sheet__title">{{ heading() }}</h2>
         <button type="button" class="sheet__close" (click)="closed.emit()" aria-label="Cerrar">
-          <span aria-hidden="true">✕</span>
+          <sn-icon name="x" />
         </button>
       </header>
       <div class="sheet__body"><ng-content /></div>
@@ -49,6 +53,7 @@ let nextId = 0;
       max-height: 100dvh; height: 100dvh; background: var(--sn-white); color: var(--sn-text);
       animation: slide-up 0.18s ease-out;
     }
+    .sheet--compact { height: auto; border-radius: var(--sn-radius-lg) var(--sn-radius-lg) 0 0; overflow: hidden; }
     .sheet__head {
       display: flex; align-items: center; justify-content: space-between; gap: var(--sn-space-2);
       padding: var(--sn-space-2) var(--sn-space-2) var(--sn-space-2) var(--sn-space-5); background: var(--sn-white); color: var(--sn-text);
@@ -61,11 +66,13 @@ let nextId = 0;
     }
     .sheet__close:hover { background: var(--sn-surface-2); border-color: var(--sn-border); }
     .sheet__body { overflow-y: auto; padding: var(--sn-space-5); padding-bottom: calc(var(--sn-space-5) + env(safe-area-inset-bottom, 0px)); font-size: var(--sn-fs-base); }
+    .sheet--wide .sheet__body { display: flex; flex: 1; min-height: 0; padding: 0; }
     @keyframes slide-up { from { transform: translateY(2rem); opacity: 0.6; } to { transform: none; opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
     @media (min-width: 768px) {
       :host { align-items: center; }
       .sheet { width: min(36rem, calc(100vw - 2rem)); height: auto; max-height: calc(100dvh - 3rem); border-radius: var(--sn-radius-lg); overflow: hidden; box-shadow: var(--sn-shadow-md); }
+      .sheet--wide { width: min(72rem, calc(100vw - 2rem)); height: calc(100dvh - 3rem); }
     }
   `,
 })
@@ -74,6 +81,10 @@ export class SheetComponent implements OnInit, OnDestroy {
   private previouslyFocused: HTMLElement | null = null;
 
   readonly heading = input.required<string>();
+  /** En móvil ocupa solo lo necesario, desde abajo. Para confirmaciones breves. */
+  readonly compact = input(false);
+  /** Ocupa casi toda la pantalla y sin márgenes interiores. Para visores de documentos. */
+  readonly wide = input(false);
   readonly closed = output<void>();
   protected readonly titleId = `sn-sheet-title-${nextId++}`;
 
