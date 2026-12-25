@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, permissionGuard, sessionGuard } from './core/auth/auth.guards';
+import { BY_IDENTITY } from './core/navigation/identity-reuse.strategy';
 
 export const routes: Routes = [
   {
@@ -50,12 +51,14 @@ export const routes: Routes = [
       // F2: historia clínica del paciente. Antes de 'pacientes' para que `:id/historia` no se confunda con la ficha.
       {
         path: 'pacientes/:id/historia',
+        data: BY_IDENTITY,
         canActivate: [authGuard],
         loadChildren: () => import('./features/clinical/clinical.routes').then((m) => m.CLINICAL_ROUTES),
       },
       // F3: documentos del paciente. También antes de 'pacientes'.
       {
         path: 'pacientes/:id/documentos',
+        data: BY_IDENTITY,
         canActivate: [authGuard],
         loadChildren: () =>
           import('./features/documents/patient/patient-documents.routes').then((m) => m.PATIENT_DOCUMENT_ROUTES),
@@ -63,6 +66,7 @@ export const routes: Routes = [
       // Módulo financiero: cuenta del paciente (antes de 'pacientes') y /finanzas.
       {
         path: 'pacientes/:id/cuenta',
+        data: BY_IDENTITY,
         canActivate: [authGuard],
         loadChildren: () => import('./features/finance/finance.routes').then((m) => m.PATIENT_ACCOUNT_ROUTES),
       },
