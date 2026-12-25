@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { whileOpen } from '../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StickyActionsComponent } from '../../shared/ui/sticky-actions.component';
@@ -51,6 +52,7 @@ import { PaymentMethod, PaymentView } from './finance.models';
   `,
 })
 export class RefundFormComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly fb = inject(FormBuilder);
 
@@ -103,6 +105,7 @@ export class RefundFormComponent {
         reference: v.reference.trim() || null,
         reason: v.reason.trim(),
       })
+      .pipe(whileOpen(this.destroyRef))
       .subscribe({
         next: () => {
           this.saving.set(false);

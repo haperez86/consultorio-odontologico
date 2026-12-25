@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulation, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { BrandingService } from '../../core/branding/branding.service';
 import { errorMessage } from '../../shared/util/http-errors';
@@ -69,6 +70,7 @@ import { Receipt } from './finance.models';
   `,
 })
 export class ReceiptSheetComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly branding = inject(BrandingService);
 
@@ -85,7 +87,7 @@ export class ReceiptSheetComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.receipt(this.paymentId()).subscribe({
+    this.api.receipt(this.paymentId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => this.receipt.set(r),
       error: (e) => this.error.set(errorMessage(e, 'No se pudo cargar el comprobante.')),
     });

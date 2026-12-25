@@ -1,4 +1,4 @@
-<p><a [routerLink]="order() ? ['/pacientes', order()!.patientId, 'cuenta'] : ['/finanzas']">← Volver a la cuenta del paciente</a></p>
+<p><a [routerLink]="order() ? ['/pacientes', order()!.patientId, 'cuenta'] : ['/finanzas']"><sn-icon name="arrow-left" /> Volver a la cuenta del paciente</a></p>
 
 @switch (status()) {
   @case ('loading') { <sn-state kind="loading" message="Cargando la orden…" /> }
@@ -221,7 +221,7 @@
       }
       <sn-sticky-actions>
         <button type="button" class="sn-btn sn-btn--ghost" (click)="cancelOpen.set(false)">Volver</button>
-        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Cancelando…' : 'Cancelar orden' }}</button>
+        <button type="submit" class="sn-btn sn-btn--danger" [disabled]="busy()">{{ busy() ? 'Cancelando…' : 'Cancelar orden' }}</button>
       </sn-sticky-actions>
     </form>
   </sn-sheet>

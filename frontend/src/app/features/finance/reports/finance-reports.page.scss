@@ -1,11 +1,15 @@
-.rep-tabs { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); margin: 0 0 var(--sn-space-4); }
-.rep-tabs button { min-height: 44px; }
-.rep-tabs button[aria-selected='true'] { background: var(--sn-gold-soft); border-color: var(--sn-gold); }
-.rep-filter { display: grid; gap: 0.75rem; grid-template-columns: 1fr; margin-bottom: 1rem;
-  @media (min-width: 768px) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.rep-filter .sn-field { margin-bottom: 0; }
-.rep-filter .sn-row-actions { grid-column: 1 / -1; }
-.rep-filter input, .rep-filter select { min-height: 44px; }
+/* Todos los filtros en una línea mientras quepan; si no, bajan completos. */
+.rep-filter .sn-field { @media (min-width: 768px) { flex: 0 1 12rem; } }
+.rep-filter .sn-row-actions { margin-top: 0; }
+/* Búsqueda de paciente: campo y botón en la misma línea; resultados y mensajes debajo. */
+.rep-filter .rep-patient {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--sn-space-2);
+  > :not(input):not(button) { grid-column: 1 / -1; }
+  @media (min-width: 768px) { flex: 1 1 22rem; }
+}
 .rep-block { margin-bottom: 1.25rem; }
 .rep-block h2 { font-size: 1.05rem; margin: 0 0 0.25rem; }
 .rep-grid { display: grid; gap: 0.5rem; grid-template-columns: 1fr; margin: 0;

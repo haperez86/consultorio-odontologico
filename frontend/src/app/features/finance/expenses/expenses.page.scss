@@ -1,9 +1,6 @@
-.fin-filter { display: grid; gap: var(--sn-space-3) var(--sn-space-4); grid-template-columns: 1fr; align-items: end; margin-bottom: var(--sn-space-4); padding: var(--sn-space-4); background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius-lg);
-  @media (min-width: 768px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  /* Escritorio: fechas, categoría, anulados y acciones en una sola fila. */
-  @media (min-width: 1280px) { grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; } }
-.fin-filter .sn-field, .fin-filter .sn-row-actions { margin: 0; }
-.fin-filter .sn-row-actions { grid-column: 1 / -1; @media (min-width: 1280px) { grid-column: auto; } }
+/* Fechas, categoría, anulados y acciones en una línea mientras quepan. */
+.fin-filter .sn-field { @media (min-width: 768px) { flex: 0 1 12rem; } }
+.fin-filter .sn-row-actions { margin-top: 0; }
 .fin-row--void { background: var(--sn-surface); }
 .fin-row--void .fin-row__main strong, .fin-row--void .fin-row__nums dd { text-decoration: line-through; }
 .fin-total { margin: 0 0 0.75rem; font-weight: 600; }

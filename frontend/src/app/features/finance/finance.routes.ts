@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { permissionGuard } from '../../core/auth/auth.guards';
+import { BY_IDENTITY } from '../../core/navigation/identity-reuse.strategy';
 
 /** Rutas de /finanzas. La autorización real es del backend; las guardas solo mejoran la experiencia. */
 export const FINANCE_ROUTES: Routes = [
@@ -29,6 +30,7 @@ export const FINANCE_ROUTES: Routes = [
   },
   {
     path: 'laboratorios/:id',
+    data: BY_IDENTITY,
     canActivate: [permissionGuard('finance:lab:read')],
     title: 'Laboratorio · Salud & Estética Dental',
     loadComponent: () => import('./labs/laboratory-detail.page').then((m) => m.LaboratoryDetailPage),
@@ -41,6 +43,7 @@ export const FINANCE_ROUTES: Routes = [
   },
   {
     path: 'ordenes/:id',
+    data: BY_IDENTITY,
     canActivate: [permissionGuard('finance:read')],
     title: 'Orden de trabajo · Salud & Estética Dental',
     loadComponent: () => import('./orders/order-detail.page').then((m) => m.OrderDetailPage),

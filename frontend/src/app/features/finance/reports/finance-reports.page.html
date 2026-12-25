@@ -1,4 +1,4 @@
-<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<p><a routerLink="/finanzas"><sn-icon name="arrow-left" /> Volver a Finanzas</a></p>
 <div class="sn-page-head">
   <div class="sn-page-head__title">
     <h1>Reportes financieros</h1>
@@ -6,86 +6,86 @@
   </div>
 </div>
 
-<form class="rep-filter" [formGroup]="filter" (ngSubmit)="apply()" aria-label="Filtros del reporte" novalidate>
-  <div class="sn-field">
-    <label for="rep-from">{{ active() === 'receivables' ? 'Cartera al día' : 'Desde' }}</label>
-    @if (active() === 'receivables') {
-      <input id="rep-from" type="date" formControlName="to" />
-    } @else {
-      <input id="rep-from" type="date" formControlName="from" />
-    }
-  </div>
-  @if (active() !== 'receivables') {
-    <div class="sn-field">
-      <label for="rep-to">Hasta</label>
-      <input id="rep-to" type="date" formControlName="to" [attr.aria-invalid]="rangeInvalid() ? 'true' : null" />
-      @if (rangeInvalid()) { <p class="sn-error" role="alert">La fecha final no puede ser anterior a la inicial.</p> }
-    </div>
-  }
-  @if (active() === 'summary' || active() === 'orders') {
-    <div class="sn-field" data-test="patient-filter">
-      <label for="rep-patient">Paciente (opcional)</label>
-      @if (patient(); as p) {
-        <p><strong data-test="patient-selected">{{ p.name }}</strong>
-          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-clear" (click)="clearPatient()">Quitar</button></p>
-      } @else {
-        <input id="rep-patient" type="search" [formControl]="patientQuery" autocomplete="off" placeholder="Nombre o documento"
-               (keydown.enter)="$event.preventDefault(); searchPatients()" />
-        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-search" (click)="searchPatients()">Buscar paciente</button>
-        @if (patientSearchError(); as text) { <p class="sn-error" role="alert">{{ text }}</p> }
-        @if (patientResults().length > 0) {
-          <ul class="fin-list" role="listbox" aria-label="Pacientes encontrados">
-            @for (r of patientResults(); track r.id) {
-              <li><button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-option" (click)="pickPatient(r)">{{ r.firstName }} {{ r.lastName }} · {{ r.documentNumber }}</button></li>
-            }
-          </ul>
-        } @else if (patientSearched()) {
-          <p class="sn-hint">No se encontraron pacientes.</p>
+<form class="rep-filter" [formGroup]="filter" (ngSubmit)="apply(); !rangeInvalid() && bar.close()" aria-label="Filtros del reporte" novalidate>
+  <sn-filter-bar #bar [activeCount]="activeFilters()">
+    <ng-template #filters>
+      <div class="sn-field">
+        <label for="rep-from">{{ active() === 'receivables' ? 'Cartera al día' : 'Desde' }}</label>
+        @if (active() === 'receivables') {
+          <input id="rep-from" type="date" formControlName="to" />
+        } @else {
+          <input id="rep-from" type="date" formControlName="from" />
         }
+      </div>
+      @if (active() !== 'receivables') {
+        <div class="sn-field">
+          <label for="rep-to">Hasta</label>
+          <input id="rep-to" type="date" formControlName="to" [attr.aria-invalid]="rangeInvalid() ? 'true' : null" />
+          @if (rangeInvalid()) { <p class="sn-error" role="alert">La fecha final no puede ser anterior a la inicial.</p> }
+        </div>
       }
-    </div>
-  }
-  @if (active() === 'summary') {
-    <div class="sn-field">
-      <label for="rep-order">Orden (opcional)</label>
-      <select id="rep-order" formControlName="orderId" data-test="order-filter">
-        <option value="">{{ patient() ? 'Todas las órdenes del paciente' : 'Elige primero un paciente' }}</option>
-        @for (o of patientOrders(); track o.id) { <option [value]="o.id">{{ o.number }} · {{ statusLabel(o.status) }}</option> }
-      </select>
-    </div>
-  }
-  @if (active() === 'cash-movements') {
-    <div class="sn-field">
-      <label for="rep-method">Medio de pago (opcional)</label>
-      <select id="rep-method" formControlName="method" data-test="method-filter">
-        <option value="">Todos</option>
-        @for (m of methods(); track m.id) { <option [value]="m.id">{{ m.label }}</option> }
-      </select>
-    </div>
-  }
-  @if (active() === 'orders') {
-    <div class="sn-field">
-      <label for="rep-status">Estado de la orden (opcional)</label>
-      <select id="rep-status" formControlName="status">
-        <option value="">Todos</option>
-        @for (s of orderStatuses; track s) { <option [value]="s">{{ statusLabel(s) }}</option> }
-      </select>
-    </div>
-  }
-  @if (filterError(); as text) { <p class="sn-error" role="alert" data-test="filter-error">{{ text }}</p> }
-  <div class="sn-row-actions">
-    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="rangeInvalid()">Filtrar</button>
-    <button type="button" class="sn-btn sn-btn--ghost" (click)="clear()">Limpiar filtros</button>
-  </div>
+      @if (active() === 'summary' || active() === 'orders') {
+        <div class="sn-field rep-patient" data-test="patient-filter">
+          <label for="rep-patient">Paciente (opcional)</label>
+          @if (patient(); as p) {
+            <p><strong data-test="patient-selected">{{ p.name }}</strong>
+              <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-clear" (click)="clearPatient()">Quitar</button></p>
+          } @else {
+            <input id="rep-patient" type="search" [formControl]="patientQuery" autocomplete="off" placeholder="Nombre o documento"
+                   (keydown.enter)="$event.preventDefault(); searchPatients()" />
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-search" (click)="searchPatients()">Buscar paciente</button>
+            @if (patientSearchError(); as text) { <p class="sn-error" role="alert">{{ text }}</p> }
+            @if (patientResults().length > 0) {
+              <ul class="fin-list" role="listbox" aria-label="Pacientes encontrados">
+                @for (r of patientResults(); track r.id) {
+                  <li><button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" data-test="patient-option" (click)="pickPatient(r)">{{ r.firstName }} {{ r.lastName }} · {{ r.documentNumber }}</button></li>
+                }
+              </ul>
+            } @else if (patientSearched()) {
+              <p class="sn-hint">No se encontraron pacientes.</p>
+            }
+          }
+        </div>
+      }
+      @if (active() === 'summary') {
+        <div class="sn-field">
+          <label for="rep-order">Orden (opcional)</label>
+          <select id="rep-order" formControlName="orderId" data-test="order-filter">
+            <option value="">{{ patient() ? 'Todas las órdenes del paciente' : 'Elige primero un paciente' }}</option>
+            @for (o of patientOrders(); track o.id) { <option [value]="o.id">{{ o.number }} · {{ statusLabel(o.status) }}</option> }
+          </select>
+        </div>
+      }
+      @if (active() === 'cash-movements') {
+        <div class="sn-field">
+          <label for="rep-method">Medio de pago (opcional)</label>
+          <select id="rep-method" formControlName="method" data-test="method-filter">
+            <option value="">Todos</option>
+            @for (m of methods(); track m.id) { <option [value]="m.id">{{ m.label }}</option> }
+          </select>
+        </div>
+      }
+      @if (active() === 'orders') {
+        <div class="sn-field">
+          <label for="rep-status">Estado de la orden (opcional)</label>
+          <select id="rep-status" formControlName="status">
+            <option value="">Todos</option>
+            @for (s of orderStatuses; track s) { <option [value]="s">{{ statusLabel(s) }}</option> }
+          </select>
+        </div>
+      }
+      @if (filterError(); as text) { <p class="sn-error" role="alert" data-test="filter-error">{{ text }}</p> }
+      <div class="sn-row-actions">
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="rangeInvalid()">Filtrar</button>
+        <button type="button" class="sn-btn sn-btn--text" (click)="clear(); bar.close()">Limpiar filtros</button>
+      </div>
+    </ng-template>
+  </sn-filter-bar>
 </form>
 
-<div class="rep-tabs" role="tablist" aria-label="Reportes">
-  @for (t of tabs(); track t.kind) {
-    @if (t.visible) {
-      <button type="button" role="tab" class="sn-btn sn-btn--ghost" [attr.aria-selected]="active() === t.kind" (click)="select(t.kind)">{{ t.label }}</button>
-    }
-  }
-</div>
+<sn-tabs label="Reportes" [tabs]="visibleTabs()" [active]="active()" (activeChange)="select($any($event))" />
+
+<div role="tabpanel" [id]="'panel-' + active()" [attr.aria-labelledby]="'tab-' + active()">
 
 @if (perms().export) {
   <div class="rep-export">
@@ -148,7 +148,9 @@
       }
       @case ('cash-movements') {
         @if (emptyRows(cash()?.rows)) {
-          <sn-state kind="empty" message="No hay movimientos de dinero para los filtros elegidos." />
+          <sn-state kind="empty" message="No hay movimientos de dinero para los filtros elegidos." reason="Amplía las fechas para incluir más registros.">
+            <ng-container snAction>@if (activeFilters() > 0) { <button type="button" class="sn-btn sn-btn--ghost" (click)="clear()">Quitar filtros</button> }</ng-container>
+          </sn-state>
         } @else {
           <div class="rep-scroll"><table class="sn-table rep-stack">
             <caption class="sn-hint">Libro de caja por día y medio de pago</caption>
@@ -166,7 +168,9 @@
       }
       @case ('expenses-by-category') {
         @if (emptyRows(expenses()?.rows)) {
-          <sn-state kind="empty" message="No hay gastos para los filtros elegidos." />
+          <sn-state kind="empty" message="No hay gastos para los filtros elegidos." reason="Amplía las fechas para incluir más registros.">
+            <ng-container snAction>@if (activeFilters() > 0) { <button type="button" class="sn-btn sn-btn--ghost" (click)="clear()">Quitar filtros</button> }</ng-container>
+          </sn-state>
         } @else {
           <div class="rep-scroll"><table class="sn-table rep-stack">
             <caption class="sn-hint">Gastos vigentes por categoría (los anulados no suman)</caption>
@@ -182,7 +186,9 @@
       }
       @case ('laboratories') {
         @if (emptyRows(labs()?.rows)) {
-          <sn-state kind="empty" message="No hay información de laboratorios para los filtros elegidos." />
+          <sn-state kind="empty" message="No hay información de laboratorios para los filtros elegidos." reason="Amplía las fechas para incluir más registros.">
+            <ng-container snAction>@if (activeFilters() > 0) { <button type="button" class="sn-btn sn-btn--ghost" (click)="clear()">Quitar filtros</button> }</ng-container>
+          </sn-state>
         } @else {
           <div class="rep-scroll"><table class="sn-table rep-stack">
             <caption class="sn-hint">Costo registrado, pagado y pendiente por laboratorio</caption>
@@ -197,7 +203,9 @@
       }
       @case ('orders') {
         @if (emptyRows(orders()?.rows)) {
-          <sn-state kind="empty" message="No hay órdenes para los filtros elegidos." />
+          <sn-state kind="empty" message="No hay órdenes para los filtros elegidos." reason="Amplía las fechas para incluir más registros.">
+            <ng-container snAction>@if (activeFilters() > 0) { <button type="button" class="sn-btn sn-btn--ghost" (click)="clear()">Quitar filtros</button> }</ng-container>
+          </sn-state>
         } @else {
           <div class="rep-scroll"><table class="sn-table rep-stack">
             <caption class="sn-hint">Órdenes con valor acordado, aplicado y saldo</caption>
@@ -234,3 +242,4 @@
     }
   }
 }
+</div>

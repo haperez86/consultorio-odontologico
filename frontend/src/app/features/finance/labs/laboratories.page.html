@@ -1,4 +1,4 @@
-<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<p><a routerLink="/finanzas"><sn-icon name="arrow-left" /> Volver a Finanzas</a></p>
 <div class="sn-page-head">
   <div class="sn-page-head__title">
     <h1>Laboratorios</h1>
@@ -18,7 +18,9 @@
   @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
   @default {
     @if (items().length === 0) {
-      <sn-state kind="empty" message="Aún no hay laboratorios registrados." />
+      <sn-state kind="empty" message="Aún no hay laboratorios registrados.">
+        <ng-container snAction>@if (canWrite()) { <button type="button" class="sn-btn sn-btn--ghost" (click)="openEditor(null)">Registrar laboratorio</button> }</ng-container>
+      </sn-state>
     } @else {
       <ul class="fin-list">
         @for (l of items(); track l.id) {

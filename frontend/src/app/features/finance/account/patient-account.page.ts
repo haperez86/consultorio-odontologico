@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../../core/navigation/while-open';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { formatDate, formatDateTime, fullName } from '../../../shared/util/format';
@@ -32,6 +35,7 @@ type ReasonAction =
   selector: 'app-patient-account-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    IconComponent,
     RouterLink,
     StateMessageComponent,
     StatusBadgeComponent,
@@ -46,6 +50,7 @@ type ReasonAction =
   styleUrl: './patient-account.page.scss',
 })
 export class PatientAccountPage implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly patientsApi = inject(PatientsApi);
   private readonly servicesApi = inject(ServicesApi);
@@ -109,7 +114,7 @@ export class PatientAccountPage implements OnInit {
 
   ngOnInit(): void {
     this.load();
-    this.patientsApi.get(this.id()).subscribe({
+    this.patientsApi.get(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (p) => this.patientName.set(fullName(p)),
       error: () => this.patientName.set(null),
     });
@@ -124,7 +129,7 @@ export class PatientAccountPage implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.account(this.id()).subscribe({
+    this.api.account(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (a) => {
         this.account.set(a);
         this.status.set('ready');
@@ -138,7 +143,7 @@ export class PatientAccountPage implements OnInit {
 
   private reload(): void {
     this.actionError.set(null);
-    this.api.account(this.id()).subscribe({
+    this.api.account(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (a) => this.account.set(a),
       error: (e) => this.actionError.set(errorMessage(e, 'No se pudo actualizar la cuenta.')),
     });
@@ -238,7 +243,7 @@ export class PatientAccountPage implements OnInit {
       a.kind === 'reverse'
         ? this.api.reversePayment(a.payment.id, reason)
         : this.api.releaseAllocation(a.payment.id, a.allocationId, reason);
-    call.subscribe({
+    call.pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         this.reasonAction.set(null);

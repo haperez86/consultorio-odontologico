@@ -1,4 +1,4 @@
-<p><a routerLink="/finanzas">← Volver a Finanzas</a></p>
+<p><a routerLink="/finanzas"><sn-icon name="arrow-left" /> Volver a Finanzas</a></p>
 <div class="sn-page-head">
   <div class="sn-page-head__title">
     <h1>Gastos</h1>
@@ -16,30 +16,34 @@
   <div class="sn-notice" role="alert">No se pudieron cargar las categorías o los medios de pago; es posible que no puedas registrar gastos ahora.</div>
 }
 
-<form class="fin-filter" [formGroup]="filter" (ngSubmit)="applyFilter()" aria-label="Filtros de gastos" novalidate>
-  <div class="sn-field">
-    <label for="ex-from">Desde</label>
-    <input id="ex-from" type="date" formControlName="from" />
-  </div>
-  <div class="sn-field">
-    <label for="ex-to">Hasta</label>
-    <input id="ex-to" type="date" formControlName="to" [attr.aria-invalid]="rangeInvalid() ? 'true' : null" />
-    @if (rangeInvalid()) { <p class="sn-error" role="alert">La fecha final no puede ser anterior a la inicial.</p> }
-  </div>
-  <div class="sn-field">
-    <label for="ex-cat">Categoría</label>
-    <select id="ex-cat" formControlName="categoryId">
-      <option value="">Todas</option>
-      @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.label }}{{ c.active ? '' : ' (inactiva)' }}</option> }
-    </select>
-  </div>
-  <div class="sn-field">
-    <label class="fin-radio"><input type="checkbox" formControlName="includeVoided" /> Incluir anulados</label>
-  </div>
-  <div class="sn-row-actions">
-    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="rangeInvalid()">Filtrar</button>
-    <button type="button" class="sn-btn sn-btn--ghost" (click)="clearFilter()">Limpiar filtros</button>
-  </div>
+<form class="fin-filter" [formGroup]="filter" (ngSubmit)="applyFilter(); !rangeInvalid() && bar.close()" aria-label="Filtros de gastos" novalidate>
+  <sn-filter-bar #bar [activeCount]="activeFilters()">
+    <ng-template #filters>
+      <div class="sn-field">
+        <label for="ex-from">Desde</label>
+        <input id="ex-from" type="date" formControlName="from" />
+      </div>
+      <div class="sn-field">
+        <label for="ex-to">Hasta</label>
+        <input id="ex-to" type="date" formControlName="to" [attr.aria-invalid]="rangeInvalid() ? 'true' : null" />
+        @if (rangeInvalid()) { <p class="sn-error" role="alert">La fecha final no puede ser anterior a la inicial.</p> }
+      </div>
+      <div class="sn-field">
+        <label for="ex-cat">Categoría</label>
+        <select id="ex-cat" formControlName="categoryId">
+          <option value="">Todas</option>
+          @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.label }}{{ c.active ? '' : ' (inactiva)' }}</option> }
+        </select>
+      </div>
+      <div class="sn-field">
+        <label class="fin-radio"><input type="checkbox" formControlName="includeVoided" /> Incluir anulados</label>
+      </div>
+      <div class="sn-row-actions">
+        <button type="submit" class="sn-btn sn-btn--gold" [disabled]="rangeInvalid()">Filtrar</button>
+        <button type="button" class="sn-btn sn-btn--text" (click)="clearFilter(); bar.close()">Limpiar filtros</button>
+      </div>
+    </ng-template>
+  </sn-filter-bar>
 </form>
 
 @switch (status()) {
@@ -47,7 +51,9 @@
   @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
   @default {
     @if (items().length === 0) {
-      <sn-state kind="empty" message="No hay gastos para los filtros elegidos." />
+      <sn-state kind="empty" message="No hay gastos para los filtros elegidos." [reason]="activeFilters() > 0 ? 'Amplía las fechas o quita algún filtro.' : 'Los gastos que registres aparecerán aquí.'">
+        <ng-container snAction>@if (activeFilters() > 0) { <button type="button" class="sn-btn sn-btn--ghost" (click)="clearFilter()">Quitar filtros</button> }</ng-container>
+      </sn-state>
     } @else {
       <p class="fin-total" data-test="expense-total">
         Total de gastos vigentes: {{ formatMoney(activeTotal()) }}

@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PlansApi } from '../../clinical/plans/plans.api';
 import { SessionService } from '../../../core/auth/session.service';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -30,11 +33,12 @@ const DATE_OPTIONAL: OrderStatus[] = ['IMPRESION_REALIZADA', 'ENTREGADA'];
 @Component({
   selector: 'app-order-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, OrderLabsComponent],
+  imports: [IconComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, OrderLabsComponent],
   templateUrl: './order-detail.page.html',
   styleUrl: '../account/patient-account.page.scss',
 })
 export class OrderDetailPage implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly session = inject(SessionService);
   private readonly fb = inject(FormBuilder);
@@ -114,7 +118,7 @@ export class OrderDetailPage implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.order(this.id()).subscribe({
+    this.api.order(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (o) => {
         this.order.set(o);
         this.status.set('ready');
@@ -133,7 +137,7 @@ export class OrderDetailPage implements OnInit {
       return;
     }
     const itemId = o.treatmentItemId;
-    this.plansApi.get(o.patientId, o.treatmentPlanId).subscribe({
+    this.plansApi.get(o.patientId, o.treatmentPlanId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (plan) => {
         const item = plan.items.find((i) => i.id === itemId);
         this.fetchedProcedure.set(item ? `${plan.title} · ${item.description}` : null);
@@ -177,7 +181,7 @@ export class OrderDetailPage implements OnInit {
     }
     this.busy.set(true);
     this.adjustError.set(null);
-    this.api.adjust(this.id(), { kind: v.kind, amount: toApiAmount(v.amount) as string, reason: v.reason.trim() }).subscribe({
+    this.api.adjust(this.id(), { kind: v.kind, amount: toApiAmount(v.amount) as string, reason: v.reason.trim() }).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (o) => {
         this.busy.set(false);
         this.order.set(o);
@@ -255,7 +259,7 @@ export class OrderDetailPage implements OnInit {
     }
     this.busy.set(true);
     this.transitionError.set(null);
-    this.api.transition(this.id(), body).subscribe({
+    this.api.transition(this.id(), body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (o) => {
         this.busy.set(false);
         this.order.set(o);
@@ -299,6 +303,7 @@ export class OrderDetailPage implements OnInit {
         reason: v.reason.trim(),
         ...(this.hasApplied() && v.paymentsDisposition !== '' ? { paymentsDisposition: v.paymentsDisposition } : {}),
       })
+      .pipe(whileOpen(this.destroyRef))
       .subscribe({
         next: (o) => {
           this.busy.set(false);

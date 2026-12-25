@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
@@ -109,6 +111,7 @@ import { OrderItemView } from '../finance.models';
   `,
 })
 export class OrderLabsComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly session = inject(SessionService);
   private readonly fb = inject(FormBuilder);
@@ -154,7 +157,7 @@ export class OrderLabsComponent implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.labOrders({ workOrderId: this.orderId() }).subscribe({
+    this.api.labOrders({ workOrderId: this.orderId() }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (jobs) => {
         this.jobs.set(jobs);
         this.status.set('ready');
@@ -203,6 +206,7 @@ export class OrderLabsComponent implements OnInit {
         agreedCost: this.canRead() && v.agreedCost.trim() ? toApiAmount(v.agreedCost) : null,
         note: v.note.trim() || null,
       })
+      .pipe(whileOpen(this.destroyRef))
       .subscribe({
         next: () => {
           this.saving.set(false);

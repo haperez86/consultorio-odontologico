@@ -8,7 +8,10 @@ import { PatientSummary } from '../../patients/patient.models';
 import { FinanceApi } from '../finance-api.service';
 import { ORDER_STATUS_LABELS, orderStatusLabel } from '../finance-labels';
 import { OrderStatus, OrderView, PaymentMethod } from '../finance.models';
+import { FilterBarComponent } from '../../../shared/ui/filter-bar.component';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
+import { TabsComponent } from '../../../shared/ui/tabs.component';
 import { formatDate } from '../../../shared/util/format';
 import { errorMessage } from '../../../shared/util/http-errors';
 import { formatMoney } from '../../../shared/util/money';
@@ -52,7 +55,7 @@ export function exportErrorMessage(error: unknown): string {
 @Component({
   selector: 'app-finance-reports-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, StateMessageComponent],
+  imports: [FilterBarComponent, TabsComponent, IconComponent, ReactiveFormsModule, RouterLink, StateMessageComponent],
   templateUrl: './finance-reports.page.html',
   styleUrls: ['../finance.shared.scss', './finance-reports.page.scss'],
 })
@@ -104,7 +107,11 @@ export class FinanceReportsPage implements OnInit {
     { kind: 'receivables', label: 'Cartera', visible: this.perms().receivables },
   ]);
 
+  protected readonly visibleTabs = computed(() => this.tabs().filter((t) => t.visible).map((t) => ({ id: t.kind, label: t.label })));
+
   protected readonly active = signal<ReportKind>('summary');
+  /** Filtros aplicados que difieren de los iniciales (mes en curso y sin más condiciones). */
+  protected readonly activeFilters = signal(0);
   protected readonly status = signal<Status>('idle');
   protected readonly loadError = signal('');
   protected readonly exporting = signal(false);
@@ -228,6 +235,12 @@ export class FinanceReportsPage implements OnInit {
     return filter;
   }
 
+  private countActive(f: ReportFilter): number {
+    const today = todayInClinic();
+    const dates = this.active() === 'receivables' ? [f.asOf !== today] : [f.from !== `${today.slice(0, 8)}01`, f.to !== today];
+    return [...dates, f.patientId, f.orderId, f.method, f.status].filter(Boolean).length;
+  }
+
   protected load(): void {
     const filter = this.currentFilter();
     const invalid = this.invalidFilter(filter);
@@ -235,6 +248,7 @@ export class FinanceReportsPage implements OnInit {
     if (invalid) {
       return;
     }
+    this.activeFilters.set(this.countActive(filter));
     this.status.set('loading');
     this.exportError.set(null);
     this.exportOk.set(null);

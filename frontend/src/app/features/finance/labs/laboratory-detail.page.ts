@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -26,6 +29,7 @@ type DateField = 'requestedOn' | 'receivedOn' | 'deliveredOn';
   selector: 'app-laboratory-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    IconComponent,
     ReactiveFormsModule,
     RouterLink,
     SheetComponent,
@@ -39,6 +43,7 @@ type DateField = 'requestedOn' | 'receivedOn' | 'deliveredOn';
   styleUrls: ['../account/patient-account.page.scss', '../finance.shared.scss'],
 })
 export class LaboratoryDetailPage implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly session = inject(SessionService);
   private readonly fb = inject(FormBuilder);
@@ -111,7 +116,7 @@ export class LaboratoryDetailPage implements OnInit {
 
   ngOnInit(): void {
     this.load();
-    this.api.laboratories().subscribe({
+    this.api.laboratories().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => this.labName.set(list.find((l) => l.id === this.id())?.name ?? null),
       error: () => this.labName.set(null),
     });
@@ -122,7 +127,7 @@ export class LaboratoryDetailPage implements OnInit {
 
   protected loadPayments(): void {
     this.payStatus.set('loading');
-    this.api.labPayments(this.id()).subscribe({
+    this.api.labPayments(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.payments.set(list);
         this.payStatus.set('ready');
@@ -143,7 +148,7 @@ export class LaboratoryDetailPage implements OnInit {
   protected load(): void {
     this.loadPayments();
     this.status.set('loading');
-    this.api.laboratoryBalance(this.id()).subscribe({
+    this.api.laboratoryBalance(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (b) => {
         this.balance.set(b);
         this.status.set('ready');
@@ -157,14 +162,14 @@ export class LaboratoryDetailPage implements OnInit {
 
   private reload(): void {
     this.actionError.set(null);
-    this.api.labPayments(this.id()).subscribe({
+    this.api.labPayments(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.payments.set(list);
         this.payStatus.set('ready');
       },
       error: (e) => this.actionError.set(errorMessage(e, 'No se pudo actualizar el historial de pagos.')),
     });
-    this.api.laboratoryBalance(this.id()).subscribe({
+    this.api.laboratoryBalance(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (b) => this.balance.set(b),
       error: (e) => this.actionError.set(errorMessage(e, 'No se pudo actualizar el laboratorio.')),
     });
@@ -191,7 +196,7 @@ export class LaboratoryDetailPage implements OnInit {
   protected openDetail(o: LabOrderView): void {
     this.detail.set(o);
     this.detailError.set(null);
-    this.api.labOrder(o.id).subscribe({
+    this.api.labOrder(o.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (full) => this.detail.set(full),
       error: (e) => this.detailError.set(errorMessage(e, 'No se pudo cargar el historial del trabajo.')),
     });
@@ -234,6 +239,7 @@ export class LaboratoryDetailPage implements OnInit {
         kind: adjusted ? 'ADJUSTED' : 'AGREED',
         ...(v.reason.trim() ? { reason: v.reason.trim() } : {}),
       })
+      .pipe(whileOpen(this.destroyRef))
       .subscribe({
         next: () => {
           this.busy.set(false);
@@ -310,7 +316,7 @@ export class LaboratoryDetailPage implements OnInit {
     }
     this.busy.set(true);
     this.datesError.set(null);
-    this.api.setLabOrderDates(o.id, body).subscribe({
+    this.api.setLabOrderDates(o.id, body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         this.datesFor.set(null);
@@ -341,7 +347,7 @@ export class LaboratoryDetailPage implements OnInit {
     }
     this.busy.set(true);
     this.voidError.set(null);
-    this.api.voidLabPayment(p.id, reason).subscribe({
+    this.api.voidLabPayment(p.id, reason).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         this.voidFor.set(null);

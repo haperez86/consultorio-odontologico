@@ -1,4 +1,4 @@
-<p><a [routerLink]="['/pacientes', id()]">← Volver a la ficha del paciente</a></p>
+<p><a [routerLink]="['/pacientes', id()]"><sn-icon name="arrow-left" /> Volver a la ficha del paciente</a></p>
 
 <div class="sn-page-head">
   <div class="sn-page-head__title">
@@ -154,6 +154,7 @@
   <app-reason-dialog
     [heading]="reasonHeading(a)"
     [hint]="reasonHint(a)"
+    [destructive]="a.kind === 'reverse'"
     [confirmLabel]="a.kind === 'reverse' ? 'Revertir pago' : 'Liberar asignación'"
     [busy]="busy()"
     [error]="dialogError()"

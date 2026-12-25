@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { FilterBarComponent } from '../../../shared/ui/filter-bar.component';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -27,7 +29,7 @@ const ATTACHMENT_TYPES = EXPENSE_ATTACHMENT_ACCEPT.split(',');
 @Component({
   selector: 'app-expenses-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, ReasonDialogComponent],
+  imports: [FilterBarComponent, IconComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, ReasonDialogComponent],
   templateUrl: './expenses.page.html',
   styleUrls: ['../account/patient-account.page.scss', '../finance.shared.scss', './expenses.page.scss'],
 })
@@ -57,6 +59,8 @@ export class ExpensesPage implements OnInit {
   protected readonly lookupError = signal(false);
   protected readonly actionError = signal<string | null>(null);
 
+  /** Filtros aplicados que difieren de los iniciales. */
+  protected readonly activeFilters = signal(0);
   protected readonly filter = this.fb.nonNullable.group({
     from: '',
     to: '',
@@ -105,6 +109,7 @@ export class ExpensesPage implements OnInit {
   protected load(): void {
     this.status.set('loading');
     const f = this.filter.getRawValue();
+    this.activeFilters.set([f.from, f.to, f.categoryId, !f.includeVoided].filter(Boolean).length);
     this.api
       .expenses({
         from: f.from || undefined,

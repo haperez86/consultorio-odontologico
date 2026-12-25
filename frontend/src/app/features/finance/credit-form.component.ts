@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { whileOpen } from '../../core/navigation/while-open';
 import { SheetComponent } from '../../shared/ui/sheet.component';
 import { StickyActionsComponent } from '../../shared/ui/sticky-actions.component';
 import { errorMessage } from '../../shared/util/http-errors';
@@ -55,6 +56,7 @@ import { OrderSummary, PaymentView } from './finance.models';
   `,
 })
 export class CreditFormComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
 
   readonly payment = input.required<PaymentView>();
@@ -121,7 +123,7 @@ export class CreditFormComponent {
     }
     this.saving.set(true);
     this.error.set(null);
-    this.api.applyCredit(this.payment().id, this.entries()).subscribe({
+    this.api.applyCredit(this.payment().id, this.entries()).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.saved.emit();

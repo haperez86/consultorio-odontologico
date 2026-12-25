@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { whileOpen } from '../../core/navigation/while-open';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SheetComponent } from '../../shared/ui/sheet.component';
@@ -26,6 +27,7 @@ export function todayInClinic(now = new Date()): string {
   styleUrl: './finance.shared.scss',
 })
 export class PaymentFormComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(FinanceApi);
   private readonly fb = inject(FormBuilder);
 
@@ -194,7 +196,7 @@ export class PaymentFormComponent implements OnInit {
     this.saving.set(true);
     this.error.set(null);
     this.duplicateWarning.set(null);
-    this.api.createPayment(body).subscribe({
+    this.api.createPayment(body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.saved.emit();

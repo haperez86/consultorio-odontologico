@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -23,7 +24,7 @@ type Loaded<T> = { status: 'loading' | 'ready' | 'error'; items: T[]; error: str
 @Component({
   selector: 'app-finance-config-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ExpenseCategoriesComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, ExpenseCategoriesComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './finance-config.page.html',
   styleUrl: '../account/patient-account.page.scss',
 })

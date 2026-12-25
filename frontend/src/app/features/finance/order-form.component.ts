@@ -1,5 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../core/navigation/while-open';
 import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { forkJoin, of, switchMap } from 'rxjs';
 import { SessionService } from '../../core/auth/session.service';
@@ -33,6 +35,7 @@ type ItemGroup = FormGroup<{
   styleUrl: './finance.shared.scss',
 })
 export class OrderFormComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly plansApi = inject(PlansApi);
   private readonly session = inject(SessionService);
   private readonly api = inject(FinanceApi);
@@ -79,6 +82,7 @@ export class OrderFormComponent implements OnInit {
           return active.length === 0 ? of([]) : forkJoin(active.map((p) => this.plansApi.get(patientId, p.id)));
         }),
       )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (details) => {
           const options = details.flatMap((d) =>
@@ -192,6 +196,7 @@ export class OrderFormComponent implements OnInit {
         items,
         idempotencyKey: this.idempotencyKey,
       })
+      .pipe(whileOpen(this.destroyRef))
       .subscribe({
         next: (order) => {
           this.saving.set(false);

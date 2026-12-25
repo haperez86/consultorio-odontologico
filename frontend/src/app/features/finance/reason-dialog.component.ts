@@ -30,7 +30,7 @@ let nextId = 0;
         </div>
         <sn-sticky-actions>
           <button type="button" class="sn-btn sn-btn--ghost" (click)="closed.emit()">Cancelar</button>
-          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">
+          <button type="submit" class="sn-btn" [class.sn-btn--danger]="destructive()" [class.sn-btn--gold]="!destructive()" [disabled]="busy()">
             {{ busy() ? 'Procesando…' : confirmLabel() }}
           </button>
         </sn-sticky-actions>
@@ -42,6 +42,8 @@ export class ReasonDialogComponent {
   readonly heading = input.required<string>();
   readonly label = input('Motivo');
   readonly confirmLabel = input('Confirmar');
+  /** Anular o revertir se confirma en rojo; una acción que no destruye nada, en dorado. */
+  readonly destructive = input(true);
   readonly hint = input<string | null>(null);
   readonly busy = input(false);
   readonly error = input<string | null>(null);
