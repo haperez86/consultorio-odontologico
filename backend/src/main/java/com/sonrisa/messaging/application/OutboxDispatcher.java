@@ -42,7 +42,8 @@ import com.sonrisa.shared.web.ApiException;
  * Takes due outbox messages and hands them to the active {@link MessagingProvider}. Each message is processed in three short
  * steps so that the provider call is never inside a database transaction: (1) claim (PENDING to SENDING, one winner),
  * (2) provider call, (3) record the outcome. Consent is checked again at send time. Retries use exponential backoff and end in
- * DEAD after {@code max-attempts}.
+ * DEAD after {@code max-attempts}. A message interrupted between (1) and (3) with a real provider has an uncertain outcome and is
+ * never sent again on its own.
  */
 @Service
 public class OutboxDispatcher {
@@ -50,6 +51,8 @@ public class OutboxDispatcher {
 	private static final Logger log = LoggerFactory.getLogger(OutboxDispatcher.class);
 	private static final Duration STUCK_AFTER = Duration.ofMinutes(10);
 	private static final int BATCH = 50;
+	private static final String UNCERTAIN_DETAIL =
+			"Resultado incierto: Meta pudo haber recibido el mensaje. Revise el estado antes de reintentar.";
 
 	public record Result(int processed, int sent, int failed, int blocked, int retried) {
 		static Result empty() {
@@ -139,7 +142,7 @@ public class OutboxDispatcher {
 	private Outcome process(UUID id, MessagingProvider provider, Instant now) {
 		// (1) claim: only one worker wins, so a message is never processed twice.
 		Optional<OutboundMessage> claimed = tx.execute(s -> {
-			if (!repository.claim(id, now)) {
+			if (!repository.claim(id, provider.kind(), now, Instant.now(clock))) {
 				return Optional.<OutboundMessage>empty();
 			}
 			OutboundMessage m = repository.find(id).orElseThrow();
@@ -220,8 +223,10 @@ public class OutboxDispatcher {
 
 	private Outcome record(OutboundMessage message, SendResult result, Instant now) {
 		if (result.accepted()) {
-			repository.recordSendResult(message.id(), result.delivered() ? MessageStatus.DELIVERED : MessageStatus.SENT,
-					result.providerMessageId(), now, result.delivered() ? now : null, null, null, null, now);
+			if (!repository.recordSendResult(message.id(), result.delivered() ? MessageStatus.DELIVERED : MessageStatus.SENT,
+					result.providerMessageId(), now, result.delivered() ? now : null, null, null, null, now)) {
+				return alreadyDecided(message);
+			}
 			repository.addHistory(message.id(), MessageStatus.SENT.name(), "Aceptado por el proveedor", now);
 			if (result.delivered()) {
 				repository.addHistory(message.id(), MessageStatus.DELIVERED.name(), "Entrega informada por el proveedor", now);
@@ -233,8 +238,10 @@ public class OutboxDispatcher {
 		boolean exhausted = message.attempts() >= maxAttempts;
 		if (result.retryable() && !exhausted) {
 			Instant next = now.plus(baseDelay.multipliedBy(1L << Math.min(message.attempts() - 1, 10)));
-			repository.recordSendResult(message.id(), MessageStatus.PENDING, null, null, null, next, result.errorCode(),
-					result.errorDetail(), now);
+			if (!repository.recordSendResult(message.id(), MessageStatus.PENDING, null, null, null, next, result.errorCode(),
+					result.errorDetail(), now)) {
+				return alreadyDecided(message);
+			}
 			repository.addHistory(message.id(), MessageStatus.PENDING.name(),
 					"Falló (" + result.errorCode() + "); nuevo intento programado", now);
 			audit.record(AuditEventType.MESSAGE_FAILED, AuditOutcome.FAILURE, null, null, null,
@@ -243,11 +250,13 @@ public class OutboxDispatcher {
 			return Outcome.RETRIED;
 		}
 		MessageStatus terminal = result.retryable() ? MessageStatus.DEAD : MessageStatus.FAILED;
-		repository.recordSendResult(message.id(), terminal, null, null, null, null, result.errorCode(),
-				result.errorDetail(), now);
+		if (!repository.recordSendResult(message.id(), terminal, null, null, null, null, result.errorCode(),
+				result.errorDetail(), now)) {
+			return alreadyDecided(message);
+		}
 		String detail = terminal == MessageStatus.DEAD ? "Intentos agotados (" + result.errorCode() + ")"
 				: SendResult.OUTCOME_UNKNOWN.equals(result.errorCode())
-						? "Resultado incierto: Meta pudo haber recibido el mensaje. Revise el estado antes de reintentar."
+						? UNCERTAIN_DETAIL
 						: "Falla permanente (" + result.errorCode() + ")";
 		repository.addHistory(message.id(), terminal.name(), detail, now);
 		audit.record(AuditEventType.MESSAGE_FAILED, AuditOutcome.FAILURE, null, null, null,
@@ -260,9 +269,23 @@ public class OutboxDispatcher {
 		return Outcome.FAILED;
 	}
 
+	/** A webhook or an administrator changed the message while its answer was on the way: that state stands. */
+	private static Outcome alreadyDecided(OutboundMessage message) {
+		log.warn("The answer for message {} arrived after its state had already changed", message.id());
+		return Outcome.SKIPPED;
+	}
+
 	private void releaseStuck(Instant now) {
-		for (UUID id : repository.releaseStuck(now.minus(STUCK_AFTER), now)) {
+		Instant olderThan = now.minus(STUCK_AFTER);
+		for (UUID id : repository.releaseStuckSimulated(olderThan, now)) {
 			repository.addHistory(id, MessageStatus.PENDING.name(), "Recuperado tras un proceso interrumpido", now);
+		}
+		// The process died around the call to Meta: it may have accepted the message, so resending could duplicate it.
+		for (UUID id : repository.failStuckAsUnknown(olderThan, "El envío se interrumpió: no se sabe si el mensaje salió.", now)) {
+			OutboundMessage message = repository.find(id).orElseThrow();
+			repository.addHistory(id, MessageStatus.FAILED.name(), UNCERTAIN_DETAIL, now);
+			audit.record(AuditEventType.MESSAGE_FAILED, AuditOutcome.FAILURE, null, null, null, MessagingService.auditDetails(id,
+					message.kind(), message.appointmentId(), message.provider(), SendResult.OUTCOME_UNKNOWN));
 		}
 	}
 

@@ -26,6 +26,7 @@ import com.sonrisa.messaging.domain.ProviderKind;
 import com.sonrisa.messaging.domain.StatusChange;
 import com.sonrisa.messaging.domain.TemplateLanguage;
 import com.sonrisa.messaging.domain.WhatsAppConnection;
+import com.sonrisa.messaging.port.SendResult;
 
 /** SQL access to the messaging tables (V27). Phone numbers are never read or written here. */
 @Repository
@@ -198,31 +199,53 @@ public class MessagingRepository {
 				.param("now", utc(now)).param("limit", limit).query(UUID.class).list();
 	}
 
-	/** Atomically takes a message for sending. Zero rows means another worker already took it (no double processing). */
-	public boolean claim(UUID id, Instant now) {
+	/**
+	 * Atomically takes a message for sending. Zero rows means another worker already took it (no double processing). Records
+	 * the provider that is really going to send it, which may not be the one selected when the message was queued, and the real
+	 * time of the claim: a batch can take longer than the time after which a message is considered interrupted.
+	 */
+	public boolean claim(UUID id, ProviderKind provider, Instant dueAt, Instant claimedAt) {
 		return jdbc.sql("""
-				UPDATE message_outbox SET status = 'SENDING', attempts = attempts + 1, updated_at = :now
-				WHERE id = :id AND status = 'PENDING' AND next_attempt_at <= :now""")
-				.param("id", id).param("now", utc(now)).update() == 1;
+				UPDATE message_outbox SET status = 'SENDING', attempts = attempts + 1, provider = :provider, updated_at = :claimed
+				WHERE id = :id AND status = 'PENDING' AND next_attempt_at <= :due""")
+				.param("id", id).param("provider", provider.name()).param("claimed", utc(claimedAt)).param("due", utc(dueAt))
+				.update() == 1;
 	}
 
-	/** Messages left in SENDING by a crashed worker go back to PENDING. */
-	public List<UUID> releaseStuck(Instant olderThan, Instant now) {
+	/** Simulated messages left in SENDING by a crashed worker go back to PENDING: nothing real can be duplicated. */
+	public List<UUID> releaseStuckSimulated(Instant olderThan, Instant now) {
 		return jdbc.sql("""
 				UPDATE message_outbox SET status = 'PENDING', updated_at = :now
-				WHERE status = 'SENDING' AND updated_at < :older RETURNING id""")
+				WHERE status = 'SENDING' AND provider = 'SIMULATED' AND updated_at < :older RETURNING id""")
 				.param("older", utc(olderThan)).param("now", utc(now)).query(UUID.class).list();
 	}
 
-	public void recordSendResult(UUID id, MessageStatus status, String providerMessageId, Instant sentAt,
+	/**
+	 * Messages a crashed worker left in SENDING with a real provider. Nobody knows whether the provider accepted them, so they
+	 * end as FAILED with an uncertain outcome: only an administrator may send them again.
+	 */
+	public List<UUID> failStuckAsUnknown(Instant olderThan, String errorDetail, Instant now) {
+		return jdbc.sql("""
+				UPDATE message_outbox SET status = 'FAILED', error_code = :code, error_detail = :detail, updated_at = :now
+				WHERE status = 'SENDING' AND provider <> 'SIMULATED' AND updated_at < :older RETURNING id""")
+				.param("code", SendResult.OUTCOME_UNKNOWN).param("detail", errorDetail)
+				.param("older", utc(olderThan)).param("now", utc(now)).query(UUID.class).list();
+	}
+
+	/**
+	 * Records the provider's answer to the current attempt. False when the message is no longer being sent (somebody else already
+	 * decided its state), except for an uncertain outcome, which the real answer resolves.
+	 */
+	public boolean recordSendResult(UUID id, MessageStatus status, String providerMessageId, Instant sentAt,
 			Instant deliveredAt, Instant nextAttemptAt, String errorCode, String errorDetail, Instant now) {
-		jdbc.sql("""
+		return jdbc.sql("""
 				UPDATE message_outbox SET status = :status, provider_message_id = COALESCE(:pmid, provider_message_id),
 				       sent_at = COALESCE(:sentAt, sent_at), delivered_at = COALESCE(:deliveredAt, delivered_at),
 				       next_attempt_at = COALESCE(:next, next_attempt_at), error_code = :ecode, error_detail = :edetail,
 				       updated_at = :now
-				WHERE id = :id""")
+				WHERE id = :id AND (status = 'SENDING' OR (status = 'FAILED' AND error_code = :unknown))""")
 				.param("id", id)
+				.param("unknown", SendResult.OUTCOME_UNKNOWN)
 				.param("status", status.name())
 				.param("pmid", providerMessageId, Types.VARCHAR)
 				.param("sentAt", sentAt == null ? null : utc(sentAt), Types.TIMESTAMP_WITH_TIMEZONE)
@@ -231,7 +254,7 @@ public class MessagingRepository {
 				.param("ecode", errorCode, Types.VARCHAR)
 				.param("edetail", errorDetail, Types.VARCHAR)
 				.param("now", utc(now))
-				.update();
+				.update() == 1;
 	}
 
 	/** Moves a message to a terminal or waiting state without provider data (blocked, cancelled, manual retry). */

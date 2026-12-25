@@ -170,6 +170,50 @@ class MetaCloudIntegrationTest extends MessagingTestSupport {
 	}
 
 	@Test
+	void aMessageInterruptedWhileSendingToMetaIsNeverResentOnItsOwn() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+		// The process died after claiming the message: Meta may or may not have accepted it.
+		jdbc.sql("UPDATE message_outbox SET status = 'SENDING', attempts = 1, updated_at = now() - interval '1 hour' WHERE appointment_id = :a")
+				.param("a", UUID.fromString(appointment)).update();
+
+		dispatcher.processDue();
+		dispatcher.processDue();
+
+		assertThat(META.calls()).isEmpty();
+		JsonNode message = onlyMessage(admin(), appointment);
+		assertThat(message.get("status").asString()).isEqualTo("FAILED");
+		assertThat(message.get("errorCode").asString()).isEqualTo("OUTCOME_UNKNOWN");
+		String id = message.get("id").asString();
+		assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = 'MESSAGE_FAILED' AND details->>'messageId' = :m "
+				+ "AND details->>'reason' = 'OUTCOME_UNKNOWN'").param("m", id).query(Long.class).single()).isEqualTo(1L);
+
+		admin().post("/api/messaging/messages/" + id + "/retry", "{}").andExpect(status().isConflict());
+		admin().post("/api/messaging/messages/" + id + "/retry?confirmUncertain=true", "{}").andExpect(status().isOk());
+		dispatcher.processDue();
+		assertThat(META.calls()).hasSize(1);
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("SENT");
+	}
+
+	@Test
+	void aMessageQueuedInSimulationButSentByMetaIsRecordedAsMetaAndFollowsItsStatuses() throws Exception {
+		jdbc.sql("UPDATE whatsapp_connection SET provider = 'SIMULATED', status = 'SIMULATED'").update();
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+		jdbc.sql("UPDATE whatsapp_connection SET provider = 'WHATSAPP_CLOUD', status = 'PENDING'").update();
+		META.respond(c -> Reply.json(200, "{\"messages\":[{\"id\":\"wamid.SWITCHED\"}]}"));
+
+		dispatcher.processDue();
+
+		JsonNode sent = onlyMessage(admin(), appointment);
+		assertThat(sent.get("provider").asString()).isEqualTo("WHATSAPP_CLOUD");
+		webhook(statusPayload("wamid.SWITCHED", "failed", null, 131026)).andExpect(status().isOk());
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("FAILED");
+	}
+
+	@Test
 	void aLostAnswerIsNeverRetriedAutomaticallyAndNeedsAConfirmedManualRetry() throws Exception {
 		META.respond(c -> new Reply(200, "{\"messages\":[{\"id\":\"wamid.LOST\"}]}", 2500));
 		enable("DELIVER");
