@@ -2,7 +2,13 @@
   <div class="login__stack">
     <sn-brand class="login__logo" />
     <section class="login__card sn-card" aria-labelledby="login-title">
-    <h1 id="login-title">Iniciar sesión</h1>
+    <h1 id="login-title">{{ closedBy === 'inactividad' ? 'Sesión bloqueada' : 'Iniciar sesión' }}</h1>
+
+    @if (closedBy === 'inactividad') {
+      <sn-notice class="login__closed" role="status"><p>Pasaron 5 minutos sin actividad. Inicia sesión para continuar.</p></sn-notice>
+    } @else if (closedBy === 'expirada') {
+      <sn-notice class="login__closed" role="status"><p>Tu sesión terminó. Inicia sesión para continuar.</p></sn-notice>
+    }
 
     @if (errorText(); as text) {
       <div class="sn-alert" role="alert">{{ text }}</div>

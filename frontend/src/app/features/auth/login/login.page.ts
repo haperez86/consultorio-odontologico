@@ -1,25 +1,30 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { SessionLock } from '../../../core/auth/session-lock.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { BrandComponent } from '../../../shared/ui/brand.component';
 import { BrandingService } from '../../../core/branding/branding.service';
+import { NoticeComponent } from '../../../shared/ui/notice.component';
 import { errorMessage, safeReturnUrl } from '../../../shared/util/http-errors';
 
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, BrandComponent],
+  imports: [ReactiveFormsModule, BrandComponent, NoticeComponent],
   styleUrl: './login.page.scss',
   templateUrl: './login.page.html',
 })
 export class LoginPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly session = inject(SessionService);
+  private readonly lock = inject(SessionLock);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly brandingService = inject(BrandingService);
 
+  /** Se fija al abrir: al entrar correctamente el motivo desaparece y la pantalla no debe cambiar. */
+  protected readonly closedBy = this.lock.reason();
   protected readonly branding = this.brandingService.branding;
   protected readonly submitting = signal(false);
   protected readonly errorText = signal<string | null>(null);
@@ -60,7 +65,7 @@ export class LoginPage implements OnInit {
           void this.router.navigate(['/cambiar-contrasena']);
           return;
         }
-        const target = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+        const target = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl') ?? this.lock.takeReturnUrl(user));
         void this.router.navigateByUrl(target);
       },
       error: (error: unknown) => {

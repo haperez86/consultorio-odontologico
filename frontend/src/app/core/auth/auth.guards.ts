@@ -1,12 +1,17 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, UrlTree } from '@angular/router';
 import { Observable, map, of } from 'rxjs';
+import { SessionLock } from './session-lock.service';
 import { SessionService } from './session.service';
 
-/** Garantiza que la sesión se haya consultado una vez antes de decidir. */
-function ensureSession(session: SessionService): Observable<boolean> {
+/** Garantiza que la sesión se haya consultado una vez antes de decidir. Una sesión bloqueada no se consulta. */
+function ensureSession(session: SessionService, lock = inject(SessionLock)): Observable<boolean> {
   if (session.initialized()) {
     return of(session.isAuthenticated());
+  }
+  if (lock.mustAuthenticate()) {
+    session.clear();
+    return of(false);
   }
   return session.me().pipe(map((user) => user !== null));
 }

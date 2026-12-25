@@ -12,17 +12,21 @@
     </div>
 
     <nav aria-label="Navegación principal" class="sidebar__nav">
-      @for (item of items(); track item.link) {
-        <a
-          class="navlink"
-          [routerLink]="item.link"
-          routerLinkActive="navlink--active"
-          ariaCurrentWhenActive="page"
-          [routerLinkActiveOptions]="{ exact: item.link === '/' }"
-        >
-          <sn-icon [name]="item.icon" />
-          <span class="navlink__text">{{ item.label }}</span>
-        </a>
+      @for (group of groups(); track group.id) {
+        <div class="navgroup" role="group" [attr.aria-labelledby]="'nav-' + group.id">
+          <p class="navgroup__label" [id]="'nav-' + group.id">{{ group.label }}</p>
+          @for (item of group.items; track item.link) {
+            <a
+              class="navlink"
+              [routerLink]="item.link"
+              [class.navlink--active]="isActive(item)"
+              [attr.aria-current]="isActive(item) ? 'page' : null"
+            >
+              <sn-icon [name]="item.icon" />
+              <span class="navlink__text">{{ item.label }}</span>
+            </a>
+          }
+        </div>
       }
     </nav>
 
@@ -38,7 +42,7 @@
         >
           <span class="usermenu__initial" aria-hidden="true">{{ u.displayName.charAt(0) }}</span>
           <span class="usermenu__name">{{ u.displayName }}</span>
-          <span aria-hidden="true">▴</span>
+          <sn-icon name="chevron-up" />
           <span class="sn-visually-hidden">Menú de usuario</span>
         </button>
         @if (menuOpen()) {
@@ -58,6 +62,7 @@
   </aside>
 
   <main id="contenido" class="content" tabindex="-1">
+    <sn-clinical-notices />
     <router-outlet />
   </main>
 
@@ -67,15 +72,21 @@
       <a
         class="bottomnav__item"
         [routerLink]="item.link"
-        routerLinkActive="bottomnav__item--active"
-        ariaCurrentWhenActive="page"
-        [routerLinkActiveOptions]="{ exact: item.link === '/' }"
+        [class.bottomnav__item--active]="isActive(item)"
+        [attr.aria-current]="isActive(item) ? 'page' : null"
       >
         <sn-icon [name]="item.icon" />
         <span>{{ item.label }}</span>
       </a>
     }
-    <button type="button" class="bottomnav__item" aria-haspopup="dialog" (click)="openMore()">
+    <button
+      type="button"
+      class="bottomnav__item"
+      [class.bottomnav__item--active]="moreActive()"
+      [attr.aria-current]="moreActive() ? 'true' : null"
+      aria-haspopup="dialog"
+      (click)="openMore()"
+    >
       <sn-icon name="more" />
       <span>Más</span>
     </button>
@@ -84,16 +95,22 @@
 
 @if (moreOpen()) {
   <sn-sheet heading="Más opciones" (closed)="closeMore()">
-    <ul class="sn-more">
-      @for (item of moreItems(); track item.link) {
-        <li>
-          <a class="sn-more__item" [routerLink]="item.link" (click)="closeMore()">
-            <sn-icon [name]="item.icon" /> {{ item.label }}
-          </a>
-        </li>
-      }
+    @for (group of moreGroups(); track group.id) {
+      <p class="sn-more__group" [id]="'more-' + group.id">{{ group.label }}</p>
+      <ul class="sn-more" [attr.aria-labelledby]="'more-' + group.id">
+        @for (item of group.items; track item.link) {
+          <li>
+            <a class="sn-more__item" [routerLink]="item.link" routerLinkActive="sn-more__item--active" ariaCurrentWhenActive="page" (click)="closeMore()">
+              <sn-icon [name]="item.icon" /> {{ item.label }}
+            </a>
+          </li>
+        }
+      </ul>
+    }
+    <p class="sn-more__group" id="more-account">Tu cuenta</p>
+    <ul class="sn-more" aria-labelledby="more-account">
       <li>
-        <a class="sn-more__item" routerLink="/cambiar-contrasena" (click)="closeMore()">
+        <a class="sn-more__item" routerLink="/cambiar-contrasena" routerLinkActive="sn-more__item--active" ariaCurrentWhenActive="page" (click)="closeMore()">
           <sn-icon name="lock" /> Cambiar contraseña
         </a>
       </li>

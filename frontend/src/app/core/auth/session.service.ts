@@ -1,7 +1,10 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, switchMap, tap, timeout } from 'rxjs';
 import { AuthenticatedUser, ChangePasswordRequest, LoginRequest } from './auth.models';
+
+/** Si el servidor no contesta al cierre, no se impide volver a entrar. */
+const LOGOUT_TIMEOUT_MS = 8_000;
 
 /**
  * Estado de sesión en memoria. La sesión real vive en una cookie HttpOnly
@@ -13,6 +16,7 @@ export class SessionService {
 
   private readonly _user = signal<AuthenticatedUser | null>(null);
   private readonly _initialized = signal(false);
+  private closing: Observable<void> | null = null;
 
   readonly user = this._user.asReadonly();
   /** true cuando ya se consultó /api/auth/me al menos una vez. */
@@ -20,8 +24,10 @@ export class SessionService {
   readonly isAuthenticated = computed(() => this._user() !== null);
   readonly mustChangePassword = computed(() => this._user()?.mustChangePassword === true);
 
+  /** Espera a un cierre en curso: su respuesta borra la cookie y anularía la sesión recién iniciada. */
   login(request: LoginRequest): Observable<AuthenticatedUser> {
-    return this.http.post<AuthenticatedUser>('/api/auth/login', request).pipe(
+    return (this.closing ?? of(undefined)).pipe(
+      switchMap(() => this.http.post<AuthenticatedUser>('/api/auth/login', request)),
       tap((user) => {
         this._user.set(user);
         this._initialized.set(true);
@@ -31,11 +37,17 @@ export class SessionService {
 
   /** Cierra sesión en el servidor; la sesión local se limpia siempre. */
   logout(): Observable<void> {
-    return this.http.post<void>('/api/auth/logout', {}).pipe(
+    this.closing = this.http.post<void>('/api/auth/logout', {}).pipe(
+      timeout(LOGOUT_TIMEOUT_MS),
       map(() => undefined),
       catchError(() => of(undefined)),
-      finalize(() => this.clear()),
+      finalize(() => {
+        this.closing = null;
+        this.clear();
+      }),
+      shareReplay(1),
     );
+    return this.closing;
   }
 
   /** Consulta la sesión vigente. Un 401 se interpreta como "sin sesión". */

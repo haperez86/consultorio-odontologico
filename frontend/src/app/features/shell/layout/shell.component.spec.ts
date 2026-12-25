@@ -1,9 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Component } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { signInWith } from '../../../core/auth/testing';
 import { ShellComponent } from './shell.component';
+
+@Component({ template: '' })
+class EmptyPage {}
 
 describe('ShellComponent', () => {
   let http: HttpTestingController;
@@ -77,5 +81,41 @@ describe('ShellComponent', () => {
   it('sin finance:read no aparece «Finanzas»', () => {
     const { el } = setup(['patient:read']);
     expect(labels(el, '.sidebar .navlink')).not.toContain('Finanzas');
+  });
+
+  it('agrupa la navegación y omite los grupos sin enlaces permitidos', () => {
+    const { el } = setup(['finance:read', 'service:read', 'patient:read']);
+    const groups = Array.from(el.querySelectorAll('.sidebar .navgroup')).map((g) => [
+      g.querySelector('.navgroup__label')!.textContent,
+      ...Array.from(g.querySelectorAll('.navlink')).map((n) => n.textContent?.trim()),
+    ]);
+    expect(groups).toEqual([
+      ['Día a día', 'Panel', 'Pacientes'],
+      ['Gestión', 'Finanzas', 'Servicios'],
+    ]);
+  });
+
+  it('marca «Más» al abrir una sección secundaria y solo entonces', async () => {
+    const { el, fixture } = setup(['patient:read', 'finance:read']);
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '**', component: EmptyPage }]);
+    const current = async (url: string) => {
+      await router.navigateByUrl(url);
+      fixture.detectChanges();
+      return el.querySelector('.bottomnav button')!.getAttribute('aria-current');
+    };
+    expect(await current('/finanzas/reportes?tipo=x')).toBe('true');
+    expect(await current('/pacientes/p1/cuenta')).toBeNull();
+    expect(await current('/')).toBeNull();
+  });
+
+  it('marca «Agenda» también en el detalle de una cita', async () => {
+    const { el, fixture } = setup(['appointment:read']);
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '**', component: EmptyPage }]);
+    await router.navigateByUrl('/citas/a1');
+    fixture.detectChanges();
+    const active = Array.from(el.querySelectorAll('[aria-current="page"]')).map((n) => n.textContent?.trim());
+    expect(active).toEqual(['Agenda', 'Agenda']); // barra lateral y barra móvil
   });
 });

@@ -21,6 +21,21 @@ export function clinicalError(error: unknown, fallback: string): string {
   return errorMessage(error, fallback);
 }
 
+/**
+ * Whether the server may have applied a write that did not come back as saved: no connection, no answer in time, or an
+ * answer given by something in between (408, 502, 503, 504). Any other error status is a refusal.
+ */
+export function isUncertain(error: unknown): boolean {
+  return !(error instanceof HttpErrorResponse) || error.status < 400 || [408, 502, 503, 504].includes(error.status);
+}
+
+/** Text for the form that sent a write: a refusal keeps its explanation; an unknown result is never called a failure. */
+export function writeFailure(error: unknown, refusal: string): string {
+  return isUncertain(error)
+    ? 'No se pudo confirmar si se guardó: no hubo respuesta del servidor. Comprueba el registro antes de volver a guardar.'
+    : refusal;
+}
+
 /** Trimmed text or undefined, to build request bodies that omit empty fields. */
 export function textOrUndefined(value: string | null | undefined): string | undefined {
   const text = (value ?? '').trim();
