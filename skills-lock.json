@@ -1,0 +1,14 @@
+{
+  "skills": {
+    "design-taste-frontend": {
+      "commit": "bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb",
+      "computedHash": "90018ea59085102b597c0861497a2027d8f20ddc6f032cb2aae9bd1e5c43ff50",
+      "installMode": "copy",
+      "package": "design-taste-frontend-2.6.0.zip (compact, tools/pack.mjs)",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
