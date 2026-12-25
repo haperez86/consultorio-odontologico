@@ -1,4 +1,4 @@
-<p><a class="sn-link" routerLink="..">← Volver a plantillas</a></p>
+<p><a class="sn-link" routerLink=".."><sn-icon name="arrow-left" /> Volver a plantillas</a></p>
 <div class="sn-page-head">
   <div class="sn-page-head__title">
     <h1 id="rules-title">Reglas por servicio</h1>
@@ -11,14 +11,16 @@
   </div>
 </div>
 
-<div aria-live="polite">
-  @if (message(); as text) {
-    <div class="sn-notice" role="status">{{ text }}</div>
+<div class="sn-feedback">
+  <div aria-live="polite">
+    @if (message(); as text) {
+      <sn-notice tone="ok" role="status"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="message.set(null)">Cerrar aviso</button></sn-notice>
+    }
+  </div>
+  @if (actionError(); as text) {
+    <sn-notice tone="danger" class="sn-alert" role="alert"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="actionError.set(null)">Cerrar aviso</button></sn-notice>
   }
 </div>
-@if (actionError(); as text) {
-  <div class="sn-alert" role="alert">{{ text }}</div>
-}
 
 @switch (status()) {
   @case ('loading') {

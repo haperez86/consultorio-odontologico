@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { PdfFrameComponent } from '../../../shared/ui/pdf-frame.component';
+import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { formatDateTime } from '../../../shared/util/format';
@@ -26,12 +29,13 @@ interface FileState {
 @Component({
   selector: 'sn-linked-documents',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, StateMessageComponent, StatusBadgeComponent],
+  imports: [NgTemplateOutlet, PdfFrameComponent, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent],
   templateUrl: './linked-documents.component.html',
   styleUrl: './linked-documents.component.scss',
 })
 export class LinkedDocumentsComponent {
   private readonly api = inject(DocumentsApi);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly patientId = input.required<string>();
   readonly treatmentItemId = input<string | null>(null);
@@ -42,6 +46,9 @@ export class LinkedDocumentsComponent {
   protected readonly documents = signal<DocumentSummary[]>([]);
   protected readonly filter = signal<LinkedFilter>('ALL');
   protected readonly files = signal<Record<string, FileState>>({});
+
+  /** PDF abierto en el visor de la aplicación. */
+  protected readonly viewing = signal<{ doc: DocumentSummary; blob: Blob } | null>(null);
 
   protected readonly filters: { id: LinkedFilter; label: string }[] = [
     { id: 'ALL', label: 'Todos' },
@@ -85,7 +92,7 @@ export class LinkedDocumentsComponent {
   protected load(): void {
     this.state.set('loading');
     const item = this.mode() === 'item' ? this.treatmentItemId() : null;
-    this.api.listForPatient(this.patientId(), item ?? undefined).subscribe({
+    this.api.listForPatient(this.patientId(), item ?? undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.documents.set(list);
         this.state.set('ready');
@@ -147,9 +154,7 @@ export class LinkedDocumentsComponent {
   // ---- PDF oficial ----
   protected view(d: DocumentSummary): void {
     this.fetchPdf(d, 'inline', (blob) => {
-      const url = URL.createObjectURL(blob);
-      globalThis.open(url, '_blank', 'noopener');
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      this.viewing.set({ doc: d, blob });
     });
   }
 
@@ -171,7 +176,7 @@ export class LinkedDocumentsComponent {
       return;
     }
     this.patchFile(d.id, { busy: true, error: null });
-    this.api.pdf(d.id, file, disposition).subscribe({
+    this.api.pdf(d.id, file, disposition).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => {
         this.patchFile(d.id, { busy: false });
         then(blob);
@@ -185,7 +190,7 @@ export class LinkedDocumentsComponent {
       return;
     }
     this.patchFile(d.id, { busy: true, error: null });
-    this.api.verify(d.id).subscribe({
+    this.api.verify(d.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (v) => this.patchFile(d.id, { busy: false, verification: v }),
       error: (err) => this.patchFile(d.id, { busy: false, error: errorMessage(err, 'No se pudo verificar el documento.') }),
     });

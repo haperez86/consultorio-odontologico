@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { FilterBarComponent } from '../../../shared/ui/filter-bar.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -20,13 +21,14 @@ export function isDocx(name: string): boolean {
 }
 
 /**
- * Catálogo de plantillas documentales. Tarjetas en móvil, tabla desde 768 px.
+ * Catálogo de plantillas documentales. Filas en móvil y tablet, tabla desde 1200 px.
  * "Subir plantilla" solo con `template:manage` (UX; el backend autoriza).
  */
 @Component({
   selector: 'app-catalog-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FilterBarComponent,
     ReactiveFormsModule,
     RouterLink,
     SheetComponent,
@@ -36,34 +38,37 @@ export function isDocx(name: string): boolean {
   ],
   templateUrl: './catalog.page.html',
   styles: `
-    .tpl { display: grid; gap: var(--sn-space-3); }
-    .tpl__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sn-space-3); }
-    .tpl__title { min-width: 0; }
-    .tpl__title h2 { margin: 0; overflow-wrap: anywhere; }
-    .tpl__title p { margin: 0; }
-    .tpl__versions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sn-space-3); margin: 0; padding-top: var(--sn-space-3); border-top: 1px solid var(--sn-border); }
+    .count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sn-space-3); min-height: 44px; margin-bottom: var(--sn-space-2); }
+    .count p { margin: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+    /* Filas continuas sobre una sola superficie, como en las listas de pacientes y de documentos. */
+    .sn-cards { gap: 0; background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); overflow: hidden; }
+    .tpl { display: grid; gap: var(--sn-space-2) var(--sn-space-4); padding: var(--sn-space-3) var(--sn-space-4); }
+    .tpl + .tpl { border-top: 1px solid var(--sn-border); }
+    .tpl__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sn-space-1) var(--sn-space-3); }
+    .tpl__title { flex: 1 1 12rem; min-width: 0; }
+    .tpl__title h2 { margin: 0; font-size: var(--sn-fs-base); overflow-wrap: anywhere; }
+    .tpl__title p { margin: 0; overflow-wrap: anywhere; }
+    .tpl__versions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sn-space-2) var(--sn-space-3); margin: 0; }
     .tpl__versions dt { font-size: var(--sn-fs-sm); color: var(--sn-text-muted); }
     .tpl__versions dd { margin: 0; }
-    .tpl__actions { display: flex; justify-content: flex-end; }
-    @media (max-width: 479px) { .tpl__versions { grid-template-columns: 1fr; } }
-    @media (max-width: 1199px) {
-      .sn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
-      .sn-table-wrap { display: none; }
+    .sub { display: block; font-size: var(--sn-fs-md); font-weight: 400; color: var(--sn-text-muted); }
+    @media (max-width: 339px) { .tpl__versions { grid-template-columns: 1fr; } }
+    @media (min-width: 768px) {
+      .tpl { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+      .tpl__head { grid-column: 1 / -1; }
     }
+    @media (max-width: 1199px) { .sn-cards { display: grid; } .sn-table-wrap { display: none; } }
     @media (min-width: 1200px) { .sn-cards { display: none; } }
     /* Escritorio: tabla de ancho completo con columnas proporcionadas; sin desplazamiento horizontal. */
     .tpl-table .sn-table { table-layout: fixed; width: 100%; }
-    .tpl-table th, .tpl-table td { overflow-wrap: anywhere; padding-inline: var(--sn-space-2); }
-    .tpl-table td:nth-child(4) { overflow: visible; }
-    .tpl-table .c-code { width: 12%; }
-    .tpl-table .c-name { width: 22%; }
-    .tpl-table .c-class { width: 14%; }
+    .tpl-table th, .tpl-table td { overflow-wrap: anywhere; }
+    .tpl-table .c-name { width: 34%; }
+    .tpl-table .c-class { width: 18%; }
     .tpl-table .c-status { width: 11%; }
-    .tpl-table .c-num { width: 8%; }
-    .tpl-table .c-last { width: 14%; }
-    .tpl-table .c-date { width: 11%; white-space: nowrap; }
+    .tpl-table .c-num { width: 14%; }
+    .tpl-table .c-last { width: 13%; }
     .tpl-table .sn-table--compact tbody th { min-width: 0; }
-    .tpl-table .sn-table--compact .col-actions { width: 8%; min-width: 0; white-space: nowrap; }
+    .tpl-table .sn-table--compact .col-actions { width: 10%; min-width: 0; white-space: nowrap; }
   `,
 })
 export class CatalogPage implements OnInit {
@@ -84,6 +89,11 @@ export class CatalogPage implements OnInit {
     return this.session.hasPermission('template:manage');
   });
 
+  protected readonly canSeePatients = computed(() => {
+    this.session.user();
+    return this.session.hasPermission('patient:read');
+  });
+
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
   protected readonly entries = signal<TemplateCatalogEntry[]>([]);
@@ -102,6 +112,14 @@ export class CatalogPage implements OnInit {
       }
       return !text || e.code.toLowerCase().includes(text) || e.name.toLowerCase().includes(text);
     });
+  });
+
+  protected readonly applied = computed(() => this.activeFilter() !== 'all' || !!this.search().trim());
+  protected readonly summary = computed(() => {
+    const total = this.entries().length;
+    const noun = total === 1 ? 'plantilla' : 'plantillas';
+    const filter = { all: '', active: ' · Activas', inactive: ' · Inactivas' }[this.activeFilter()];
+    return this.applied() ? `${this.filtered().length} de ${total} ${noun}${filter}` : `${total} ${noun}`;
   });
 
   protected readonly uploadOpen = signal(false);

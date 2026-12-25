@@ -1,0 +1,93 @@
+<p class="back"><a [routerLink]="['/pacientes', id()]"><sn-icon name="arrow-left" /> Volver a la ficha del paciente</a></p>
+
+<div class="sn-page-head">
+  <div class="sn-page-head__title">
+    <h1 id="docs-title">Documentos del paciente</h1>
+    <app-document-patient [patientId]="id()" [fallbackName]="fallbackName()" />
+  </div>
+  @if (canIssue()) {
+    <div class="sn-page-head__actions">
+      <a class="sn-btn sn-btn--gold" [routerLink]="['/pacientes', id(), 'documentos', 'nuevo']">Nuevo documento</a>
+    </div>
+  }
+</div>
+
+@switch (status()) {
+  @case ('loading') {
+    <sn-state kind="loading" message="Cargando documentos…" />
+  }
+  @case ('error') {
+    <sn-state kind="error" [message]="loadError()" (retry)="load()" />
+  }
+  @default {
+    @if (items().length === 0) {
+      <sn-state kind="empty" message="Aún no hay documentos para este paciente."
+        [reason]="canIssue() ? 'Crea el primero: elegirás el formato y quiénes deben firmarlo.' : null">
+        <ng-container snAction>
+          @if (canIssue()) {
+            <a class="sn-btn sn-btn--ghost" [routerLink]="['/pacientes', id(), 'documentos', 'nuevo']">Crear documento</a>
+          }
+        </ng-container>
+      </sn-state>
+    } @else {
+      <sn-filter-bar role="search" [live]="true" [activeCount]="activeCount()">
+        <div class="sn-field sn-field--grow">
+          <label for="docs-q">Buscar por nombre del documento</label>
+          <input id="docs-q" type="search" autocomplete="off" [value]="search()" (input)="search.set($any($event.target).value)" />
+        </div>
+        <ng-template #filters>
+          <div class="sn-field">
+            <label for="docs-status">Estado</label>
+            <select id="docs-status" (change)="statusFilter.set($any($event.target).value)">
+              <option value="" [selected]="!statusFilter()">Todos</option>
+              @for (s of statuses(); track s) { <option [value]="s" [selected]="s === statusFilter()">{{ label(s) }}</option> }
+            </select>
+          </div>
+          @if (types().length > 0) {
+            <div class="sn-field">
+              <label for="docs-type">Tipo</label>
+              <select id="docs-type" (change)="typeFilter.set($any($event.target).value)">
+                <option value="" [selected]="!typeFilter()">Todos</option>
+                @for (t of types(); track t) { <option [value]="t" [selected]="t === typeFilter()">{{ classLabel[t] }}</option> }
+              </select>
+            </div>
+          }
+        </ng-template>
+      </sn-filter-bar>
+
+      <div class="summary">
+        <p role="status">{{ summary() }}</p>
+        @if (filtered() && visibleCount() > 0) {
+          <button type="button" class="sn-btn sn-btn--text" (click)="clearFilters()">Quitar filtros</button>
+        }
+      </div>
+
+      @if (visibleCount() === 0) {
+        <sn-state kind="empty" message="Ningún documento coincide con la búsqueda." reason="Revisa el texto o los filtros aplicados.">
+          <button snAction type="button" class="sn-btn sn-btn--ghost" (click)="clearFilters()">Quitar búsqueda y filtros</button>
+        </sn-state>
+      } @else {
+        <div class="list">
+          @for (g of groups(); track g.id) {
+            <section [attr.aria-labelledby]="'docs-' + g.id">
+              <h2 [id]="'docs-' + g.id">{{ g.label }} ({{ g.items.length }})</h2>
+              <ul>
+                @for (d of g.items; track d.id) {
+                  <li class="row">
+                    <div class="what">
+                      <a class="name" [routerLink]="['/pacientes', id(), 'documentos', d.id]">{{ d.templateName }}</a>
+                      <p>{{ detailText(d) }}</p>
+                    </div>
+                    <p class="date">{{ date(d) }}</p>
+                    <p class="state"><sn-status-badge [label]="label(d.status)" [tone]="tone(d.status)" /></p>
+                    <sn-icon class="go" name="chevron-right" />
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        </div>
+      }
+    }
+  }
+}

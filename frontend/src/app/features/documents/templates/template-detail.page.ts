@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { IconComponent } from '../../../shared/ui/icon.component';
+import { NoticeComponent } from '../../../shared/ui/notice.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -16,8 +18,19 @@ import { shortHash, versionStatusLabel, versionStatusTone } from './template-lab
 @Component({
   selector: 'app-template-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, RouterLink, NoticeComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './template-detail.page.html',
+  styles: `
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-1) var(--sn-space-2); overflow-wrap: anywhere; }
+    .sn-cards { gap: 0; background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); overflow: hidden; }
+    .sn-cards > li { padding: var(--sn-space-3) var(--sn-space-4); }
+    .sn-cards > li + li { border-top: 1px solid var(--sn-border); }
+    .sn-cards p { margin: var(--sn-space-1) 0; font-size: var(--sn-fs-md); overflow-wrap: anywhere; }
+    .sn-cards .sn-btn { margin-top: var(--sn-space-2); }
+    .ver__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sn-space-1) var(--sn-space-3); }
+    .ver__head h3 { margin: 0; font-size: var(--sn-fs-base); }
+    .sub { display: block; font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+  `,
 })
 export class TemplateDetailPage implements OnInit {
   private readonly api = inject(DocumentsApi);

@@ -53,6 +53,9 @@ export class DocumentSelectionsComponent {
 
   protected readonly pendingRequired = computed(() => this.selections().filter((g) => g.required && g.confirmed.length === 0));
 
+  /** There are marks the dentist has not confirmed yet: leaving the page would lose them. */
+  readonly unconfirmed = computed(() => this.editable() && this.selections().some((g) => !!this.drafts()[g.key] && this.isDirty(g)));
+
   protected draft(g: SelectionView): Draft {
     return this.drafts()[g.key] ?? { codes: [], other: '' };
   }

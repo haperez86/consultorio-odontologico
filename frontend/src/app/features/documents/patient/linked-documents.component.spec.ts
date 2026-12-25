@@ -144,7 +144,10 @@ describe('LinkedDocumentsComponent', () => {
     // Viewing must not be recorded as a download.
     expect(r1.request.params.get('disposition')).toBe('inline');
     r1.flush(new Blob(['x']));
-    expect(open).toHaveBeenCalledWith('blob:x', '_blank', 'noopener');
+    // R5.1: dentro de la aplicación, para que el bloqueo de sesión lo retire; nunca en otra pestaña.
+    fixture.detectChanges();
+    expect(open).not.toHaveBeenCalled();
+    expect(el.querySelector('[role="dialog"] iframe')?.getAttribute('src')).toBe('blob:x');
 
     view(cards[1]).click();
     const r2 = http.expectOne((r) => r.url === '/api/patient-documents/d2/pdf');

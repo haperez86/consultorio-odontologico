@@ -1,5 +1,6 @@
 import { BadgeTone } from '../../../shared/ui/status-badge.component';
-import { ApprovalState, DocumentStatus } from '../document.models';
+import { formatDay } from '../../../shared/util/format';
+import { ApprovalState, DocumentStatus, DocumentSummary } from '../document.models';
 
 /** Tono de la insignia según el estado del documento (siempre acompañado de texto e icono). */
 export function statusTone(status: DocumentStatus | string): BadgeTone {
@@ -21,6 +22,24 @@ export function statusTone(status: DocumentStatus | string): BadgeTone {
 
 /** Estados en los que el documento todavía espera firmas. */
 export const OPEN_STATUSES: readonly string[] = ['PENDIENTE_FIRMA', 'ENVIADO', 'VISTO', 'PARCIALMENTE_FIRMADO'];
+
+/** Agrupación de la lista: solo ordena los estados existentes, no agrega ninguno. */
+export const DOCUMENT_GROUPS: readonly { id: string; label: string; statuses: readonly string[] }[] = [
+  { id: 'open', label: 'Por completar', statuses: ['BORRADOR', ...OPEN_STATUSES] },
+  { id: 'signed', label: 'Firmados', statuses: ['FIRMADO'] },
+  { id: 'closed', label: 'Sin vigencia', statuses: ['RECHAZADO', 'EXPIRADO', 'ANULADO', 'SUPERADO'] },
+];
+
+/** La fecha que importa según el estado. */
+export function documentDate(d: Pick<DocumentSummary, 'status' | 'createdAt' | 'issuedAt' | 'completedAt' | 'annulledAt'>): string {
+  if (d.status === 'ANULADO' && d.annulledAt) {
+    return `Anulado el ${formatDay(d.annulledAt)}`;
+  }
+  if (d.status === 'FIRMADO' && d.completedAt) {
+    return `Firmado el ${formatDay(d.completedAt)}`;
+  }
+  return d.issuedAt ? `Emitido el ${formatDay(d.issuedAt)}` : `Creado el ${formatDay(d.createdAt)}`;
+}
 
 export const EVENT_LABEL: Record<string, string> = {
   CREATED: 'Borrador creado',

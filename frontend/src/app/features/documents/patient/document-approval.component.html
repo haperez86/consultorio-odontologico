@@ -17,10 +17,17 @@
   </dl>
 
   <h3>Vista previa del PDF completo</h3>
-  @if (pdfSafe(); as safe) {
-    <iframe class="appr__pdf" [src]="safe" title="Vista previa del PDF diligenciado" data-testid="approval-pdf"></iframe>
-    @if (pdfLink(); as link) {
-      <p><a class="sn-btn sn-btn--ghost appr__open" [href]="link" target="_blank" rel="noopener">Abrir PDF</a></p>
+  @if (pdf(); as blob) {
+    <sn-pdf-frame [class.appr__pdf]="canShowPdf" [blob]="blob" label="Vista previa del PDF diligenciado" data-testid="approval-pdf">
+      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="downloadRequested.emit()">Descargar PDF emitido</button>
+    </sn-pdf-frame>
+    @if (canShowPdf) {
+      <p><button type="button" class="sn-btn sn-btn--ghost" (click)="enlarged.set(true)">Ampliar PDF</button></p>
+    }
+    @if (enlarged()) {
+      <sn-sheet heading="PDF diligenciado" [wide]="true" (closed)="enlarged.set(false)">
+        <sn-pdf-frame [blob]="blob" label="PDF diligenciado ampliado" data-testid="pdf-viewer" />
+      </sn-sheet>
     }
   } @else if (pdfError(); as text) {
     <p class="sn-alert" role="alert">{{ text }}</p>
@@ -115,7 +122,7 @@
       </dl>
       @if (checkedKeys(cur).length > 0) {
         <p class="sn-hint">Confirmaciones registradas: {{ checkedKeys(cur).length }}</p>
-        <ul class="appr__list">@for (k of checkedKeys(cur); track k) { <li><span aria-hidden="true">✔</span> {{ checklistLabel(k) }}</li> }</ul>
+        <ul class="appr__list">@for (k of checkedKeys(cur); track k) { <li><sn-icon name="check" /> {{ checklistLabel(k) }}</li> }</ul>
       }
     </div>
   }

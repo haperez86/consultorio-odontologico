@@ -11,7 +11,6 @@ import {
   DocumentSummary,
   FidelityVerification,
   FieldInput,
-  LinkIssued,
   PatientDocument,
   PublicLinkInfo,
   RuleInput,
@@ -227,14 +226,6 @@ export class DocumentsApi {
 
   rejectInPerson(id: string, participantId: string, reason: string | null): Observable<SignResult> {
     return this.http.post<SignResult>(`${this.docs}/${id}/participants/${participantId}/reject`, { reason });
-  }
-
-  createLink(id: string, participantId: string): Observable<LinkIssued> {
-    return this.http.post<LinkIssued>(`${this.docs}/${id}/participants/${participantId}/signing-link`, {});
-  }
-
-  revokeLink(id: string, participantId: string): Observable<void> {
-    return this.http.delete<void>(`${this.docs}/${id}/participants/${participantId}/signing-link`);
   }
 
   revokeDecision(id: string, key: string, reason: string): Observable<PatientDocument> {

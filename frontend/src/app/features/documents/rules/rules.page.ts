@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
+import { IconComponent } from '../../../shared/ui/icon.component';
+import { NoticeComponent } from '../../../shared/ui/notice.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -28,7 +30,7 @@ export const CONDITION_LABEL: Record<RuleCondition, string> = {
 @Component({
   selector: 'app-rules-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, ReactiveFormsModule, RouterLink, NoticeComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './rules.page.html',
 })
 export class RulesPage implements OnInit {

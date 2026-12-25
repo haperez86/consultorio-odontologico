@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../../core/navigation/while-open';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { SessionService } from '../../../core/auth/session.service';
+import { IconComponent } from '../../../shared/ui/icon.component';
+import { NoticeComponent } from '../../../shared/ui/notice.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
@@ -27,6 +31,7 @@ import {
   TemplateSignerView,
 } from '../document.models';
 import { DocumentsApi } from '../documents-api.service';
+import { DocumentPatientComponent } from './document-patient.component';
 
 const LEVEL_LABEL: Record<string, string> = {
   REQUIRED: 'Requerido',
@@ -41,11 +46,17 @@ const LEVEL_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-new-document-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PlanItemFormComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [DocumentPatientComponent, IconComponent, NoticeComponent, RouterLink, PlanItemFormComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   template: `
-    <p><a [routerLink]="['/pacientes', id(), 'documentos']">← Volver a los documentos</a></p>
+    <p class="back"><a [routerLink]="['/pacientes', id(), 'documentos']"><sn-icon name="arrow-left" /> Volver a los documentos</a></p>
     <div class="sn-page-head">
-      <h1>Nuevo documento</h1>
+      <div class="sn-page-head__title">
+        <h1>Nuevo documento</h1>
+        @if (patient(); as p) {
+          <app-document-patient [patientId]="p.id" [patient]="p" />
+          @if (p.minor) { <p class="sn-hint">Menor de edad: necesita un representante legal registrado.</p> }
+        }
+      </div>
     </div>
 
     @switch (status()) {
@@ -56,14 +67,10 @@ const LEVEL_LABEL: Record<string, string> = {
         <sn-state kind="error" [message]="loadError()" (retry)="load()" />
       }
       @default {
-        @if (patient(); as p) {
-          <p class="sn-hint">
-            Paciente: <strong>{{ p.firstName }} {{ p.lastName }}</strong>
-            @if (p.minor) { · menor de edad: necesita un representante legal registrado }
-          </p>
-        }
         @if (formError(); as text) {
-          <div class="sn-alert" role="alert">{{ text }}</div>
+          <div class="sn-feedback">
+            <sn-notice tone="danger" class="sn-alert" role="alert"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="formError.set(null)">Cerrar aviso</button></sn-notice>
+          </div>
         }
 
         <form class="sn-form-page" (submit)="$event.preventDefault(); submit()" novalidate>
@@ -133,7 +140,7 @@ const LEVEL_LABEL: Record<string, string> = {
                 <sn-state kind="empty" message="No hay formatos vigentes para emitir con esos servicios." />
               }
               @for (t of offered(); track t.templateId) {
-                <label class="sn-item-card tpl" [class.tpl--on]="templateId() === t.templateId" [class.tpl--off]="!t.issuable">
+                <label class="tpl" [class.tpl--on]="templateId() === t.templateId" [class.tpl--off]="!t.issuable">
                   <input
                     type="radio"
                     name="template"
@@ -179,7 +186,7 @@ const LEVEL_LABEL: Record<string, string> = {
                         }
                         @case ('WITNESS') {
                           @if (!s.required) {
-                            <label class="sn-field sn-field--inline">
+                            <label class="sn-check">
                               <input type="checkbox" [checked]="includeWitness()" (change)="includeWitness.set(!includeWitness())" />
                               Incluir testigo
                             </label>
@@ -225,13 +232,13 @@ const LEVEL_LABEL: Record<string, string> = {
                       @if (representatives().length === 0) {
                         <p class="sn-notice" role="alert">
                           El paciente es menor y no tiene representante activo.
-                          <a [routerLink]="['/pacientes', id()]">Registrarlo en la ficha</a>.
+                          <a class="sn-link" [routerLink]="['/pacientes', id()]">Registrarlo en la ficha</a>
                         </p>
                       } @else {
                         @if (!hasValidRepresentative()) {
                           <p class="sn-notice" role="alert" data-testid="no-valid-rep">
                             Ningún representante tiene la representación vigente. No se puede crear el documento.
-                            <a [routerLink]="['/pacientes', id()]">Actualizar su vigencia o registrar otro representante en la ficha</a>.
+                            <a class="sn-link" [routerLink]="['/pacientes', id()]">Actualizar su vigencia o registrar otro representante en la ficha</a>
                           </p>
                         }
                         <div class="sn-field">
@@ -287,15 +294,18 @@ const LEVEL_LABEL: Record<string, string> = {
     }
   `,
   styles: `
-    .tpl { display: flex; gap: var(--sn-space-3); align-items: flex-start; cursor: pointer; }
-    .tpl--on { border-color: var(--sn-gold); background: var(--sn-gold-soft); }
+    .back { margin: 0 0 var(--sn-space-1); }
+    .tpl { display: flex; gap: var(--sn-space-3); align-items: flex-start; min-height: 3.25rem; padding: var(--sn-space-3); cursor: pointer; }
+    .tpl + .tpl { border-top: 1px solid var(--sn-border); }
+    .tpl--on { background: var(--sn-gold-soft); box-shadow: inset 3px 0 0 var(--sn-gold); }
     .tpl--off { opacity: 0.65; cursor: not-allowed; }
     .tpl input { margin-top: 0.3rem; inline-size: 1.25rem; block-size: 1.25rem; flex-shrink: 0; }
-    .tpl__body { display: grid; gap: var(--sn-space-1); }
+    .tpl__body { display: grid; justify-items: start; gap: var(--sn-space-1); min-width: 0; overflow-wrap: anywhere; }
     .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-4); }
+    .plain > li > sn-status-badge { margin-inline: var(--sn-space-2); }
     .reps { list-style: none; margin: var(--sn-space-2) 0 0; padding: 0; display: grid; gap: var(--sn-space-1); }
     .reps li { display: flex; flex-wrap: wrap; gap: var(--sn-space-1); align-items: center; }
-    .sn-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--sn-space-2); }
+    .sn-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
     /* Service filter chips are tappable controls: keep the 44 px touch target outside desktop-with-pointer. */
     .sn-chips .sn-chip { min-height: 44px; }
     @media (min-width: 1024px) and (pointer: fine) {
@@ -304,6 +314,7 @@ const LEVEL_LABEL: Record<string, string> = {
   `,
 })
 export class NewDocumentPage implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(DocumentsApi);
   private readonly patientsApi = inject(PatientsApi);
   private readonly servicesApi = inject(ServicesApi);
@@ -461,7 +472,7 @@ export class NewDocumentPage implements OnInit {
       catalog: this.api.catalog(),
       services: this.servicesApi.list(true),
       representatives: this.patientsApi.representatives(this.id()),
-    }).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ patient, catalog, services, representatives }) => {
         this.patient.set(patient);
         this.catalog.set(catalog);
@@ -486,7 +497,7 @@ export class NewDocumentPage implements OnInit {
    * Eligible items need an open item (PENDIENTE/EN_CURSO) AND an open plan (PROPUESTO/EN_CURSO).
    */
   private loadPlanItems(done?: (items: LinkableItem[]) => void): void {
-    this.clinicalApi.plans(this.id()).subscribe({
+    this.clinicalApi.plans(this.id()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       error: () => {
         this.plansLoaded.set(false);
         done?.([]);
@@ -501,7 +512,7 @@ export class NewDocumentPage implements OnInit {
           done?.([]);
           return;
         }
-        forkJoin(open.map((p) => this.clinicalApi.plan(this.id(), p.id).pipe(catchError(() => of(null))))).subscribe((details) => {
+        forkJoin(open.map((p) => this.clinicalApi.plan(this.id(), p.id).pipe(catchError(() => of(null))))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((details) => {
           const items: LinkableItem[] = [];
           for (const plan of details.filter((d): d is PlanDetailRef => d !== null)) {
             if (!NewDocumentPage.PLAN_OPEN.includes(plan.status)) {
@@ -554,7 +565,7 @@ export class NewDocumentPage implements OnInit {
       : this.plansApi.create(this.id(), { title: value.planTitle ?? '', items: [value.body] });
     this.registerBusy.set(true);
     this.registerError.set(null);
-    request.subscribe({
+    request.pipe(whileOpen(this.destroyRef)).subscribe({
       next: () => {
         this.registerBusy.set(false);
         this.registering.set(false);
@@ -583,7 +594,7 @@ export class NewDocumentPage implements OnInit {
       this.set.set(null);
       return;
     }
-    this.api.resolveSet(this.id(), this.serviceIds()).subscribe({
+    this.api.resolveSet(this.id(), this.serviceIds()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (ds) => this.set.set(ds),
       error: (err) => this.formError.set(errorMessage(err, 'No se pudo calcular el conjunto documental.')),
     });
@@ -595,7 +606,7 @@ export class NewDocumentPage implements OnInit {
     if (!needed) {
       return;
     }
-    this.api.professionalStatus().subscribe({
+    this.api.professionalStatus().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (status) => this.professional.set(status),
       error: () => this.professional.set(null), // unknown: the server still refuses to issue without a verified profile
     });
@@ -612,7 +623,7 @@ export class NewDocumentPage implements OnInit {
       return;
     }
     this.signersStatus.set('loading');
-    this.api.version(templateId, versionId).subscribe({
+    this.api.version(templateId, versionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (detail) => {
         this.signers.set(detail.signers);
         this.signersStatus.set('ready');
@@ -627,7 +638,7 @@ export class NewDocumentPage implements OnInit {
 
   protected submit(): void {
     const tpl = this.templateId();
-    if (!tpl || !this.canSubmit()) {
+    if (!tpl || !this.canSubmit() || this.busy()) {
       return;
     }
     const participants: ParticipantInput[] = [];
@@ -659,10 +670,11 @@ export class NewDocumentPage implements OnInit {
         documentSetId: null,
         participants,
       })
+      .pipe(whileOpen(this.destroyRef))
       .subscribe({
         next: (doc) => {
           this.busy.set(false);
-          void this.router.navigate(['/pacientes', this.id(), 'documentos', doc.id]);
+          void this.router.navigate(['/pacientes', this.id(), 'documentos', doc.id], { info: { documentCreated: true } });
         },
         error: (err) => {
           this.busy.set(false);

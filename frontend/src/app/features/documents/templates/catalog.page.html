@@ -2,6 +2,7 @@
   <div class="sn-page-head__title">
     <h1 id="catalog-title">Plantillas documentales</h1>
     <p class="sn-page-head__sub">Formatos aprobados por el odontólogo responsable para consentimientos y autorizaciones.</p>
+    <p class="sn-page-head__sub">Los documentos de cada paciente están en su ficha.@if (canSeePatients()) {&ngsp;<a class="sn-link" routerLink="/pacientes">Ir a Pacientes</a> }</p>
   </div>
   <div class="sn-page-head__actions">
     @if (canManage()) {
@@ -11,20 +12,22 @@
   </div>
 </div>
 
-<div class="sn-toolbar" role="search">
+<sn-filter-bar role="search" [live]="true" [activeCount]="activeFilter() === 'all' ? 0 : 1">
   <div class="sn-field sn-field--grow">
     <label for="tpl-search">Buscar por código o nombre</label>
     <input id="tpl-search" type="search" autocomplete="off" [value]="search()" (input)="search.set($any($event.target).value)" />
   </div>
-  <div class="sn-field">
-    <label for="tpl-active">Mostrar</label>
-    <select id="tpl-active" [value]="activeFilter()" (change)="activeFilter.set($any($event.target).value)">
-      <option value="all">Todas</option>
-      <option value="active">Activas</option>
-      <option value="inactive">Inactivas</option>
-    </select>
-  </div>
-</div>
+  <ng-template #filters>
+    <div class="sn-field">
+      <label for="tpl-active">Mostrar</label>
+      <select id="tpl-active" [value]="activeFilter()" (change)="activeFilter.set($any($event.target).value)">
+        <option value="all">Todas</option>
+        <option value="active">Activas</option>
+        <option value="inactive">Inactivas</option>
+      </select>
+    </div>
+  </ng-template>
+</sn-filter-bar>
 
 @switch (status()) {
   @case ('loading') {
@@ -35,14 +38,21 @@
   }
   @default {
     @if (entries().length === 0) {
-      <sn-state kind="empty" message="Aún no hay plantillas cargadas. Sube la primera para empezar a emitir documentos." />
+      <sn-state kind="empty" message="Aún no hay plantillas cargadas. Sube la primera para empezar a emitir documentos.">
+        <ng-container snAction>@if (canManage()) { <button type="button" class="sn-btn sn-btn--ghost" (click)="openUpload()">Subir plantilla</button> }</ng-container>
+      </sn-state>
     } @else if (filtered().length === 0) {
-      <sn-state kind="empty" message="Ninguna plantilla coincide con la búsqueda." />
+      <sn-state kind="empty" message="Ninguna plantilla coincide con la búsqueda." reason="Revisa el texto o el filtro «Mostrar».">
+        <button snAction type="button" class="sn-btn sn-btn--ghost" (click)="search.set(''); activeFilter.set('all')">Quitar búsqueda y filtros</button>
+      </sn-state>
     } @else {
-      <p class="sn-hint" aria-live="polite">{{ filtered().length }} {{ filtered().length === 1 ? 'plantilla' : 'plantillas' }}</p>
+      <div class="count">
+        <p role="status">{{ summary() }}</p>
+        @if (applied()) { <button type="button" class="sn-btn sn-btn--text" (click)="search.set(''); activeFilter.set('all')">Quitar filtros</button> }
+      </div>
       <ul class="sn-cards" aria-labelledby="catalog-title">
         @for (t of filtered(); track t.id) {
-          <li class="sn-item-card tpl">
+          <li class="tpl">
             <div class="tpl__head">
               <div class="tpl__title">
                 <h2>{{ t.name }}</h2>
@@ -53,7 +63,7 @@
             <dl class="tpl__versions">
               <div>
                 <dt>Versión vigente</dt>
-                <dd>@if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { <strong>{{ t.currentVersionNo }}</strong> <span class="sn-hint">(aprobada el {{ formatDate(t.approvedAt) }})</span> }</dd>
+                <dd>@if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { <strong>{{ t.currentVersionNo }}</strong><span class="sub">Aprobada el {{ formatDate(t.approvedAt) }}</span> }</dd>
               </div>
               <div>
                 <dt>Última versión</dt>
@@ -64,7 +74,7 @@
             </dl>
             @if (link(t); as target) {
               <div class="tpl__actions">
-                <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="target" [attr.aria-label]="'Abrir ' + t.name">Abrir</a>
+                <a class="sn-btn sn-btn--ghost" [routerLink]="target" [attr.aria-label]="'Abrir ' + t.name">Abrir</a>
               </div>
             }
           </li>
@@ -76,30 +86,26 @@
           <caption class="sn-visually-hidden">Catálogo de plantillas documentales</caption>
           <thead>
             <tr>
-              <th scope="col" class="c-code">Código</th>
-              <th scope="col" class="c-name">Nombre</th>
-              <th scope="col" class="c-class">Clase</th>
+              <th scope="col" class="c-name">Plantilla</th>
+              <th scope="col" class="c-class">Tipo</th>
               <th scope="col" class="c-status">Estado</th>
               <th scope="col" class="c-num">Versión vigente</th>
               <th scope="col" class="c-last">Última versión</th>
-              <th scope="col" class="c-date">Aprobada</th>
               <th scope="col" class="col-actions">Acciones</th>
             </tr>
           </thead>
           <tbody>
             @for (t of filtered(); track t.id) {
               <tr>
-                <th scope="row">{{ t.code }}</th>
-                <td>{{ t.name }}</td>
+                <th scope="row">{{ t.name }}<span class="sub">{{ t.code }}</span></th>
                 <td>{{ classLabel[t.docClass] }}</td>
                 <td><sn-status-badge [label]="t.active ? 'Activa' : 'Inactiva'" [tone]="t.active ? 'ok' : 'muted'" /></td>
-                <td>@if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { {{ t.currentVersionNo }} }</td>
+                <td>@if (t.currentVersionNo === null) { <span class="sn-na">Ninguna</span> } @else { {{ t.currentVersionNo }}<span class="sub">Aprobada el {{ formatDate(t.approvedAt) }}</span> }</td>
                 <td>
                   @if (t.latestVersionNo === null) { <span class="sn-na">Sin versiones</span> } @else {
                     {{ t.latestVersionNo }} <sn-status-badge [label]="statusLabel(t.latestStatus)" [tone]="statusTone(t.latestStatus)" />
                   }
                 </td>
-                <td>{{ formatDate(t.approvedAt) }}</td>
                 <td class="col-actions">
                   @if (link(t); as target) {
                     <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="target" [attr.aria-label]="'Abrir ' + t.name">Abrir</a>

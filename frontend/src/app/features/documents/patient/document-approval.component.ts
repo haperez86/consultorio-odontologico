@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
-import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { IconComponent } from '../../../shared/ui/icon.component';
+import { PdfFrameComponent, canShowPdf } from '../../../shared/ui/pdf-frame.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
@@ -24,16 +25,14 @@ export const MAX_REASON = 500;
 @Component({
   selector: 'app-document-approval',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SheetComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, PdfFrameComponent, SheetComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './document-approval.component.html',
   styleUrl: './document-approval.component.scss',
 })
-export class DocumentApprovalComponent implements OnDestroy {
-  private readonly sanitizer = inject(DomSanitizer);
-
+export class DocumentApprovalComponent {
   readonly doc = input.required<PatientDocument>();
   readonly approval = input.required<ApprovalView>();
-  /** Issued (filled) PDF fetched by the container through the authenticated HTTP client; shown only as a blob URL. */
+  /** Issued (filled) PDF fetched by the container through the authenticated HTTP client; shown only inside the page. */
   readonly pdf = input<Blob | null>(null);
   readonly pdfError = input<string | null>(null);
   readonly history = input<TrailEntry[] | null>(null);
@@ -45,6 +44,7 @@ export class DocumentApprovalComponent implements OnDestroy {
   readonly approved = output<Record<string, boolean>>();
   readonly returned = output<string>();
   readonly historyRequested = output<void>();
+  readonly downloadRequested = output<void>();
 
   protected readonly formatDateTime = formatDateTime;
   protected readonly minReason = MIN_REASON;
@@ -57,9 +57,8 @@ export class DocumentApprovalComponent implements OnDestroy {
   /** Every box starts unchecked and is cleared whenever the backend sends a new approval view. */
   protected readonly checked = linkedSignal<ApprovalView, Record<string, boolean>>({ source: this.approval, computation: () => ({}) });
 
-  protected readonly pdfUrl = signal<string | null>(null);
-  protected readonly pdfSafe = signal<SafeResourceUrl | null>(null);
-  protected readonly pdfLink = signal<SafeUrl | null>(null);
+  protected readonly canShowPdf = canShowPdf();
+  protected readonly enlarged = signal(false);
 
   protected readonly checkedCount = computed(() => this.approval().checklist.filter((i) => this.checked()[i.key]).length);
   protected readonly allChecked = computed(() => this.checkedCount() === this.approval().checklist.length && this.approval().checklist.length > 0);
@@ -100,24 +99,6 @@ export class DocumentApprovalComponent implements OnDestroy {
       .filter((k) => ev[k] !== undefined && ev[k] !== null)
       .map((k) => ({ label: EVIDENCE_LABEL[k], value: String(ev[k]) }));
   });
-
-  constructor() {
-    effect(() => {
-      const blob = this.pdf();
-      untracked(() => this.release());
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        this.pdfUrl.set(url);
-        // Only this self-created blob URL is trusted; nothing from the backend reaches the sanitizer bypass.
-        this.pdfSafe.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
-        this.pdfLink.set(this.sanitizer.bypassSecurityTrustUrl(url));
-      }
-    });
-  }
-
-  ngOnDestroy(): void {
-    this.release();
-  }
 
   protected stateLabel(): string {
     return APPROVAL_LABEL[this.approval().state];
@@ -178,15 +159,5 @@ export class DocumentApprovalComponent implements OnDestroy {
 
   protected checkedKeys(entry: TrailEntry): string[] {
     return Object.keys(entry.checklist ?? {}).filter((k) => entry.checklist[k]);
-  }
-
-  private release(): void {
-    const url = this.pdfUrl();
-    if (url) {
-      URL.revokeObjectURL(url);
-    }
-    this.pdfUrl.set(null);
-    this.pdfSafe.set(null);
-    this.pdfLink.set(null);
   }
 }

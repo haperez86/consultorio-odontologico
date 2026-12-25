@@ -398,16 +398,6 @@ export interface SignResult {
   participantStatus: ParticipantStatus;
 }
 
-export interface LinkIssued {
-  linkId: string;
-  participantId: string;
-  expiresAt: string;
-  delivery: 'SIMULATED' | string;
-  /** Solo se devuelve mientras el envío es simulado (F4 enviará el enlace por el canal real). */
-  token: string | null;
-  otp: string | null;
-}
-
 export interface SessionInput {
   sessionDate: string;
   procedureText: string;

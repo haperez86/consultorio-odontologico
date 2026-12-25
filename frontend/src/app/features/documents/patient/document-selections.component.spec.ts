@@ -154,7 +154,11 @@ describe('Selecciones en el detalle del documento', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // La lista y el detalle consultan además el catálogo para nombrar el tipo (se comprueba en documents-redesign.spec.ts).
+    http.match('/api/document-templates');
+    http.verify();
+  });
 
   it('confirma con PUT /selections y bloquea emitir mientras falte un grupo requerido', () => {
     const { fixture, el } = open(['document:issue', 'document:read'], doc());

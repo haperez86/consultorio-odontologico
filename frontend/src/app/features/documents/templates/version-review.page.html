@@ -1,4 +1,4 @@
-<p><a class="sn-link" [routerLink]="backLink()">← Volver a la plantilla</a></p>
+<p><a class="sn-link" [routerLink]="backLink()"><sn-icon name="arrow-left" /> Volver a la plantilla</a></p>
 
 @switch (state()) {
   @case ('loading') {
@@ -34,7 +34,7 @@
           <div><dt>Aprobada por</dt><dd>{{ d.version.approvedByName ?? '—' }}@if (d.version.approvedAt) { <small>{{ formatDateTime(d.version.approvedAt) }}</small> }</dd></div>
         </dl>
         <details class="tech">
-          <summary>Huellas digitales (SHA-256)</summary>
+          <summary><sn-icon name="chevron-right" />Huellas digitales (SHA-256)</summary>
           <p class="tech__row"><span>Huella original</span> <code [title]="d.version.originalSha256">{{ shortHash(d.version.originalSha256) }}</code></p>
           <p class="tech__row"><span>Huella del contenido</span> <code [title]="d.version.contentSha256">{{ shortHash(d.version.contentSha256) }}</code></p>
           <p class="sn-hint">Pasa el cursor sobre una huella para ver el valor completo.</p>
@@ -45,20 +45,22 @@
         <div class="sn-alert" role="alert">El contenido guardado no coincide con su huella. No apruebes esta versión y avisa al administrador.</div>
       }
 
-      <div aria-live="polite">
-        @if (message(); as text) {
-          <div class="sn-notice" role="status">{{ text }}</div>
+      <div class="sn-feedback">
+        <div aria-live="polite">
+          @if (message(); as text) {
+            <sn-notice tone="ok" role="status"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="message.set(null)">Cerrar aviso</button></sn-notice>
+          }
+        </div>
+        @if (actionError(); as text) {
+          <sn-notice tone="danger" class="sn-alert" role="alert"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="actionError.set(null)">Cerrar aviso</button></sn-notice>
         }
       </div>
-      @if (actionError(); as text) {
-        <div class="sn-alert" role="alert">{{ text }}</div>
-      }
 
       <section class="fidelity" aria-labelledby="fidelity-title">
         <h2 id="fidelity-title">Mapa de campos y PDF base</h2>
         @if (d.fidelity; as fi) {
           <p [class]="'fidelity__state fidelity__state--' + fidelityView[fi.state].tone">
-            <span aria-hidden="true">{{ fidelityView[fi.state].icon }}</span> {{ fidelityView[fi.state].label }}
+            <sn-icon [name]="fidelityView[fi.state].icon" /> {{ fidelityView[fi.state].label }}
           </p>
           @if (fi.state === 'LEGACY') {
             <p class="sn-hint">Esta versión no es autónoma: su mapa solo existe en un directorio transitorio del servidor. Adjunta el mapa para guardarlo con la versión.</p>
@@ -121,7 +123,7 @@
           <ul class="fidelity__checks">
             @for (c of checks; track c.name) {
               <li [class.fail]="!c.ok">
-                <span aria-hidden="true">{{ c.ok ? '✔' : '✖' }}</span>
+                <sn-icon [name]="c.ok ? 'check' : 'x'" />
                 <strong>{{ c.name }}</strong>: {{ c.ok ? 'Correcto' : 'Falla' }} — {{ c.detail }}
               </li>
             }

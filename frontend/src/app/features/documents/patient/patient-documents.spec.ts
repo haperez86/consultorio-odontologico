@@ -62,7 +62,11 @@ describe('Documentos del paciente', () => {
     signInWith(permissions);
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // La lista y el detalle consultan además el catálogo para nombrar el tipo (se comprueba en documents-redesign.spec.ts).
+    http.match('/api/document-templates');
+    http.verify();
+  });
 
   describe('lista', () => {
     function open(permissions: string[]) {
@@ -547,7 +551,7 @@ describe('Documentos del paciente', () => {
         return { fixture, el: fixture.nativeElement as HTMLElement };
       }
 
-      it('pendiente de revisión: muestra la sección, oculta «Firmar» y «Generar enlace» y explica el motivo', () => {
+      it('pendiente de revisión: muestra la sección, oculta «Firmar» y explica el motivo', () => {
         const { el } = load(['document:read', 'document:issue', 'document:sign'], pending());
         expect(el.textContent).toContain('Revisión y aprobación profesional');
         expect(el.querySelector('[data-testid="signing-blocked"]')!.textContent).toContain('Pendiente de revisión del odontólogo.');
@@ -571,7 +575,7 @@ describe('Documentos del paciente', () => {
         fixture.detectChanges();
         expect(el.textContent).toContain('Documento aprobado para firma.');
         expect(el.textContent).toContain('Firmar en persona');
-        expect(el.textContent).toContain('Generar enlace de firma');
+        expect(el.textContent).not.toContain('Generar enlace de firma');
         expect(el.querySelector('[data-testid="signing-blocked"]')).toBeNull();
       });
 
@@ -618,7 +622,7 @@ describe('Documentos del paciente', () => {
         const { el } = load(['document:read', 'document:sign'], approvalView());
         expect(el.textContent).not.toContain('Revisión y aprobación profesional');
         expect(el.textContent).toContain('Firmar en persona');
-        expect(el.textContent).toContain('Generar enlace de firma');
+        expect(el.textContent).not.toContain('Generar enlace de firma');
       });
     });
 
@@ -662,7 +666,24 @@ describe('Documentos del paciente', () => {
       TestBed.resetTestingModule();
       const open2 = open(['document:read', 'document:sign'], document({ status: 'PENDIENTE_FIRMA' }));
       expect(open2.el.textContent).toContain('Firmar en persona');
-      expect(open2.el.textContent).toContain('Generar enlace de firma');
+      expect(open2.el.textContent).not.toContain('Generar enlace de firma');
+    });
+
+    it('la firma remota no está disponible: el personal no puede pedir ni ver enlaces o códigos, y se le explica la alternativa', () => {
+      const { el } = open(['document:read', 'document:issue', 'document:sign'], document({ status: 'PENDIENTE_FIRMA' }));
+      expect(el.querySelector('[data-testid="remote-unavailable"]')!.textContent).toContain('La firma remota no está disponible');
+      const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+      expect(labels.filter((l) => /enlace|código/i.test(l))).toEqual([]);
+      http.expectNone((r) => r.url.includes('signing-link'));
+    });
+
+    it('sin document:sign o con el documento en borrador no se menciona la firma remota', () => {
+      const reader = open(['document:read'], document({ status: 'PENDIENTE_FIRMA' }));
+      expect(reader.el.querySelector('[data-testid="remote-unavailable"]')).toBeNull();
+      http.verify();
+      TestBed.resetTestingModule();
+      const draft = open(['document:read', 'document:issue', 'document:sign'], document({ status: 'BORRADOR' }));
+      expect(draft.el.querySelector('[data-testid="remote-unavailable"]')).toBeNull();
     });
 
     it('un documento firmado no ofrece editar ni firmar; permite descargar, verificar y revocar autorizaciones', () => {
@@ -794,7 +815,7 @@ describe('Documentos del paciente', () => {
         ['INACTIVA', 'Representación inactiva'],
       ];
       for (const [state, label] of cases) {
-        it(`estado ${state}: insignia con texto, aviso del backend y firma/enlace deshabilitados`, () => {
+        it(`estado ${state}: insignia con texto, aviso del backend y firma deshabilitada`, () => {
           const msg = 'Mensaje del backend sintetico para ' + state;
           const { el } = open(['document:read', 'document:sign'], withRep('PENDING', representation({ state, valid: false, message: msg }), 'PENDIENTE_FIRMA'));
           expect(el.querySelector('[data-testid="representation"]')!.textContent).toContain(label);
@@ -802,7 +823,6 @@ describe('Documentos del paciente', () => {
           expect(alert.getAttribute('role')).toBe('alert');
           expect(alert.textContent).toContain(msg);
           expect(btn(el, 'Firmar en persona')!.disabled).toBe(true);
-          expect(btn(el, 'Generar enlace de firma')!.disabled).toBe(true);
         });
       }
 
@@ -900,7 +920,7 @@ describe('Documentos del paciente', () => {
         expect(missing.textContent).toContain('Dientes comprometidos');
         expect(missing.textContent).toContain('Sin dato');
         expect(confirmed.textContent).not.toContain('Clase molar');
-        expect(block.querySelector('a')!.getAttribute('href')).toBe('/pacientes/p1/historia');
+        expect(block.querySelector('a')!.getAttribute('href')).toBe('/pacientes/p1/historia?seccion=ortodoncia');
         expect(el.textContent).not.toContain('Sonrisa');
       });
 

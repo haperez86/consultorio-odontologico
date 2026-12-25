@@ -107,7 +107,7 @@
 
     <div class="ld__actions">
       @if (officialFile(d)) {
-        <button type="button" class="sn-btn sn-btn--sm" [disabled]="fileState(d.id).busy" (click)="view(d)">
+        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="fileState(d.id).busy" (click)="view(d)">
           Ver PDF<span class="sn-visually-hidden"> de {{ d.templateName }}</span>
         </button>
         <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="fileState(d.id).busy" (click)="download(d)">
@@ -132,3 +132,11 @@
     }
   </li>
 </ng-template>
+
+@if (viewing(); as v) {
+  <sn-sheet [heading]="'PDF · ' + v.doc.templateName" [wide]="true" (closed)="viewing.set(null)">
+    <sn-pdf-frame [blob]="v.blob" [label]="'PDF de ' + v.doc.templateName" data-testid="pdf-viewer">
+      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="fileState(v.doc.id).busy" (click)="download(v.doc)">Descargar</button>
+    </sn-pdf-frame>
+  </sn-sheet>
+}

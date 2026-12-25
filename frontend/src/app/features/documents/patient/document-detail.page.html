@@ -1,44 +1,64 @@
-<p><a [routerLink]="['/pacientes', id(), 'documentos']">← Volver a los documentos</a></p>
+<p class="back">
+  @if (cameFromRecord(); as record) {
+    <a [routerLink]="record"><sn-icon name="arrow-left" /> Volver a la historia clínica</a>
+  } @else {
+    <a [routerLink]="['/pacientes', patientId(), 'documentos']"><sn-icon name="arrow-left" /> Volver a los documentos</a>
+  }
+</p>
 
 @switch (loadStatus()) {
   @case ('loading') { <sn-state kind="loading" message="Cargando documento…" /> }
   @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load()" /> }
   @default {
     @if (doc(); as d) {
-      <div class="sn-page-head">
-        <h1>{{ d.templateName }}</h1>
-        <sn-status-badge [label]="statusLabel(d.status)" [tone]="tone(d.status)" />
+      <div class="sn-feedback">
+        <div role="status">
+          @if (notice(); as text) {
+            <sn-notice tone="ok"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="notice.set(null)">Cerrar aviso</button></sn-notice>
+          }
+        </div>
+        @if (actionError(); as text) {
+          <sn-notice tone="danger" class="sn-alert" role="alert" tabindex="-1" data-testid="action-error"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="actionError.set(null)">Cerrar aviso</button></sn-notice>
+        }
       </div>
 
-      @if (actionError(); as text) {
-        <div class="sn-alert" role="alert">{{ text }}</div>
-      }
-      @if (notice(); as text) {
-        <div class="sn-notice" role="status">{{ text }}</div>
-      }
+      <header class="sn-card head">
+        <div class="head__top">
+          <div class="head__who">
+            <h1>{{ d.templateName }}</h1>
+            <app-document-patient [patientId]="d.patientId" [fallbackName]="patientName()" />
+          </div>
+          <sn-status-badge [label]="statusLabel(d.status)" [tone]="tone(d.status)" />
+        </div>
+        <p class="head__meta">@if (docType(); as type) { {{ type }} · }{{ documentDate(d) }} · Versión {{ d.versionNo }}</p>
+        @if (canComplete() || showFinal() || viewFile()) {
+          <div class="head__actions">
+            @if (canComplete()) {
+              <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="complete()">Cerrar como firmado</button>
+            }
+            @if (showFinal()) {
+              <button type="button" class="sn-btn" [class.sn-btn--gold]="isSigned()" [class.sn-btn--ghost]="!isSigned()" [disabled]="busy() || !d.finalPdfSha256" (click)="download('final')" data-testid="download-final">
+                {{ downloading() === 'final' ? 'Descargando…' : 'Descargar PDF firmado' }}
+              </button>
+            }
+            @if (viewFile()) {
+              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="view()" data-testid="view-document">{{ opening() ? 'Abriendo…' : 'Ver documento' }}</button>
+            }
+          </div>
+          @if (showFinal() && d.finalPdfSha256) {
+            <p class="sn-hint">La descarga guarda «{{ fileName('final') }}» en este dispositivo. Para solo consultarlo, usa «Ver documento».</p>
+          }
+        }
+      </header>
 
       @if (approvalError(); as text) {
         <div class="sn-alert" role="alert" data-testid="approval-load-error">
-          {{ text }} <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="loadApproval()">Reintentar</button>
+          {{ text }} <button type="button" class="sn-btn sn-btn--ghost" (click)="loadApproval()">Reintentar</button>
         </div>
       }
-
-      <section class="sn-card sn-card--flat sn-section" aria-labelledby="sum-title">
-        <h2 id="sum-title">Resumen</h2>
-        <dl class="sn-dl">
-          <div><dt>Versión del formato</dt><dd>{{ d.versionNo }}</dd></div>
-          <div><dt>Creado</dt><dd>{{ formatDateTime(d.createdAt) }}</dd></div>
-          @if (d.issuedAt) { <div><dt>Emitido</dt><dd>{{ formatDateTime(d.issuedAt) }}</dd></div> }
-          @if (d.completedAt) { <div><dt>Firmado</dt><dd>{{ formatDateTime(d.completedAt) }}</dd></div> }
-          @if (d.annulledAt) {
-            <div><dt>Anulado</dt><dd>{{ formatDateTime(d.annulledAt) }}</dd></div>
-            <div><dt>Motivo</dt><dd class="sn-prewrap">{{ d.annulReason }}</dd></div>
-          }
-        </dl>
-        @if (d.status === 'FIRMADO' || d.status === 'ANULADO') {
-          <p class="sn-hint">Este documento conserva la versión del formato con la que se firmó, aunque el formato cambie después.</p>
-        }
-      </section>
+      @if (d.annulledAt) {
+        <sn-notice tone="warn"><p><strong>Documento anulado.</strong> Motivo: <span class="sn-prewrap">{{ d.annulReason }}</span></p></sn-notice>
+      }
 
       @if (isDraft()) {
         <section class="sn-card sn-card--flat sn-section" aria-labelledby="fields-title">
@@ -99,247 +119,293 @@
               <p class="sn-hint">Faltan campos obligatorios (*) para poder emitir.</p>
             }
             <div class="sn-row-actions">
-              <button type="submit" class="sn-btn sn-btn--ghost" [disabled]="busy() || !dirty()">Guardar borrador</button>
+              <button type="submit" class="sn-btn sn-btn--ghost" [disabled]="busy() || !dirty()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button>
               <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="openPreview()">Ver vista previa (PDF)</button>
             </div>
           </form>
         </section>
       }
 
-      @if (showApproval() && approval(); as a) {
-        <app-document-approval
-          [doc]="d"
-          [approval]="a"
-          [pdf]="approvalPdf()"
-          [pdfError]="approvalPdfError()"
-          [history]="approvalHistory()"
-          [canIssue]="perms().issue"
-          [busy]="busy()"
-          (approved)="approve($event)"
-          (returned)="returnForCorrection($event)"
-          (historyRequested)="loadApprovalHistory()"
-        />
-      }
-
-      @if (clinical(); as cv) {
-        @if (cv.applies) {
-          <section class="sn-card sn-card--flat sn-section" aria-labelledby="clin-title" data-testid="clinical-values">
-            <h2 id="clin-title">Datos clínicos de ortodoncia</h2>
-            @if (cv.snapshot; as snap) {
-              <p data-testid="clinical-frozen">
-                <strong>Valores congelados al emitir</strong> (fecha: {{ formatDateTime(snap.frozenAt) }}). Quedaron fijados en el documento y no cambian.
-                Huella SHA-256: <code [attr.title]="snap.snapshotSha256">{{ shortHash(snap.snapshotSha256) }}…</code>
-              </p>
-              <ul>
-                @for (e of snap.entries; track e.fieldKey) {
-                  <li>
-                    <strong>{{ e.label }}</strong>: {{ e.displayText }}
-                    <span class="sn-hint">Versión {{ e.versionNo }} · confirmado por {{ e.confirmedByName }} el {{ formatDateTime(e.confirmedAt) }}</span>
-                  </li>
-                }
-              </ul>
-            } @else {
-              @if (cv.values.length > 0) {
-                <h3>Confirmados (se incorporarán con esta versión)</h3>
-                <ul data-testid="clinical-confirmed">
-                  @for (v of cv.values; track v.fieldKey) {
-                    <li>
-                      <strong>{{ v.label }}</strong>: {{ v.displayText }}
-                      <span class="sn-hint">Versión {{ v.versionNo }} · confirmado por {{ v.confirmedByName }} el {{ formatDateTime(v.confirmedAt) }}</span>
-                    </li>
-                  }
-                </ul>
-              }
-              @if (cv.missing.length > 0) {
-                <h3>Pendientes (impiden emitir)</h3>
-                <ul data-testid="clinical-missing">
-                  @for (m of cv.missing; track m.fieldKey) {
-                    <li><strong>{{ m.label }}</strong>: {{ missingLabel(m.reason) }}</li>
-                  }
-                </ul>
-                <p class="sn-notice" role="note">
-                  Faltan datos clínicos de ortodoncia por confirmar.
-                  <a class="sn-link" [routerLink]="['/pacientes', id(), 'historia']">Ir a la historia clínica (pestaña Ortodoncia)</a>
-                </p>
-              } @else if (cv.ready) {
-                <p class="sn-hint">Los cinco datos están confirmados.</p>
-              }
-            }
-          </section>
-        }
-      }
-
-      @if (selections().length > 0) {
-        <section class="sn-card sn-card--flat sn-section">
-          <app-document-selections
-            [selections]="selections()"
-            [editable]="isDraft() && perms().issue"
+      <ng-template #review>
+        @if (approval(); as a) {
+          <app-document-approval
+            [doc]="d"
+            [approval]="a"
+            [pdf]="approvalPdf()"
+            [pdfError]="approvalPdfError()"
+            [history]="approvalHistory()"
+            [canIssue]="perms().issue"
             [busy]="busy()"
-            (confirmed)="confirmSelection($event)"
+            (approved)="approve($event)"
+            (returned)="returnForCorrection($event)"
+            (historyRequested)="loadApprovalHistory()"
+            (downloadRequested)="download('issued')"
           />
-        </section>
-      }
-
-      <section class="sn-card sn-card--flat sn-section" aria-labelledby="part-title">
-        <h2 id="part-title">Participantes y firmas</h2>
-        @if (signingBlocked() && isOpen()) {
-          <p class="sn-notice" role="status" data-testid="signing-blocked">Firma no disponible: {{ approval()!.message }}</p>
         }
-        <ul class="parts">
-          @for (p of d.participants; track p.id) {
-            <li class="sn-item-card">
-              <h3>{{ roleLabel(p.role) }}: {{ p.fullName }}</h3>
-              <p class="sn-hint">
-                @if (p.documentNumber) { {{ p.documentType }} {{ p.documentNumber }} · }
-                {{ p.required ? 'Obligatorio' : 'Opcional' }}
-                @if (p.decidedAt) { · {{ formatDateTime(p.decidedAt) }} }
-              </p>
-              <p><sn-status-badge [label]="participantLabel(p)" [tone]="participantTone(p)" /></p>
-              @if (p.representation; as rep) {
-                <div class="rep" data-testid="representation">
-                  <sn-status-badge [label]="repLabel(rep)" [tone]="rep.valid ? 'ok' : 'danger'" />
-                  <p class="sn-hint">
-                    Vigente desde {{ formatDate(rep.validFrom) }}
-                    {{ rep.validUntil ? 'hasta ' + formatDate(rep.validUntil) : '· sin fecha de fin' }}
-                  </p>
-                  @if (rep.atSigning) {
-                    <p class="sn-hint">Firmó con representación vigente (evaluada el {{ formatDate(rep.evaluatedOn) }}).</p>
-                  }
-                  @if (repBlocked(p)) {
-                    <p class="sn-alert" role="alert" data-testid="representation-alert">{{ rep.message }}</p>
-                  }
-                </div>
-              }
-              @if (isOpen() && !signingBlocked() && p.status === 'PENDING' && perms().sign && !representativeActs(p)) {
-                <div class="sn-row-actions">
-                  @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST' || p.userId === session.user()?.id) {
-                    <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || repBlocked(p)" (click)="startSigning(p)">Firmar en persona</button>
-                  }
-                  @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST') {
-                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy() || repBlocked(p)" (click)="createLink(p)">Generar enlace de firma</button>
-                  }
-                  <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReject(p)">No firma</button>
-                </div>
-              }
-            </li>
-          } @empty {
-            <li><sn-state kind="empty" message="Sin participantes." /></li>
-          }
-        </ul>
-      </section>
-
-      @if (d.decisions.length > 0) {
-        <section class="sn-card sn-card--flat sn-section" aria-labelledby="dec-title">
-          <h2 id="dec-title">Autorizaciones</h2>
-          <ul class="parts">
-            @for (x of d.decisions; track x.id) {
-              <li class="sn-item-card">
-                <p>
-                  <strong>{{ labelOf(x.key) }}</strong>:
-                  <sn-status-badge [label]="x.decision === 'AUTHORIZE' ? 'Autoriza' : 'No autoriza'" [tone]="x.decision === 'AUTHORIZE' ? 'ok' : 'danger'" />
-                  @if (!x.inForce) { <span class="sn-hint"> (reemplazada por un registro posterior)</span> }
-                </p>
-                <p class="sn-hint">{{ formatDateTime(x.decidedAt) }}</p>
-                @if (x.inForce && x.decision === 'AUTHORIZE' && isSigned() && perms().sign) {
-                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="busy()" (click)="askReason('revoke-decision', x.key)">Revocar autorización</button>
-                }
-              </li>
-            }
-          </ul>
-        </section>
-      }
-
-      @if (isSigned() || d.finalPdfSha256 || d.filledCopySha256) {
-        <section class="sn-card sn-card--flat sn-section" aria-labelledby="pdf-title">
-          <h2 id="pdf-title">PDF e integridad</h2>
-          <div class="sn-row-actions">
-            @if (perms().read) {
-              <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || !d.finalPdfSha256" (click)="download('final')">Descargar PDF firmado</button>
-            }
-            @if (perms().read || perms().sign) {
-              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('issued')">Descargar PDF emitido</button>
-            }
-            @if (d.filledCopySha256 && (perms().read || perms().sign)) {
-              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('filled')">Descargar copia diligenciada</button>
-            }
-            @if (perms().read) {
-              <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="verify()">Verificar integridad</button>
-            }
-          </div>
-          @if (d.filledCopySha256; as fh) {
-            <p class="sn-hint filled-hint" [title]="fh">Copia diligenciada · SHA-256 {{ fh.slice(0, 12) }}…</p>
-          }
-          @if (verification(); as v) {
-            <div [class]="v.valid ? 'sn-notice sn-notice--ok' : 'sn-alert'" [attr.role]="v.valid ? 'status' : 'alert'">
-              <strong>{{ v.valid ? 'Integridad verificada' : 'Se encontraron problemas de integridad' }}</strong>
-              <span> · {{ formatDateTime(v.checkedAt) }}</span>
-              @if (v.filledCopy; as fc) {
-                <p class="sn-hint" [attr.data-testid]="'filled-copy-check'">
-                  <span aria-hidden="true">{{ fc.valid ? '✔' : '✖' }}</span>
-                  Copia diligenciada: {{ fc.valid ? 'coincide con lo registrado' : 'no coincide con lo registrado' }}
-                </p>
-              }
-              @if (v.problems.length > 0) {
-                <ul>@for (p of v.problems; track p) { <li>{{ problemText(p) }}</li> }</ul>
-              } @else {
-                <p class="sn-hint">El PDF emitido, las evidencias de firma y el PDF final coinciden con lo registrado.</p>
-              }
-            </div>
-          }
-        </section>
-      }
-
-      @if (isSigned() && perms().sign) {
-        <section class="sn-card sn-card--flat sn-section" aria-labelledby="ses-title">
-          <h2 id="ses-title">Control por sesión</h2>
-          @if (d.sessionEntries.length === 0) {
-            <sn-state kind="empty" message="Aún no hay sesiones registradas." />
-          } @else {
-            <ul class="parts">
-              @for (s of d.sessionEntries; track s.id) {
-                <li class="sn-item-card">
-                  <p><strong>{{ formatDate(s.sessionDate) }}</strong> · {{ s.procedure }}</p>
-                  <p class="sn-hint">
-                    @if (s.toothCode !== null) { Diente {{ s.toothCode }} } @else { Alambre: {{ s.wireText }} }
-                    @if (s.correctsId) { · corrige un registro anterior }
-                  </p>
+      </ng-template>
+      <ng-template #clinicalValues>
+        @if (clinical(); as cv) {
+          @if (cv.snapshot; as snap) {
+            <p data-testid="clinical-frozen">
+              <strong>Valores congelados al emitir</strong> (fecha: {{ formatDateTime(snap.frozenAt) }}). Quedaron fijados en el documento y no cambian.
+              Huella SHA-256: <code [attr.title]="snap.snapshotSha256">{{ shortHash(snap.snapshotSha256) }}…</code>
+            </p>
+            <ul>
+              @for (e of snap.entries; track e.fieldKey) {
+                <li>
+                  <strong>{{ e.label }}</strong>: {{ e.displayText }}
+                  <span class="sn-hint">Versión {{ e.versionNo }} · confirmado por {{ e.confirmedByName }} el {{ formatDateTime(e.confirmedAt) }}</span>
                 </li>
               }
             </ul>
+          } @else {
+            @if (cv.values.length > 0) {
+              <h3>Confirmados (se incorporarán con esta versión)</h3>
+              <ul data-testid="clinical-confirmed">
+                @for (v of cv.values; track v.fieldKey) {
+                  <li>
+                    <strong>{{ v.label }}</strong>: {{ v.displayText }}
+                    <span class="sn-hint">Versión {{ v.versionNo }} · confirmado por {{ v.confirmedByName }} el {{ formatDateTime(v.confirmedAt) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+            @if (cv.missing.length > 0) {
+              <h3>Pendientes (impiden emitir)</h3>
+              <ul data-testid="clinical-missing">
+                @for (m of cv.missing; track m.fieldKey) {
+                  <li><strong>{{ m.label }}</strong>: {{ missingLabel(m.reason) }}</li>
+                }
+              </ul>
+              <p class="sn-notice" role="note">
+                Faltan datos clínicos de ortodoncia por confirmar.
+                <a class="sn-link" [routerLink]="['/pacientes', id(), 'historia']" [queryParams]="{ seccion: 'ortodoncia' }">Ir a la historia clínica (pestaña Ortodoncia)</a>
+              </p>
+            } @else if (cv.ready) {
+              <p class="sn-hint">Los cinco datos están confirmados.</p>
+            }
           }
-          <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="dialog.set('session')">Registrar sesión</button>
+        }
+      </ng-template>
+
+      @if (reviewFirst()) { <ng-container [ngTemplateOutlet]="review" /> }
+
+      @if (isDraft() && clinical()?.applies) {
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="clin-title" data-testid="clinical-values">
+          <h2 id="clin-title">Datos clínicos de ortodoncia</h2>
+          <ng-container [ngTemplateOutlet]="clinicalValues" />
+        </section>
+      }
+      @if (isDraft() && selections().length > 0) {
+        <section class="sn-card sn-card--flat sn-section">
+          <app-document-selections [selections]="selections()" [editable]="perms().issue" [busy]="busy()" (confirmed)="confirmSelection($event)" />
         </section>
       }
 
-      <section class="sn-card sn-card--flat sn-section" aria-labelledby="ev-title">
-        <h2 id="ev-title">Historial</h2>
-        <ol class="events">
-          @for (e of d.events; track $index) {
-            <li><span class="events__when">{{ formatDateTime(e.occurredAt) }}</span> {{ eventLabel(e.type) }}</li>
-          }
-        </ol>
-      </section>
+      <div [class.cols]="!isDraft()">
+        <div>
+          <section class="sn-card sn-card--flat sn-section" aria-labelledby="part-title">
+            <h2 id="part-title">Participantes y firmas</h2>
+            @if (signingBlocked() && isOpen()) {
+              <p class="sn-notice" role="status" data-testid="signing-blocked">Firma no disponible: {{ approval()!.message }}</p>
+            }
+            @if (isOpen() && !signingBlocked() && perms().sign) {
+              <p class="sn-hint" data-testid="remote-unavailable">La firma remota no está disponible por ahora. Registra las firmas en persona.</p>
+            }
+            <ul class="parts rows">
+              @for (p of d.participants; track p.id) {
+                <li>
+                  <div class="line">
+                  <div class="line__text">
+                  <h3>{{ roleLabel(p.role) }}: {{ p.fullName }}</h3>
+                  <p class="sn-hint">
+                    @if (p.documentNumber) { {{ shortDocument(p.documentType, p.documentNumber) }} · }
+                    {{ p.required ? 'Obligatorio' : 'Opcional' }}
+                    @if (p.decidedAt) { · {{ formatDateTime(p.decidedAt) }} }
+                  </p>
+                  </div>
+                  <sn-status-badge [label]="participantLabel(p)" [tone]="participantTone(p)" />
+                  </div>
+                  @if (p.representation; as rep) {
+                    <div class="rep" data-testid="representation">
+                      <sn-status-badge [label]="repLabel(rep)" [tone]="rep.valid ? 'ok' : 'danger'" />
+                      <p class="sn-hint">
+                        Vigente desde {{ formatDate(rep.validFrom) }}
+                        {{ rep.validUntil ? 'hasta ' + formatDate(rep.validUntil) : '· sin fecha de fin' }}
+                      </p>
+                      @if (rep.atSigning) {
+                        <p class="sn-hint">Firmó con representación vigente (evaluada el {{ formatDate(rep.evaluatedOn) }}).</p>
+                      }
+                      @if (repBlocked(p)) {
+                        <p class="sn-alert" role="alert" data-testid="representation-alert">{{ rep.message }}</p>
+                      }
+                    </div>
+                  }
+                  @if (isOpen() && !signingBlocked() && p.status === 'PENDING' && perms().sign && !representativeActs(p)) {
+                    <div class="sn-row-actions">
+                      @if (p.role !== 'DENTIST' && p.role !== 'ORTHODONTIST' || p.userId === session.user()?.id) {
+                        <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || repBlocked(p)" (click)="startSigning(p)">Firmar en persona</button>
+                      }
+                      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReject(p)">No firma</button>
+                    </div>
+                  }
+                </li>
+              } @empty {
+                <li><sn-state kind="empty" message="Sin participantes." /></li>
+              }
+            </ul>
+          </section>
 
-      <div class="sn-row-actions bar">
-        @if (isDraft() && perms().issue) {
-          @if (selectionsPending()) {
-            <p class="sn-alert" role="alert">Faltan selecciones clínicas por confirmar para poder emitir.</p>
+          @if (d.decisions.length > 0) {
+            <section class="sn-card sn-card--flat sn-section" aria-labelledby="dec-title">
+              <h2 id="dec-title">Autorizaciones</h2>
+              <ul class="parts rows">
+                @for (x of d.decisions; track x.id) {
+                  <li>
+                    <div class="line">
+                      <div class="line__text">
+                        <h3>{{ labelOf(x.key) }}</h3>
+                        <p class="sn-hint">{{ formatDateTime(x.decidedAt) }}@if (!x.inForce) { · reemplazada por un registro posterior }</p>
+                      </div>
+                      <sn-status-badge [label]="x.decision === 'AUTHORIZE' ? 'Autoriza' : 'No autoriza'" [tone]="x.decision === 'AUTHORIZE' ? 'ok' : 'danger'" />
+                    </div>
+                    @if (x.inForce && x.decision === 'AUTHORIZE' && isSigned() && perms().sign) {
+                      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="askReason('revoke-decision', x.key)">Revocar autorización</button>
+                    }
+                  </li>
+                }
+              </ul>
+            </section>
           }
-          @if (draftBlockedByRep()) {
-            <p class="sn-alert" role="alert" data-testid="issue-blocked">No se puede emitir: la representación legal no está vigente.</p>
+
+          @if (isDraft() && perms().issue) {
+            <div class="sn-row-actions bar">
+              @if (selectionsPending()) {
+                <p class="sn-alert" role="alert">Faltan selecciones clínicas por confirmar para poder emitir.</p>
+              }
+              @if (draftBlockedByRep()) {
+                <p class="sn-alert" role="alert" data-testid="issue-blocked">No se puede emitir: la representación legal no está vigente.</p>
+              }
+              <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing() || selectionsPending() || draftBlockedByRep()" (click)="dialog.set('issue')">Emitir documento</button>
+            </div>
           }
-          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || requiredMissing() || selectionsPending() || draftBlockedByRep()" (click)="dialog.set('issue')">Emitir documento</button>
-        }
-        @if (canComplete()) {
-          <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="complete()">Cerrar como firmado</button>
-        }
-        @if (isOpen() && perms().issue) {
-          <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="dialog.set('expire')">Marcar como expirado</button>
-        }
-        @if ((isDraft() || isOpen() || isSigned()) && perms().annul) {
-          <button type="button" class="sn-btn sn-btn--danger" [disabled]="busy()" (click)="askReason('annul')">Anular documento</button>
-        }
+        </div>
+
+        <section class="sn-card sn-card--flat sn-section" aria-labelledby="back-title">
+          <h2 id="back-title">Respaldo</h2>
+          @if (showApproval() && !reviewFirst()) {
+            <details class="fold" (toggle)="onReviewToggle($event)" data-testid="review-fold">
+              <summary><span>Revisión profesional: {{ approvalLabel() }}</span><sn-icon name="chevron-right" /></summary>
+              <ng-container [ngTemplateOutlet]="review" />
+            </details>
+          }
+          @if (!isDraft() && clinical()?.applies) {
+            <details class="fold" data-testid="clinical-values">
+              <summary><span>Datos clínicos de ortodoncia</span><sn-icon name="chevron-right" /></summary>
+              <div class="fold__body"><ng-container [ngTemplateOutlet]="clinicalValues" /></div>
+            </details>
+          }
+          @if (!isDraft() && selections().length > 0) {
+            <details class="fold">
+              <summary><span>Selecciones clínicas</span><sn-icon name="chevron-right" /></summary>
+              <div class="fold__body"><app-document-selections [selections]="selections()" [editable]="false" [busy]="busy()" /></div>
+            </details>
+          }
+          @if (isSigned() && perms().sign) {
+            <details class="fold" data-testid="sessions-fold">
+              <summary><span>Control por sesión ({{ d.sessionEntries.length }})</span><sn-icon name="chevron-right" /></summary>
+              <div class="fold__body">
+                @if (d.sessionEntries.length === 0) {
+                  <sn-state kind="empty" message="Aún no hay sesiones registradas." />
+                } @else {
+                  <ul class="parts rows">
+                    @for (s of d.sessionEntries; track s.id) {
+                      <li>
+                        <p><strong>{{ formatDate(s.sessionDate) }}</strong> · {{ s.procedure }}</p>
+                        <p class="sn-hint">
+                          @if (s.toothCode !== null) { Diente {{ s.toothCode }} } @else { Alambre: {{ s.wireText }} }
+                          @if (s.correctsId) { · corrige un registro anterior }
+                        </p>
+                      </li>
+                    }
+                  </ul>
+                }
+                <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="dialog.set('session')">Registrar sesión</button>
+              </div>
+            </details>
+          }
+          @if (isSigned() || d.finalPdfSha256 || d.filledCopySha256) {
+            <details class="fold" [open]="integrityFailed()" data-testid="integrity-fold">
+              <summary><span>Archivos e integridad{{ verification() ? (verification()!.valid ? ': verificada' : ': con problemas') : '' }}</span><sn-icon name="chevron-right" /></summary>
+              <div class="fold__body">
+                <div class="sn-row-actions">
+                  @if (perms().read || perms().sign) {
+                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('issued')">{{ downloading() === 'issued' ? 'Descargando…' : 'Descargar PDF emitido' }}</button>
+                  }
+                  @if (d.filledCopySha256 && (perms().read || perms().sign)) {
+                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download('filled')">{{ downloading() === 'filled' ? 'Descargando…' : 'Descargar copia diligenciada' }}</button>
+                  }
+                  @if (perms().read) {
+                    <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="verify()">Verificar integridad</button>
+                  }
+                </div>
+                @if (d.filledCopySha256; as fh) {
+                  <p class="sn-hint filled-hint" [title]="fh">Copia diligenciada · SHA-256 {{ fh.slice(0, 12) }}…</p>
+                }
+                @if (verification(); as v) {
+                  <div [class]="v.valid ? 'sn-notice sn-notice--ok' : 'sn-alert'" [attr.role]="v.valid ? 'status' : 'alert'">
+                    <strong>{{ v.valid ? 'Integridad verificada' : 'Se encontraron problemas de integridad' }}</strong>
+                    <span> · {{ formatDateTime(v.checkedAt) }}</span>
+                    @if (v.filledCopy; as fc) {
+                      <p class="sn-hint" [attr.data-testid]="'filled-copy-check'">
+                        <sn-icon [name]="fc.valid ? 'check' : 'x'" />
+                        Copia diligenciada: {{ fc.valid ? 'coincide con lo registrado' : 'no coincide con lo registrado' }}
+                      </p>
+                    }
+                    @if (v.problems.length > 0) {
+                      <ul>@for (p of v.problems; track p) { <li>{{ problemText(p) }}</li> }</ul>
+                    } @else {
+                      <p class="sn-hint">El PDF emitido, las evidencias de firma y el PDF final coinciden con lo registrado.</p>
+                    }
+                  </div>
+                }
+              </div>
+            </details>
+          }
+          <details class="fold">
+            <summary><span>Resumen y fechas</span><sn-icon name="chevron-right" /></summary>
+            <dl class="sn-dl fold__body">
+              <div><dt>Versión del formato</dt><dd>{{ d.versionNo }}</dd></div>
+              <div><dt>Creado</dt><dd>{{ formatDateTime(d.createdAt) }}</dd></div>
+              @if (d.issuedAt) { <div><dt>Emitido</dt><dd>{{ formatDateTime(d.issuedAt) }}</dd></div> }
+              @if (d.completedAt) { <div><dt>Firmado</dt><dd>{{ formatDateTime(d.completedAt) }}</dd></div> }
+              @if (d.annulledAt) { <div><dt>Anulado</dt><dd>{{ formatDateTime(d.annulledAt) }}</dd></div> }
+            </dl>
+          </details>
+          <details class="fold">
+            <summary><span>Historial ({{ d.events.length }})</span><sn-icon name="chevron-right" /></summary>
+            <ol class="events fold__body">
+              @for (e of d.events; track $index) {
+                <li><span class="events__when">{{ formatDateTime(e.occurredAt) }}</span> {{ eventLabel(e.type) }}</li>
+              }
+            </ol>
+          </details>
+        </section>
       </div>
+
+      @if (d.status === 'FIRMADO' || d.status === 'ANULADO') {
+        <p class="sn-hint">Este documento conserva la versión del formato con la que se firmó, aunque el formato cambie después.</p>
+      }
+      @if ((isOpen() && perms().issue) || ((isDraft() || isOpen() || isSigned()) && perms().annul)) {
+        <div class="sn-row-actions end">
+          @if (isOpen() && perms().issue) {
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="dialog.set('expire')">Marcar como expirado</button>
+          }
+          @if ((isDraft() || isOpen() || isSigned()) && perms().annul) {
+            <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" [disabled]="busy()" (click)="askReason('annul')">Anular documento</button>
+          }
+        </div>
+      }
 
       <!-- Diálogos -->
       @if (signing(); as p) {
@@ -351,35 +417,6 @@
           (submitted)="sign($event)"
           (closed)="signing.set(null)"
         />
-      }
-
-      @if (link(); as l) {
-        <sn-sheet heading="Enlace de firma" (closed)="link.set(null)">
-          <p><strong>{{ l.participant.fullName }}</strong> ({{ roleLabel(l.participant.role) }})</p>
-          <div class="sn-notice" role="status">
-            El envío es <strong>simulado</strong>: todavía no se entrega por WhatsApp. Entrega este enlace y este código
-            a la persona por un canal que uses con ella; el enlace vence el {{ formatDateTime(l.issued.expiresAt) }} y solo sirve una vez.
-          </div>
-          @if (l.issued.token) {
-            <div class="sn-field">
-              <label for="lk">Enlace</label>
-              <input id="lk" type="text" readonly [value]="linkUrl(l.issued)" />
-              <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="copy(linkUrl(l.issued))">Copiar enlace</button>
-            </div>
-            <div class="sn-field">
-              <label for="lc">Código de 6 dígitos</label>
-              <input id="lc" type="text" readonly [value]="l.issued.otp" />
-              <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="copy(l.issued.otp ?? '')">Copiar código</button>
-            </div>
-            <p class="sn-hint">Este código no se vuelve a mostrar. Si se pierde, crea un enlace nuevo: el anterior deja de servir.</p>
-          } @else {
-            <p class="sn-hint">El enlace y el código se enviaron por el canal configurado.</p>
-          }
-          <sn-sticky-actions>
-            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="revokeLink(l.participant)">Revocar enlace</button>
-            <button type="button" class="sn-btn sn-btn--gold" (click)="link.set(null)">Listo</button>
-          </sn-sticky-actions>
-        </sn-sheet>
       }
 
       @switch (dialog()) {
@@ -484,3 +521,21 @@
     }
   }
 }
+
+@if (preview(); as blob) {
+  <sn-sheet heading="Vista previa del borrador" [wide]="true" (closed)="preview.set(null)">
+    <sn-pdf-frame [blob]="blob" label="Vista previa del borrador en PDF" data-testid="pdf-viewer">
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="downloadPreview(blob)">Descargar vista previa</button>
+    </sn-pdf-frame>
+  </sn-sheet>
+}
+
+@if (viewing(); as v) {
+  <sn-sheet [heading]="v.file === 'final' ? 'PDF firmado' : 'PDF emitido'" [wide]="true" (closed)="viewing.set(null)">
+    <sn-pdf-frame [blob]="v.blob" [label]="(v.file === 'final' ? 'PDF firmado' : 'PDF emitido') + ': ' + doc()?.templateName" data-testid="pdf-viewer">
+      <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="download(v.file)">Descargar</button>
+    </sn-pdf-frame>
+  </sn-sheet>
+}
+
+<sn-unsaved-changes [changed]="hasChanges" [saving]="saving()" [message]="leaveMessage()" />

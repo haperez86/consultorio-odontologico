@@ -57,7 +57,8 @@ describe('DocumentApprovalComponent', () => {
     expect(el.querySelector('[data-testid="automatic-checks"] input')).toBeNull();
     expect(el.querySelector('[data-testid="automatic-checks"]')!.textContent).toContain('El PDF es verificable');
     expect(el.querySelector('[data-testid="automatic-checks"]')!.textContent).toContain('Cumple');
-    expect(el.querySelector('[data-testid="approval-pdf"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="approval-pdf"] iframe')).not.toBeNull();
+    expect(el.querySelector('a[target="_blank"]')).toBeNull();
     expect(el.textContent).toContain('Odontologa Sintetica');
     expect(el.textContent).toContain('Pendiente de revisión');
   });

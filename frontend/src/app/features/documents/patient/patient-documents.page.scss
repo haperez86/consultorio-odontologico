@@ -1,0 +1,41 @@
+.back { margin: 0 0 var(--sn-space-1); }
+
+.summary {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sn-space-3); min-height: 44px; margin-bottom: var(--sn-space-2);
+  p { margin: 0; min-width: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+}
+
+/* Una sola superficie: los grupos son franjas y los documentos, filas. */
+.list { margin-bottom: var(--sn-space-4); background: var(--sn-white); border: 1px solid var(--sn-border); border-radius: var(--sn-radius); overflow: hidden; }
+h2 { margin: 0; padding: var(--sn-space-2) var(--sn-space-4); font-size: var(--sn-fs-md); background: var(--sn-surface-2); border-bottom: 1px solid var(--sn-border); }
+section + section h2 { border-top: 1px solid var(--sn-border); }
+ul { margin: 0; padding: 0; list-style: none; }
+
+.row {
+  position: relative; display: grid; align-items: center; gap: var(--sn-space-1) var(--sn-space-3); min-height: 3.5rem; padding: var(--sn-space-3) var(--sn-space-4);
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'what go' 'date go' 'state go';
+  & + & { border-top: 1px solid var(--sn-border); }
+  &:hover { background: var(--sn-surface); }
+  &:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+  &:has(.name:focus-visible) { outline: 2px solid var(--sn-focus); outline-offset: -2px; }
+  p { margin: 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+}
+.what { grid-area: what; min-width: 0; }
+.name {
+  font-weight: 600; color: var(--sn-text); text-decoration: none; overflow-wrap: anywhere;
+  &::after { content: ''; position: absolute; inset: 0; } /* toda la fila abre el documento */
+  &:focus-visible { outline: none; }
+}
+.date { grid-area: date; }
+.state { grid-area: state; }
+.go { grid-area: go; color: var(--sn-gold-dark); }
+
+@media (min-width: 768px) {
+  .row { grid-template-columns: minmax(0, 1fr) 12.5rem auto; grid-template-areas: 'what state go' 'what date go'; }
+}
+@media (min-width: 1024px) {
+  .row { grid-template-columns: minmax(0, 1fr) 10rem 12.5rem auto; grid-template-areas: 'what date state go'; }
+}
+@media (min-width: 1200px) {
+  .row { grid-template-columns: minmax(0, 1fr) 14rem 14rem auto; }
+}

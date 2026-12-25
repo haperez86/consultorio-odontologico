@@ -1,4 +1,4 @@
-<p><a class="sn-link" routerLink="..">← Volver al catálogo</a></p>
+<p><a class="sn-link" routerLink=".."><sn-icon name="arrow-left" /> Volver al catálogo</a></p>
 
 @switch (status()) {
   @case ('loading') {
@@ -12,30 +12,26 @@
       <div class="sn-page-head">
         <div class="sn-page-head__title">
           <h1>{{ d.name }}</h1>
-          <p class="sn-page-head__sub">{{ d.code }} · {{ classLabel[d.docClass] }}</p>
+          <p class="sn-page-head__sub meta">{{ d.code }} · {{ classLabel[d.docClass] }} <sn-status-badge [label]="d.active ? 'Activa' : 'Inactiva'" [tone]="d.active ? 'ok' : 'muted'" /></p>
         </div>
         <div class="sn-page-head__actions">
+          @if (canApprove()) {
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmToggle.set(true)">{{ d.active ? 'Desactivar plantilla' : 'Activar plantilla' }}</button>
+          }
           <button type="button" class="sn-btn sn-btn--gold" (click)="openUpload()">Subir nueva versión</button>
         </div>
       </div>
 
-      <p class="state-line">
-        <sn-status-badge [label]="d.active ? 'Activa' : 'Inactiva'" [tone]="d.active ? 'ok' : 'muted'" />
-        @if (canApprove()) {
-          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="confirmToggle.set(true)">
-            {{ d.active ? 'Desactivar plantilla' : 'Activar plantilla' }}
-          </button>
-        }
-      </p>
-
-      <div aria-live="polite">
-        @if (message(); as text) {
-          <div class="sn-notice" role="status">{{ text }}</div>
+      <div class="sn-feedback">
+        <div aria-live="polite">
+          @if (message(); as text) {
+            <sn-notice tone="ok" role="status"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="message.set(null)">Cerrar aviso</button></sn-notice>
+          }
+        </div>
+        @if (actionError(); as text) {
+          <sn-notice tone="danger" class="sn-alert" role="alert"><p>{{ text }}</p><button snAction type="button" class="sn-btn sn-btn--text sn-btn--sm" (click)="actionError.set(null)">Cerrar aviso</button></sn-notice>
         }
       </div>
-      @if (actionError(); as text) {
-        <div class="sn-alert" role="alert">{{ text }}</div>
-      }
 
       <h2>Versiones</h2>
       @if (d.versions.length === 0) {
@@ -43,15 +39,15 @@
       } @else {
         <ul class="sn-cards" aria-label="Versiones de la plantilla">
           @for (v of d.versions; track v.id) {
-            <li class="sn-item-card">
-              <h3>Versión {{ v.versionNo }}</h3>
-              <p><sn-status-badge [label]="statusLabel(v.status)" [tone]="statusTone(v.status)" /></p>
-              <p>Vigencia: {{ formatDate(v.validFrom) }} a {{ formatDate(v.validUntil) }}</p>
-              <p>Aprobada por: {{ v.approvedByName ?? '—' }} ({{ formatDateTime(v.approvedAt) }})</p>
-              <p class="sn-hint">Original <code [title]="v.originalSha256">{{ shortHash(v.originalSha256) }}</code> · Contenido <code [title]="v.contentSha256">{{ shortHash(v.contentSha256) }}</code></p>
-              <div class="sn-item-card__actions">
-                <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="['versiones', v.id]" [attr.aria-label]="'Abrir versión ' + v.versionNo">Abrir</a>
+            <li>
+              <div class="ver__head">
+                <h3>Versión {{ v.versionNo }}</h3>
+                <sn-status-badge [label]="statusLabel(v.status)" [tone]="statusTone(v.status)" />
               </div>
+              <p>Vigencia: {{ formatDate(v.validFrom) }} a {{ formatDate(v.validUntil) }}</p>
+              <p>@if (v.approvedAt) { Aprobada por {{ v.approvedByName ?? '—' }} el {{ formatDateTime(v.approvedAt) }} } @else { Sin aprobar }</p>
+              <p class="sn-hint">Original <code [title]="v.originalSha256">{{ shortHash(v.originalSha256) }}</code> · Contenido <code [title]="v.contentSha256">{{ shortHash(v.contentSha256) }}</code></p>
+              <a class="sn-btn sn-btn--ghost" [routerLink]="['versiones', v.id]" [attr.aria-label]="'Abrir versión ' + v.versionNo">Abrir</a>
             </li>
           }
         </ul>
@@ -63,12 +59,9 @@
               <tr>
                 <th scope="col">Versión</th>
                 <th scope="col">Estado</th>
-                <th scope="col">Desde</th>
-                <th scope="col">Hasta</th>
-                <th scope="col">Aprobó</th>
-                <th scope="col">Aprobada</th>
-                <th scope="col">Huella original</th>
-                <th scope="col">Huella contenido</th>
+                <th scope="col">Vigencia</th>
+                <th scope="col">Aprobación</th>
+                <th scope="col">Huellas digitales</th>
                 <th scope="col" class="col-actions">Acciones</th>
               </tr>
             </thead>
@@ -77,12 +70,9 @@
                 <tr>
                   <th scope="row">{{ v.versionNo }}</th>
                   <td><sn-status-badge [label]="statusLabel(v.status)" [tone]="statusTone(v.status)" /></td>
-                  <td>{{ formatDate(v.validFrom) }}</td>
-                  <td>{{ formatDate(v.validUntil) }}</td>
-                  <td>{{ v.approvedByName ?? '—' }}</td>
-                  <td>{{ formatDateTime(v.approvedAt) }}</td>
-                  <td><code [title]="v.originalSha256">{{ shortHash(v.originalSha256) }}</code></td>
-                  <td><code [title]="v.contentSha256">{{ shortHash(v.contentSha256) }}</code></td>
+                  <td>{{ formatDate(v.validFrom) }} a {{ formatDate(v.validUntil) }}</td>
+                  <td>@if (v.approvedAt) { {{ v.approvedByName ?? '—' }}<span class="sub">{{ formatDateTime(v.approvedAt) }}</span> } @else { <span class="sn-na">Sin aprobar</span> }</td>
+                  <td><span class="sub">Original <code [title]="v.originalSha256">{{ shortHash(v.originalSha256) }}</code></span><span class="sub">Contenido <code [title]="v.contentSha256">{{ shortHash(v.contentSha256) }}</code></span></td>
                   <td class="col-actions">
                     <a class="sn-btn sn-btn--ghost sn-btn--sm" [routerLink]="['versiones', v.id]" [attr.aria-label]="'Abrir versión ' + v.versionNo">Abrir</a>
                   </td>
@@ -102,7 +92,7 @@
           }
           <sn-sticky-actions>
             <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmToggle.set(false)">Cancelar</button>
-            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="toggleActive()">{{ d.active ? 'Desactivar' : 'Activar' }}</button>
+            <button type="button" class="sn-btn" [class.sn-btn--gold]="!d.active" [class.sn-btn--danger]="d.active" [disabled]="busy()" (click)="toggleActive()">{{ d.active ? 'Desactivar' : 'Activar' }}</button>
           </sn-sticky-actions>
         </sn-sheet>
       }

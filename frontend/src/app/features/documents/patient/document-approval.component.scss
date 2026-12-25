@@ -30,12 +30,6 @@ h3 {
   background: var(--sn-surface);
 }
 
-.appr__open {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 2.75rem;
-}
-
 .appr__list,
 .appr__trail {
   list-style: none;
@@ -140,12 +134,6 @@ h3 {
 
 .appr__trail p {
   margin: 0.15rem 0;
-}
-
-.sn-notice--ok {
-  border-color: var(--sn-ok);
-  background: var(--sn-ok-bg);
-  color: var(--sn-ok);
 }
 
 @media (min-width: 1024px) {

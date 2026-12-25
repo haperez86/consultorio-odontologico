@@ -1,74 +1,65 @@
-.parts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sn-space-3);
-}
+.back { margin: 0 0 var(--sn-space-1); }
 
-.parts h3 {
-  margin: 0 0 var(--sn-space-1);
-  font-size: var(--sn-fs-lg);
+/* Encabezado: qué documento es, de quién y qué se puede hacer con él, sin recorrer la página. */
+.head {
+  margin-bottom: var(--sn-space-4); padding: var(--sn-space-4);
+  h1 { margin: 0 0 var(--sn-space-1); overflow-wrap: anywhere; }
 }
+.head__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sn-space-2) var(--sn-space-4); }
+.head__who { flex: 1 1 15rem; min-width: 0; }
+.head__meta { margin: var(--sn-space-2) 0 0; font-size: var(--sn-fs-md); color: var(--sn-text-muted); }
+.head__actions { display: flex; flex-wrap: wrap; gap: var(--sn-space-2); margin-top: var(--sn-space-4); }
+.head .sn-hint { margin: var(--sn-space-2) 0 0; overflow-wrap: anywhere; }
 
-.opts {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: var(--sn-space-1);
-}
+.parts { list-style: none; margin: 0; padding: 0; }
+.parts h3 { margin: 0; font-size: var(--sn-fs-base); overflow-wrap: anywhere; }
 
-.opt {
-  display: flex;
-  gap: var(--sn-space-2);
-  align-items: center;
-  min-block-size: 2.75rem;
+/* Filas continuas dentro de su bloque, no tarjetas dentro de tarjetas. */
+.rows > li {
+  padding: var(--sn-space-3) 0;
+  & + li { border-top: 1px solid var(--sn-border); }
+  p { margin: 0; }
 }
+.line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sn-space-1) var(--sn-space-3); }
+.line__text { flex: 1 1 12rem; min-width: 0; }
+.rows .sn-row-actions, .rows > li > .sn-btn { margin-top: var(--sn-space-2); }
 
-.opt input {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+.fold {
+  border-top: 1px solid var(--sn-border);
+  summary {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--sn-space-3); min-height: 48px; font-weight: 600; cursor: pointer; list-style: none;
+    &::-webkit-details-marker { display: none; }
+    &:focus-visible { outline: 2px solid var(--sn-focus); outline-offset: -2px; }
+    span { min-width: 0; overflow-wrap: anywhere; }
+    sn-icon { flex: none; color: var(--sn-gold-dark); transition: transform 120ms; }
+  }
+  &[open] > summary sn-icon { transform: rotate(90deg); }
 }
+.fold__body { padding-bottom: var(--sn-space-4); }
 
-.events {
-  margin: 0;
-  padding-inline-start: 1.25rem;
-  display: grid;
-  gap: var(--sn-space-1);
-}
+.opts { border: 0; padding: 0; margin: 0; display: grid; gap: var(--sn-space-1); }
+.opt { display: flex; gap: var(--sn-space-2); align-items: center; min-block-size: 2.75rem; }
+.opt input { inline-size: 1.25rem; block-size: 1.25rem; }
 
-.events__when {
-  color: var(--sn-text-muted);
-  font-size: var(--sn-fs-md);
-  margin-inline-end: 0.5rem;
-}
+.events { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--sn-space-1); }
+.events__when { color: var(--sn-text-muted); font-size: var(--sn-fs-md); margin-inline-end: 0.5rem; }
 
 .bar {
-  position: sticky;
+  position: sticky; z-index: 2; margin-bottom: var(--sn-space-4); padding-block: var(--sn-space-3);
   inset-block-end: calc(var(--sn-bottomnav-h) + env(safe-area-inset-bottom, 0px));
-  background: var(--sn-surface);
-  padding-block: var(--sn-space-3);
-  border-block-start: 1px solid var(--sn-border);
-  z-index: 2;
+  background: var(--sn-surface); border-block-start: 1px solid var(--sn-border);
 }
+.end { margin-top: var(--sn-space-6); padding-top: var(--sn-space-4); border-top: 1px solid var(--sn-border); }
+.rep { display: grid; gap: var(--sn-space-1); justify-items: start; margin-block: var(--sn-space-2); }
 
+@media (min-width: 768px) {
+  .head { padding: var(--sn-space-5); }
+}
 @media (min-width: 1024px) {
-  .bar {
-    position: static;
-    border: 0;
+  .bar { position: static; border: 0; }
+  .cols {
+    display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sn-space-4); align-items: start;
+    /* Con la revisión desplegada el PDF necesita el ancho completo. */
+    &:has([data-testid='review-fold'][open]) { grid-template-columns: minmax(0, 1fr); }
   }
-}
-
-.sn-notice--ok {
-  border-color: var(--sn-ok);
-  background: var(--sn-ok-bg);
-  color: var(--sn-ok);
-}
-
-.rep {
-  display: grid;
-  gap: var(--sn-space-1);
-  justify-items: start;
-  margin-block: var(--sn-space-2);
 }

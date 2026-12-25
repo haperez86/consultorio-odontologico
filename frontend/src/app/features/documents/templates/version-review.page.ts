@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SessionService } from '../../../core/auth/session.service';
 import { ImportReviewPanelComponent } from './import-review-panel.component';
+import { IconComponent } from '../../../shared/ui/icon.component';
+import { NoticeComponent } from '../../../shared/ui/notice.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -50,9 +52,9 @@ export interface SignerRow {
 }
 
 export const FIDELITY_STATE_VIEW: Record<FidelityState, { label: string; icon: string; tone: 'ok' | 'warn' | 'neutral' }> = {
-  PERSISTED: { label: 'Persistido en esta versión', icon: '✔', tone: 'ok' },
-  LEGACY: { label: 'Solo en directorio transitorio — no es autónomo', icon: '⚠', tone: 'warn' },
-  NONE: { label: 'Sin mapa (formato estructurado)', icon: '○', tone: 'neutral' },
+  PERSISTED: { label: 'Persistido en esta versión', icon: 'check', tone: 'ok' },
+  LEGACY: { label: 'Solo en directorio transitorio — no es autónomo', icon: 'alert', tone: 'warn' },
+  NONE: { label: 'Sin mapa (formato estructurado)', icon: 'dot', tone: 'neutral' },
 };
 
 const CHOICE_TYPES: FieldType[] = ['SINGLE_CHOICE', 'MULTI_CHOICE'];
@@ -65,7 +67,7 @@ const CHOICE_TYPES: FieldType[] = ['SINGLE_CHOICE', 'MULTI_CHOICE'];
 @Component({
   selector: 'app-version-review-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ImportReviewPanelComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, RouterLink, ImportReviewPanelComponent, NoticeComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
   templateUrl: './version-review.page.html',
   styleUrl: './version-review.page.scss',
 })
