@@ -13,7 +13,7 @@ import com.sonrisa.messaging.persistence.MessagingRepository;
 
 /**
  * Keeps the confirmation request in step with the delivery of its messages: a request none of whose messages could be
- * delivered is SIN_CONTACTO, and it opens again if the clinic retries the failed message by hand.
+ * delivered is SIN_CONTACTO, and it opens again if the clinic retries the failed message by hand or Meta reports a delivery later.
  */
 @Component
 class ConfirmationMessaging {
@@ -30,13 +30,16 @@ class ConfirmationMessaging {
 	@Transactional(propagation = Propagation.REQUIRED)
 	void messageUnreachable(UUID messageId, String reason, Instant now) {
 		Optional<UUID> confirmationId = repository.confirmationIdOf(messageId);
+		// Locked before looking at the other messages: two failures reported at once must not each see the other as still alive.
+		confirmationId.ifPresent(confirmations::lock);
 		if (confirmationId.isPresent() && !repository.hasOtherLiveMessage(confirmationId.get(), messageId)) {
 			confirmations.markNoContact(confirmationId.get(), reason == null ? "NO_ENVIADO" : reason, now);
 		}
 	}
 
+	/** The message was queued again by hand, or Meta reported its delivery after a failure. */
 	@Transactional(propagation = Propagation.REQUIRED)
-	void messageRetried(UUID messageId, Instant now) {
+	void messageReachable(UUID messageId, Instant now) {
 		repository.confirmationIdOf(messageId).ifPresent(id -> confirmations.reopen(id, now));
 	}
 }

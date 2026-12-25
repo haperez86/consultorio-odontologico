@@ -108,6 +108,10 @@ public class ConfirmationRepository {
 				.param("now", utc(now)).query(ConfirmationRepository::map).list();
 	}
 
+	public void lock(UUID id) {
+		jdbc.sql("SELECT id FROM appointment_confirmation WHERE id = :id FOR UPDATE").param("id", id).query(UUID.class).optional();
+	}
+
 	public int markNoContact(UUID id, String reason, Instant now) {
 		return jdbc.sql("""
 				UPDATE appointment_confirmation SET status = 'SIN_CONTACTO', status_reason = :reason, updated_at = :now

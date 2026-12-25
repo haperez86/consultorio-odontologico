@@ -33,6 +33,7 @@ import com.sonrisa.messaging.domain.MessageStatus;
 import com.sonrisa.messaging.domain.OutboundMessage;
 import com.sonrisa.messaging.domain.ProviderKind;
 import com.sonrisa.messaging.persistence.MessagingRepository;
+import com.sonrisa.messaging.port.SendResult;
 import com.sonrisa.messaging.provider.MetaCloudConfig;
 import com.sonrisa.messaging.provider.MetaErrorClassifier;
 import com.sonrisa.patient.application.PatientService;
@@ -58,17 +59,20 @@ public class WhatsAppWebhookService {
 	private final PatientService patients;
 	private final PrivacyService privacy;
 	private final ConfirmationReplyService replies;
+	private final ConfirmationMessaging confirmationMessaging;
 	private final AuditService audit;
 	private final JsonMapper json;
 	private final Clock clock;
 
 	WhatsAppWebhookService(MetaCloudConfig config, MessagingRepository repository, PatientService patients,
-			PrivacyService privacy, ConfirmationReplyService replies, AuditService audit, JsonMapper json, Clock clock) {
+			PrivacyService privacy, ConfirmationReplyService replies, ConfirmationMessaging confirmationMessaging,
+			AuditService audit, JsonMapper json, Clock clock) {
 		this.config = config;
 		this.repository = repository;
 		this.patients = patients;
 		this.privacy = privacy;
 		this.replies = replies;
+		this.confirmationMessaging = confirmationMessaging;
 		this.audit = audit;
 		this.json = json;
 		this.clock = clock;
@@ -183,14 +187,31 @@ public class WhatsAppWebhookService {
 		if (rank(target) <= rank(m.status())) {
 			return;
 		}
+		if (target == MessageStatus.SENT && (aboutPreviousAttempt(m) || certainFailure(m))) {
+			// "sent" only says Meta took the message: late, it neither undoes a known failure nor stands for a queued retry.
+			return;
+		}
 		if (repository.applyProviderStatus(m.id(), m.status(), target, wamid.isBlank() ? null : wamid, at, null, null, now)) {
 			repository.addHistory(m.id(), target.name(), detail, now);
+			// Webhooks are unordered: if the request was already "no contact", the message did arrive and the patient can still answer.
+			confirmationMessaging.messageReachable(m.id(), now);
 		}
 	}
 
+	/** Failed for a known reason, unlike an uncertain outcome, which a later notification from Meta does resolve. */
+	private static boolean certainFailure(OutboundMessage m) {
+		return m.status() == MessageStatus.DEAD
+				|| m.status() == MessageStatus.FAILED && !SendResult.OUTCOME_UNKNOWN.equals(m.errorCode());
+	}
+
+	/** A message waiting to go out that already has a Meta id was queued again by hand: the id belongs to the failed attempt. */
+	private static boolean aboutPreviousAttempt(OutboundMessage m) {
+		return m.providerMessageId() != null && (m.status() == MessageStatus.PENDING || m.status() == MessageStatus.SENDING);
+	}
+
 	private void failed(OutboundMessage m, JsonNode error, String wamid, Instant at, Instant now) {
-		if (rank(m.status()) >= 2 || m.status() == MessageStatus.FAILED || m.status() == MessageStatus.DEAD
-				|| m.status() == MessageStatus.CANCELLED || m.status() == MessageStatus.BLOCKED) {
+		if (rank(m.status()) >= 2 || certainFailure(m) || aboutPreviousAttempt(m) || m.status() == MessageStatus.CANCELLED
+				|| m.status() == MessageStatus.BLOCKED) {
 			return;
 		}
 		int code = error.path("code").asInt(-1);
@@ -201,6 +222,8 @@ public class WhatsAppWebhookService {
 			repository.addHistory(m.id(), MessageStatus.FAILED.name(), "Meta informó un fallo de entrega (" + errorCode + ")", now);
 			audit.record(AuditEventType.MESSAGE_FAILED, AuditOutcome.FAILURE, null, null, null,
 					MessagingService.auditDetails(m.id(), m.kind(), m.appointmentId(), m.provider(), errorCode));
+			// Meta accepted the message and only later said it could not deliver it: the staff must see it as "no contact".
+			confirmationMessaging.messageUnreachable(m.id(), errorCode, now);
 		}
 	}
 

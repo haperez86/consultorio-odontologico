@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sonrisa.agenda.domain.AppointmentConfirmation;
@@ -110,6 +111,12 @@ public class ConfirmationService {
 		List<AppointmentConfirmation> expired = repository.expireDue(now);
 		expired.forEach(c -> record(AuditEventType.CONFIRMATION_EXPIRED, AuditOutcome.SUCCESS, c, Map.of("reason", "SIN_RESPUESTA")));
 		return expired.size();
+	}
+
+	/** Serialises the changes of one request until the caller's transaction ends. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lock(UUID id) {
+		repository.lock(id);
 	}
 
 	@Transactional

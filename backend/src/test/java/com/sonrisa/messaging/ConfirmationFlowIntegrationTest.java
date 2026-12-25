@@ -69,6 +69,11 @@ class ConfirmationFlowIntegrationTest extends MessagingTestSupport {
 		META.stop();
 	}
 
+	@org.springframework.beans.factory.annotation.Autowired
+	private org.springframework.transaction.PlatformTransactionManager transactions;
+	@org.springframework.beans.factory.annotation.Autowired
+	private com.sonrisa.messaging.application.WhatsAppWebhookService webhooks;
+
 	@BeforeEach
 	void useMeta() {
 		META.reset();
@@ -489,6 +494,130 @@ class ConfirmationFlowIntegrationTest extends MessagingTestSupport {
 		assertThat(statusOf(f)).isEqualTo("PENDIENTE");
 	}
 
+	private static String deliveryStatus(String wamid, String status, Integer errorCode) {
+		return "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1\",\"changes\":[{\"field\":\"messages\",\"value\":{"
+				+ "\"messaging_product\":\"whatsapp\",\"metadata\":{\"phone_number_id\":\"111222333\"},\"statuses\":[{\"id\":\"" + wamid
+				+ "\",\"status\":\"" + status + "\",\"timestamp\":\"1893456000\",\"recipient_id\":\"" + PATIENT_FROM + "\""
+				+ (errorCode == null ? "" : ",\"errors\":[{\"code\":" + errorCode + ",\"title\":\"x\"}]") + "}]}}]}]}";
+	}
+
+	@Test
+	void aDeliveryFailureReportedLaterByMetaMakesTheRequestSinContactoOnceAndAManualRetryOpensItAgain() throws Exception {
+		Flow f = requested();
+		assertThat(statusOf(f)).isEqualTo("PENDIENTE");
+
+		webhook(deliveryStatus(f.wamid(), "failed", 131026)).andExpect(status().isOk());
+		webhook(deliveryStatus(f.wamid(), "failed", 131026)).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("SIN_CONTACTO");
+		assertThat(appointmentStatus(f)).isEqualTo("PROGRAMADA");
+		assertThat(audits("CONFIRMATION_NO_CONTACT", "RECIPIENT_INVALID", f.confirmationId())).isEqualTo(1L);
+		JsonNode shown = body(assistant().get("/api/appointments/" + f.appointmentId()).andExpect(status().isOk())).get("confirmation");
+		assertThat(shown.get("status").asString()).isEqualTo("SIN_CONTACTO");
+		assertThat(shown.get("lastMessageErrorCode").asString()).isEqualTo("RECIPIENT_INVALID");
+
+		String message = scalar("SELECT id::text FROM message_outbox WHERE confirmation_id = :c", f.confirmationId());
+		admin().post("/api/messaging/messages/" + message + "/retry", "{}").andExpect(status().isOk());
+		assertThat(statusOf(f)).isEqualTo("PENDIENTE");
+	}
+
+	@Test
+	void aDeliveryThatArrivesAfterTheFailureOpensTheRequestAgainAndTheAnswerIsAccepted() throws Exception {
+		Flow f = requested();
+		webhook(deliveryStatus(f.wamid(), "failed", 131026)).andExpect(status().isOk());
+
+		webhook(deliveryStatus(f.wamid(), "delivered", null)).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("PENDIENTE");
+		tap(f, "CONFIRM");
+		assertThat(statusOf(f)).isEqualTo("CONFIRMADA");
+	}
+
+	@Test
+	void aSentStatusThatArrivesAfterTheFailureDoesNotHideIt() throws Exception {
+		Flow f = requested();
+		webhook(deliveryStatus(f.wamid(), "failed", 131026)).andExpect(status().isOk());
+
+		webhook(deliveryStatus(f.wamid(), "sent", null)).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("SIN_CONTACTO");
+		assertThat(scalar("SELECT status FROM message_outbox WHERE confirmation_id = :c", f.confirmationId())).isEqualTo("FAILED");
+	}
+
+	@Test
+	void aRepeatedFailureOfThePreviousAttemptDoesNotCancelTheManualRetry() throws Exception {
+		Flow f = requested();
+		String failed = deliveryStatus(f.wamid(), "failed", 131026);
+		webhook(failed).andExpect(status().isOk());
+		String message = scalar("SELECT id::text FROM message_outbox WHERE confirmation_id = :c", f.confirmationId());
+		admin().post("/api/messaging/messages/" + message + "/retry", "{}").andExpect(status().isOk());
+
+		webhook(failed).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("PENDIENTE");
+		dispatcher.processDue(f.now());
+		assertThat(scalar("SELECT status FROM message_outbox WHERE confirmation_id = :c", f.confirmationId())).isEqualTo("SENT");
+		assertThat(scalar("SELECT provider_message_id FROM message_outbox WHERE confirmation_id = :c", f.confirmationId())).isNotEqualTo(f.wamid());
+	}
+
+	@Test
+	void aCertainFailureReplacesAnUncertainOutcome() throws Exception {
+		Flow f = requested();
+		jdbc.sql("UPDATE message_outbox SET status = 'FAILED', error_code = 'OUTCOME_UNKNOWN' WHERE confirmation_id = :c")
+				.param("c", f.confirmationId()).update();
+
+		webhook(deliveryStatus(f.wamid(), "failed", 131026)).andExpect(status().isOk());
+
+		assertThat(scalar("SELECT error_code FROM message_outbox WHERE confirmation_id = :c", f.confirmationId())).isEqualTo("RECIPIENT_INVALID");
+		assertThat(statusOf(f)).isEqualTo("SIN_CONTACTO");
+	}
+
+	/** Two reminders of one request, both sent. */
+	private java.util.List<String> twoReminders(ApiClient assistant, UUID[] confirmation) throws Exception {
+		jdbc.sql("UPDATE messaging_setting SET notifications_enabled = true, reminders_enabled = true, reminder_lead_minutes = 1440, "
+				+ "reminder_followup_lead_minutes = 60").update();
+		Instant startsAt = futureSlot();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), startsAt);
+		for (Instant at : java.util.List.of(startsAt.minus(Duration.ofHours(20)), startsAt.minus(Duration.ofMinutes(30)))) {
+			scheduler.run(at);
+			dispatcher.processDue(at);
+		}
+		confirmation[0] = confirmationOf(appointment);
+		return jdbc.sql("SELECT provider_message_id FROM message_outbox WHERE confirmation_id = :c ORDER BY seq")
+				.param("c", confirmation[0]).query(String.class).list();
+	}
+
+	@Test
+	void whenBothRemindersFailAtTheSameTimeTheRequestStillEndsSinContacto() throws Exception {
+		UUID[] confirmation = new UUID[1];
+		java.util.List<String> wamids = twoReminders(assistant(), confirmation);
+		ExecutorService pool = Executors.newSingleThreadExecutor();
+		try {
+			// The first notification is processed but not committed yet while the second one arrives.
+			Future<?> second = new org.springframework.transaction.support.TransactionTemplate(transactions).execute(s -> {
+				webhooks.process(deliveryStatus(wamids.get(0), "failed", 131026).getBytes(StandardCharsets.UTF_8));
+				Future<?> other = pool.submit(
+						() -> webhooks.process(deliveryStatus(wamids.get(1), "failed", 131026).getBytes(StandardCharsets.UTF_8)));
+				try {
+					other.get(1, java.util.concurrent.TimeUnit.SECONDS);
+				}
+				catch (java.util.concurrent.TimeoutException expected) {
+					// Waiting for the first one: that is the point.
+				}
+				catch (Exception ex) {
+					throw new IllegalStateException(ex);
+				}
+				return other;
+			});
+			second.get(10, java.util.concurrent.TimeUnit.SECONDS);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+
+		assertThat(scalar("SELECT status FROM appointment_confirmation WHERE id = :c", confirmation[0])).isEqualTo("SIN_CONTACTO");
+	}
+
 	@Test
 	void whenClosingTheRequestFailsTheReminderOfACancelledAppointmentIsStillWithdrawn() throws Exception {
 		ApiClient assistant = assistant();
@@ -502,6 +631,30 @@ class ConfirmationFlowIntegrationTest extends MessagingTestSupport {
 				.andExpect(status().isOk()));
 
 		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("CANCELLED");
+	}
+
+	@Test
+	void aLateDeliveryFailureNeverUndoesAnAnswer() throws Exception {
+		Flow f = requested();
+		tap(f, "CONFIRM");
+
+		webhook(deliveryStatus(f.wamid(), "failed", 131026)).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("CONFIRMADA");
+	}
+
+	@Test
+	void theRequestIsSinContactoOnlyWhenNoneOfItsRemindersCouldBeDelivered() throws Exception {
+		UUID[] holder = new UUID[1];
+		java.util.List<String> wamids = twoReminders(assistant(), holder);
+		UUID confirmation = holder[0];
+		assertThat(wamids).hasSize(2);
+
+		webhook(deliveryStatus(wamids.get(0), "failed", 131026)).andExpect(status().isOk());
+		assertThat(scalar("SELECT status FROM appointment_confirmation WHERE id = :c", confirmation)).isEqualTo("PENDIENTE");
+
+		webhook(deliveryStatus(wamids.get(1), "failed", 131026)).andExpect(status().isOk());
+		assertThat(scalar("SELECT status FROM appointment_confirmation WHERE id = :c", confirmation)).isEqualTo("SIN_CONTACTO");
 	}
 
 	@Test

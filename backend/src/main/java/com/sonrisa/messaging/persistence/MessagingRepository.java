@@ -381,15 +381,17 @@ public class MessagingRepository {
 	}
 
 	/**
-	 * Whether another message of the request is still on its way or already reached Meta: then the patient is, or may yet be,
-	 * reachable and the request cannot be declared SIN_CONTACTO.
+	 * Whether another message of the request is on its way, was accepted or delivered, or has an uncertain outcome: then the
+	 * patient is, or may be, reachable and the request cannot be declared SIN_CONTACTO. Having a Meta id is not enough: Meta
+	 * may have reported afterwards that the message could not be delivered.
 	 */
 	public boolean hasOtherLiveMessage(UUID confirmationId, UUID exceptMessageId) {
 		return jdbc.sql("""
 				SELECT count(*) FROM message_outbox
 				WHERE confirmation_id = :c AND id <> :m
-				  AND (provider_message_id IS NOT NULL OR status IN ('PENDING', 'SENDING'))""")
-				.param("c", confirmationId).param("m", exceptMessageId).query(Long.class).single() > 0;
+				  AND (status IN ('PENDING', 'SENDING', 'SENT', 'DELIVERED', 'READ')
+				       OR (status = 'FAILED' AND error_code = :unknown))""")
+				.param("c", confirmationId).param("m", exceptMessageId).param("unknown", SendResult.OUTCOME_UNKNOWN).query(Long.class).single() > 0;
 	}
 
 	// ---- history ----------------------------------------------------------------------------------

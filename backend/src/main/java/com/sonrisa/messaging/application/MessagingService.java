@@ -490,7 +490,7 @@ public class MessagingService {
 		if (!m.status().retryableByHand() || !repository.setStatus(id, m.status(), MessageStatus.PENDING, null, now, true, now)) {
 			throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden reintentar mensajes fallidos o agotados.");
 		}
-		confirmationMessaging.messageRetried(id, now);
+		confirmationMessaging.messageReachable(id, now);
 		repository.addHistory(id, MessageStatus.PENDING.name(), uncertain
 				? "Reintento manual confirmado por la persona administradora: Meta pudo haber recibido el mensaje y el reenvío puede generar un duplicado"
 				: "Reintento manual", now);
