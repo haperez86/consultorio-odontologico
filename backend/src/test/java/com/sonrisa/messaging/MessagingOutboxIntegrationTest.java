@@ -243,6 +243,73 @@ class MessagingOutboxIntegrationTest extends MessagingTestSupport {
 		assertThat(after).isEqualTo(before);
 	}
 
+	private String appointmentStatus(String appointment) {
+		return jdbc.sql("SELECT status FROM appointment WHERE id = :a").param("a", UUID.fromString(appointment)).query(String.class).single();
+	}
+
+	@Test
+	void aDatabaseErrorWhileQueuingNeverPreventsSavingTheAppointment() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String patient = optedInPatient(assistant);
+
+		whileRefusing("message_outbox", "kind <> 'CREATED_NOTICE'", () -> {
+			String appointment = createAppointment(assistant, patient, futureSlot());
+			assertThat(appointmentStatus(appointment)).isEqualTo("PROGRAMADA");
+			assertThat(outboxCount(appointment)).isZero();
+		});
+	}
+
+	@Test
+	void anErrorInsideATransactionalCollaboratorLeavesTheAppointmentSavedAndNoHalfQueuedMessage() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String patient = optedInPatient(assistant);
+
+		// The message row is written first and its audit record fails after it: neither may remain, the appointment must.
+		whileRefusing("audit_event", "event_type <> 'MESSAGE_QUEUED'", () -> {
+			String appointment = createAppointment(assistant, patient, futureSlot());
+			assertThat(appointmentStatus(appointment)).isEqualTo("PROGRAMADA");
+			assertThat(outboxCount(appointment)).isZero();
+			assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = 'APPOINTMENT_CREATED' AND details->>'appointmentId' = :a")
+					.param("a", appointment).query(Long.class).single()).isEqualTo(1L);
+		});
+	}
+
+	@Test
+	void whenTheCancellationNoticeFailsTheAppointmentIsCancelledAndItsPendingMessagesAreStillWithdrawn() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+
+		whileRefusing("message_outbox", "kind <> 'CANCELLED_NOTICE'", () -> assistant
+				.post("/api/appointments/" + appointment + "/transition", "{\"to\":\"CANCELADA\",\"reason\":\"Motivo de prueba\"}")
+				.andExpect(status().isOk()));
+
+		assertThat(appointmentStatus(appointment)).isEqualTo("CANCELADA");
+		JsonNode message = onlyMessage(admin(), appointment);
+		assertThat(message.get("kind").asString()).isEqualTo("CREATED_NOTICE");
+		assertThat(message.get("status").asString()).isEqualTo("CANCELLED");
+	}
+
+	@Test
+	void whenTheRescheduleNoticeFailsTheAppointmentIsStillRescheduled() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		String old = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+		confirm(old);
+
+		whileRefusing("message_outbox", "kind <> 'RESCHEDULED_NOTICE'", () -> {
+			String replacement = body(assistant.post("/api/appointments/" + old + "/reschedule",
+					"{\"startsAt\":\"" + futureSlot() + "\",\"reason\":\"Pedido del paciente\"}").andExpect(status().isOk())).get("id").asString();
+			assertThat(appointmentStatus(replacement)).isEqualTo("PROGRAMADA");
+			assertThat(outboxCount(replacement)).isZero();
+		});
+
+		assertThat(appointmentStatus(old)).isEqualTo("REPROGRAMADA");
+		assertThat(onlyMessage(admin(), old).get("status").asString()).isEqualTo("CANCELLED");
+	}
+
 	@Test
 	void concurrentWorkersNeverSendTheSameMessageTwice() throws Exception {
 		enable("DELIVER");

@@ -110,6 +110,21 @@ abstract class MessagingTestSupport extends AbstractIntegrationTest {
 		return body(client.post("/api/appointments", body).andExpect(status().isCreated())).get("id").asString();
 	}
 
+	/** Makes the database refuse some rows while {@code action} runs: the failure a broken messaging module would cause. */
+	protected void whileRefusing(String table, String check, Action action) throws Exception {
+		jdbc.sql("ALTER TABLE " + table + " ADD CONSTRAINT test_forced_failure CHECK (" + check + ") NOT VALID").update();
+		try {
+			action.run();
+		}
+		finally {
+			jdbc.sql("ALTER TABLE " + table + " DROP CONSTRAINT test_forced_failure").update();
+		}
+	}
+
+	protected interface Action {
+		void run() throws Exception;
+	}
+
 	/** The reschedule rule needs a confirmed (or pending-confirmation) appointment. */
 	protected void confirm(String appointmentId) {
 		jdbc.sql("UPDATE appointment SET status = 'CONFIRMADA' WHERE id = :id").param("id", UUID.fromString(appointmentId)).update();

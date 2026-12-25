@@ -18,7 +18,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.sonrisa.agenda.application.ConfirmationService;
 import com.sonrisa.agenda.domain.AppointmentConfirmation;
@@ -76,13 +79,16 @@ public class MessagingService {
 	private final String defaultCountryCode;
 	private final ConfirmationService confirmations;
 	private final ConfirmationMessaging confirmationMessaging;
+	/** A savepoint inside the agenda's transaction: what fails in here is undone without touching the appointment. */
+	private final TransactionTemplate savepoint;
 
 	MessagingService(MessagingRepository repository, PatientService patients, ClinicService clinic, AuditService audit,
 			Clock clock, WhatsAppCloudProvider cloud, MetaCloudConfig metaConfig, MetaGraphClient graph,
 			@Value("${sonrisa.messaging.max-attempts:3}") int maxAttempts,
 			@Value("${sonrisa.messaging.enabled:false}") boolean messagingEnabled,
 			@Value("${sonrisa.messaging.default-country-code:57}") String defaultCountryCode,
-			ConfirmationService confirmations, ConfirmationMessaging confirmationMessaging) {
+			ConfirmationService confirmations, ConfirmationMessaging confirmationMessaging,
+			PlatformTransactionManager transactionManager) {
 		this.repository = repository;
 		this.patients = patients;
 		this.clinic = clinic;
@@ -96,6 +102,8 @@ public class MessagingService {
 		this.defaultCountryCode = defaultCountryCode;
 		this.confirmations = confirmations;
 		this.confirmationMessaging = confirmationMessaging;
+		this.savepoint = new TransactionTemplate(transactionManager);
+		this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
 	}
 
 	// ---- configuration ----------------------------------------------------------------------------
@@ -317,32 +325,44 @@ public class MessagingService {
 	// ---- enqueue (idempotent) ---------------------------------------------------------------------
 
 	/**
-	 * Agenda hook. Runs in the agenda's transaction. A failure here must never break the appointment, so unexpected errors are
-	 * logged (without personal data) and swallowed.
+	 * Agenda hook. Runs in the agenda's transaction, so a message exists only if the appointment change commits. A failure here
+	 * must never break the appointment: each step has its own savepoint, and an unexpected error undoes that step only and is
+	 * logged. Catching the exception would not be enough, because PostgreSQL refuses every statement after a failed one.
+	 * Withdrawing what no longer applies is a separate step from announcing the change, so a failed notice never leaves an old
+	 * reminder queued.
 	 */
 	@EventListener
 	public void onAppointmentEvent(AppointmentMessageEvent event) {
-		try {
-			Instant now = Instant.now(clock);
-			switch (event.kind()) {
-				case CREATED -> enqueue(MessageKind.CREATED_NOTICE, event.appointmentId(), event.patientId(),
-						event.startsAt(), event.actorUserId(), now);
-				case CANCELLED -> {
-					withdrawPending(event.appointmentId(), now);
-					closeConfirmation(event.appointmentId(), "CITA_CANCELADA", now);
-					enqueue(MessageKind.CANCELLED_NOTICE, event.appointmentId(), event.patientId(), event.startsAt(),
-							event.actorUserId(), now);
-				}
-				case RESCHEDULED -> enqueue(MessageKind.RESCHEDULED_NOTICE, event.appointmentId(), event.patientId(),
-						event.startsAt(), event.actorUserId(), now);
-				case SUPERSEDED -> {
-					withdrawPending(event.appointmentId(), now);
-					closeConfirmation(event.appointmentId(), "CITA_REPROGRAMADA", now);
-				}
+		Instant now = Instant.now(clock);
+		switch (event.kind()) {
+			case CREATED -> announce(event, MessageKind.CREATED_NOTICE, now);
+			case CANCELLED -> {
+				withdraw(event, "CITA_CANCELADA", now);
+				announce(event, MessageKind.CANCELLED_NOTICE, now);
 			}
+			case RESCHEDULED -> announce(event, MessageKind.RESCHEDULED_NOTICE, now);
+			case SUPERSEDED -> withdraw(event, "CITA_REPROGRAMADA", now);
+		}
+	}
+
+	private void announce(AppointmentMessageEvent event, MessageKind kind, Instant now) {
+		isolated(event, "queue the notice", () -> enqueue(kind, event.appointmentId(), event.patientId(), event.startsAt(),
+				event.actorUserId(), now));
+	}
+
+	private void withdraw(AppointmentMessageEvent event, String reason, Instant now) {
+		// Two steps: either one alone already stops the reminder (the dispatcher does not send it when its request is closed).
+		isolated(event, "withdraw the pending messages", () -> withdrawPending(event.appointmentId(), now));
+		isolated(event, "close the confirmation request", () -> closeConfirmation(event.appointmentId(), reason, now));
+	}
+
+	private void isolated(AppointmentMessageEvent event, String step, Runnable work) {
+		try {
+			savepoint.executeWithoutResult(status -> work.run());
 		}
 		catch (RuntimeException ex) {
-			log.error("Could not queue the {} message for appointment {}", event.kind(), event.appointmentId(), ex);
+			// Only the type: a database message may quote the values of the row, and with them personal data.
+			log.error("Could not {} for appointment {} ({}): {}", step, event.appointmentId(), event.kind(), ex.getClass().getName());
 		}
 	}
 

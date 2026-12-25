@@ -490,6 +490,21 @@ class ConfirmationFlowIntegrationTest extends MessagingTestSupport {
 	}
 
 	@Test
+	void whenClosingTheRequestFailsTheReminderOfACancelledAppointmentIsStillWithdrawn() throws Exception {
+		ApiClient assistant = assistant();
+		Instant startsAt = futureSlot();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), startsAt);
+		remindersOn(1440);
+		scheduler.run(startsAt.minus(Duration.ofHours(1)));
+
+		whileRefusing("appointment_confirmation", "status <> 'VENCIDA'", () -> assistant
+				.post("/api/appointments/" + appointment + "/transition", "{\"to\":\"CANCELADA\",\"reason\":\"Motivo de prueba\"}")
+				.andExpect(status().isOk()));
+
+		assertThat(onlyMessage(admin(), appointment).get("status").asString()).isEqualTo("CANCELLED");
+	}
+
+	@Test
 	void deliveryStatusesReachTheAgenda() throws Exception {
 		Flow f = requested();
 		String statuses = "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1\",\"changes\":[{\"field\":\"messages\",\"value\":{"
