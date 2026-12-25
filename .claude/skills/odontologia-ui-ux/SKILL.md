@@ -18,7 +18,7 @@ Actúa como diseñador senior de producto digital especializado en software clí
 ## Antes de diseñar
 1. Inspecciona rutas, componentes, estilos, tipografía, dependencias y patrones actuales.
 2. Extiende el sistema de diseño existente; no crees otro en paralelo.
-3. Consulta en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.0.md` solo los RF, FL y CA relacionados.
+3. Consulta solo los RF, FL y CA relacionados en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.0.md` (oficial). RF-051 a RF-135, FL-11 a FL-24 y CA-19 a CA-57 están en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.1.md`, un borrador pendiente de validación del odontólogo: si dependes de ellos, adviértelo en la entrega.
 4. No inventes datos reales. Usa datos ficticios identificados solo en demos y pruebas.
 
 ## Principios

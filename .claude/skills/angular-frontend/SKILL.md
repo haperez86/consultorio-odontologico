@@ -12,7 +12,7 @@ Actúa como ingeniero frontend senior. Implementa cambios mantenibles y probados
 2. Identifica versiones exactas de Angular, TypeScript, Node y gestor de paquetes.
 3. Revisa patrones existentes: standalone/NgModules, signals/RxJS, routing, formularios, HTTP, errores, interceptores, estilos y librerías.
 4. Reutiliza convenciones actuales. No migres versiones, arquitectura ni librerías sin aprobación.
-5. Consulta solo RF, FL y CA pertinentes en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.0.md`.
+5. Consulta solo RF, FL y CA pertinentes en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.0.md` (oficial). RF-051 a RF-135, FL-11 a FL-24 y CA-19 a CA-57 están en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.1.md`, un borrador pendiente de validación del odontólogo: si dependes de ellos, adviértelo en la entrega.
 
 ## Implementación
 - Mantén separación entre páginas/features, componentes reutilizables, servicios API, modelos y utilidades según la estructura existente.

@@ -1,4 +1,5 @@
 # Secrets / local configuration
+.env
 .env.local
 backend/.env.local
 *.env.local
@@ -31,9 +32,17 @@ Desktop.ini
 /backend/var/
 /backups/
 .claude/settings.local.json
+.claude/*.local.*
+.claude/worktrees/
+.claude/**/cache/
+.claude/**/node_modules/
+CLAUDE.local.md
 
 # Evidencias locales de validación (capturas, PDF y DOCX de formularios del consultorio, JSON/TXT/logs).
 # Solo se versionan los índices y resultados en Markdown (INDICE.md, RESULTADOS.md, README.md y notas .md).
 /docs/evidencias/**
 !/docs/evidencias/**/
 !/docs/evidencias/**/*.md
+
+# Salidas generadas por el skill design-taste-frontend (borradores y capturas)
+.taste-skill/

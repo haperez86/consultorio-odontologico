@@ -13,8 +13,10 @@ Ingeniero backend senior. Implementa cambios pequeños, seguros y probados segú
 - Spring Security + Spring Session JDBC (sesión con cookie `HttpOnly`, CSRF activo).
 - Starters de Boot 4 modulares (`spring-boot-starter-webmvc`, `-flyway`, etc.). Antes de usar una API de Spring o de una librería, consulta la documentación de la versión instalada (Context7); no asumes APIs de Boot 3.
 
-## Arquitectura: módulos por funcionalidad
-Paquete raíz `com.sonrisa`. Cada módulo **grita su dominio** y se organiza igual:
+## Arquitectura: dos organizaciones de módulo
+Paquete raíz `com.sonrisa`. Cada módulo **grita su dominio**. Respeta la organización del módulo que modificas; no lo reorganices ni unifiques los demás.
+
+**Por capas:** `identity`, `clinic`, `audit`, `storage`, `patient`, `agenda`, `catalog` y `messaging`.
 
 ```
 com.sonrisa.<modulo>/
@@ -23,7 +25,12 @@ com.sonrisa.<modulo>/
   domain/       entidades y reglas; sin dependencias de web
   persistence/  repositorios (`JdbcClient`) y adaptadores
 ```
-Módulos de F0: `identity` (usuarios, roles, permisos, autenticación), `clinic` (configuración del consultorio), `audit`, `storage`, `shared` (errores, reloj, configuración común).
+**Por funcionalidad:** `clinical`, `documents` y `finance` tienen un subpaquete por capacidad.
+- En `clinical` (`core`, `visual`, `orthodontics`) y `finance` (`payments`, `orders`, `labs`…), cada capacidad suele contener esas mismas capas.
+- En `documents` (`issuance`, `templates`, `importer`…), las clases van directamente en el subpaquete, sin capas internas.
+
+`shared` contiene lo común a todos los módulos (configuración, errores web, eventos).
+
 Regla de dependencia: `web → application → domain`; `persistence` implementa puertos de `application/domain`. Un módulo usa otro solo por su `application` (interfaz pública), nunca por sus tablas o repositorios.
 
 ## Reglas de seguridad (RF-001–003, RF-045, RNF-01–03)
@@ -37,9 +44,9 @@ Regla de dependencia: `web → application → domain`; `persistence` implementa
 
 ## Base de datos
 - Todo cambio de esquema es una migración nueva `V<n>__descripcion.sql` en `src/main/resources/db/migration`. **Nunca** edites una migración ya aplicada.
-- Tipos: `uuid` para identificadores expuestos, `timestamptz` en UTC, `numeric` exacto para dinero (fases futuras). Restricciones (`NOT NULL`, `CHECK`, `UNIQUE`, claves foráneas) en la base, no solo en Java.
+- Tipos: `uuid` para identificadores expuestos, `timestamptz` en UTC, `numeric` exacto para dinero. Restricciones (`NOT NULL`, `CHECK`, `UNIQUE`, claves foráneas) en la base, no solo en Java.
 - Operaciones que deben ser atómicas van en una sola transacción (`@Transactional` en `application`).
-- No crees tablas de módulos de fases posteriores (pacientes, agenda, historia clínica, finanzas).
+- No implementes fases, funcionalidades ni tablas que aún no estén autorizadas.
 
 ## Auditoría
 Registra accesos, autenticaciones, cambios de permisos, configuración y acciones administrativas sensibles. El registro es de solo inserción (la base lo impide) y no guarda contraseñas, tokens ni contenido clínico. Un fallo de auditoría de una acción sensible hace fallar la acción.
@@ -54,4 +61,4 @@ Registra accesos, autenticaciones, cambios de permisos, configuración y accione
 - Código, identificadores y comentarios en inglés; textos de interfaz y documentación en español.
 - DTO como `record`; inyección por constructor; sin `@Autowired` en campos; sin Lombok salvo justificación.
 - Mantén el cambio mínimo y coherente; no agregues dependencias sin justificarlas.
-- Consulta requisitos solo por identificador (RF, FL, CA) en `.github/docs/`. No cargues el documento completo.
+- Consulta requisitos solo por identificador (RF, FL, CA) en `.github/docs/`. No cargues el documento completo. La v1.0 es la oficial; RF-051 a RF-135, FL-11 a FL-24 y CA-19 a CA-57 están en la v1.1, un borrador pendiente de validación: adviértelo en la entrega si dependes de ellos.
