@@ -31,7 +31,8 @@ import tools.jackson.databind.JsonNode;
  * it changes the confirmation request and nothing else: never the appointment (approved exception to FL-02 / RF-016).
  *
  * <p>Checks, in order: the event was not applied before; the opaque token names an open request; the message the patient
- * answered ({@code context.id}) is a message of that request; the sender's phone is the patient's; the appointment is still
+ * answered ({@code context.id}) is a message of that request; the label of the button says the same as its payload; the
+ * sender's phone is the patient's; the appointment is still
  * active and in the same slot; the request is still open and inside its deadline. A phone number alone never finds an
  * appointment. Every refusal is audited with a reason and changes nothing. Runs in the webhook's transaction.
  */
@@ -84,6 +85,10 @@ class ConfirmationReplyService {
 		String contextId = message.path("context").path("id").asString("");
 		if (contextId.isBlank() || !repository.belongsToConfirmation(c.id(), contextId)) {
 			return reject(c, answer, "CONTEXT_MISMATCH");
+		}
+		if (!ConfirmationPayload.labelMatches(answer, message.path("button").path("text").asString(""))) {
+			// The approved template does not have our buttons in our order: what the patient meant is not certain, so nothing is recorded.
+			return reject(c, answer, "BUTTON_MISMATCH");
 		}
 		if (senderDigits == null || senderDigits.isBlank()) {
 			// Meta omits the number when the patient uses a username: without it the sender cannot be checked.

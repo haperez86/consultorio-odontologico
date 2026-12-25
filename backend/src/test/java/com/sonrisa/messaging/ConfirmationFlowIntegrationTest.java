@@ -183,12 +183,16 @@ class ConfirmationFlowIntegrationTest extends MessagingTestSupport {
 
 	/** The webhook Meta sends when the patient taps a quick-reply button (messages[].type = "button"). */
 	private static String buttonReply(String from, String contextWamid, String payload, String replyId) {
+		return buttonReply(from, contextWamid, payload, payload.startsWith("REJECT") ? "Rechazar cita" : "Confirmar cita", replyId);
+	}
+
+	private static String buttonReply(String from, String contextWamid, String payload, String label, String replyId) {
 		return "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1\",\"changes\":[{\"field\":\"messages\",\"value\":{"
 				+ "\"messaging_product\":\"whatsapp\",\"metadata\":{\"phone_number_id\":\"111222333\"},\"messages\":[{"
 				+ (contextWamid == null ? "" : "\"context\":{\"from\":\"15550783881\",\"id\":\"" + contextWamid + "\"},")
 				+ (from == null ? "" : "\"from\":\"" + from + "\",") + "\"id\":\"" + replyId
 				+ "\",\"timestamp\":\"1893456000\",\"type\":\"button\",\"button\":{\"payload\":\"" + payload
-				+ "\",\"text\":\"Tap\"}}]}}]}]}";
+				+ "\",\"text\":\"" + label + "\"}}]}}]}]}";
 	}
 
 	private static String replyId() {
@@ -655,6 +659,29 @@ class ConfirmationFlowIntegrationTest extends MessagingTestSupport {
 
 		webhook(deliveryStatus(wamids.get(1), "failed", 131026)).andExpect(status().isOk());
 		assertThat(scalar("SELECT status FROM appointment_confirmation WHERE id = :c", confirmation)).isEqualTo("SIN_CONTACTO");
+	}
+
+	@Test
+	void aButtonWhoseLabelContradictsItsPayloadIsRefusedAndAudited() throws Exception {
+		// The template was approved with the buttons in the opposite order: the patient reads "Rechazar cita" and Meta returns CONFIRM.
+		Flow f = requested();
+
+		webhook(buttonReply(PATIENT_FROM, f.wamid(), "CONFIRM:" + f.token(), "Rechazar cita", replyId())).andExpect(status().isOk());
+		webhook(buttonReply(PATIENT_FROM, f.wamid(), "REJECT:" + f.token(), "Confirmar cita", replyId())).andExpect(status().isOk());
+		webhook(buttonReply(PATIENT_FROM, f.wamid(), "CONFIRM:" + f.token(), "", replyId())).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("PENDIENTE");
+		assertThat(audits("CONFIRMATION_REPLY_REJECTED", "BUTTON_MISMATCH", f.confirmationId())).isEqualTo(3L);
+		assertThat(audits("CONFIRMATION_ANSWERED", null, f.confirmationId())).isZero();
+	}
+
+	@Test
+	void theLabelIsComparedIgnoringCaseAndSurroundingSpaces() throws Exception {
+		Flow f = requested();
+
+		webhook(buttonReply(PATIENT_FROM, f.wamid(), "REJECT:" + f.token(), " RECHAZAR CITA ", replyId())).andExpect(status().isOk());
+
+		assertThat(statusOf(f)).isEqualTo("RECHAZADA");
 	}
 
 	@Test

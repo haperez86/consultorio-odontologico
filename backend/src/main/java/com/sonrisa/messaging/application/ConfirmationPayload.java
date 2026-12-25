@@ -1,6 +1,7 @@
 package com.sonrisa.messaging.application;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -16,6 +17,9 @@ final class ConfirmationPayload {
 
 	static final String CONFIRM = "CONFIRM";
 	static final String REJECT = "REJECT";
+	/** The labels approved with the template; the webhook returns the one the patient read in {@code button.text}. */
+	private static final Map<ConfirmationStatus, String> LABELS = Map.of(ConfirmationStatus.CONFIRMADA, "Confirmar cita",
+			ConfirmationStatus.RECHAZADA, "Rechazar cita");
 	/** Order of the buttons in the template: index 0 confirms, index 1 rejects. */
 	private static final Pattern PAYLOAD = Pattern.compile("^(CONFIRM|REJECT):([A-Za-z0-9_-]{20,64})$");
 
@@ -27,6 +31,14 @@ final class ConfirmationPayload {
 
 	static List<String> buttons(String token) {
 		return List.of(CONFIRM + ":" + token, REJECT + ":" + token);
+	}
+
+	/**
+	 * Whether the button the patient read says what its payload means. The payloads are attached by position, so a template
+	 * approved with the buttons in another order (or other texts) would record a refusal as a confirmation.
+	 */
+	static boolean labelMatches(ConfirmationStatus answer, String label) {
+		return label != null && LABELS.get(answer).equalsIgnoreCase(label.strip());
 	}
 
 	/** Empty when the payload is not one of ours (another template, free text): it is simply not a confirmation answer. */
