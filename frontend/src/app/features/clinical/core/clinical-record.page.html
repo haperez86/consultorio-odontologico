@@ -1,4 +1,4 @@
-<p><a [routerLink]="['/pacientes', id()]">← Volver a la ficha del paciente</a></p>
+<p><a [routerLink]="['/pacientes', id()]"><sn-icon name="arrow-left" /> Volver a la ficha del paciente</a></p>
 
 @switch (status()) {
   @case ('loading') { <sn-state kind="loading" message="Cargando historia clínica…" /> }
@@ -16,57 +16,24 @@
       </div>
 
       @if (summary(); as s) {
-        <!-- Banda de alertas: siempre visible -->
-        <section class="alerts" [class.alerts--empty]="!hasAlerts()" aria-label="Alertas clínicas">
-          <h2 class="alerts__title"><span aria-hidden="true">⚠</span> Alertas clínicas</h2>
-          <div class="alerts__group">
-            <p class="alerts__label">Alergias</p>
-            @if (s.alerts.allergies.length > 0) {
-              <ul class="sn-chips">
-                @for (a of s.alerts.allergies; track a.id) { <li class="sn-chip">{{ a.substance }}</li> }
-              </ul>
-            } @else { <p class="alerts__none">Sin alergias registradas</p> }
-          </div>
-          <div class="alerts__group">
-            <p class="alerts__label">Medicamentos</p>
-            @if (s.alerts.medications.length > 0) {
-              <ul class="sn-chips">
-                @for (m of s.alerts.medications; track m.id) { <li class="sn-chip">{{ m.name }}</li> }
-              </ul>
-            } @else { <p class="alerts__none">Sin medicamentos registrados</p> }
-          </div>
-          <div class="alerts__group">
-            <p class="alerts__label">Condiciones</p>
-            @if (s.alerts.conditions.length > 0) {
-              <ul class="sn-chips">
-                @for (c of s.alerts.conditions; track c) { <li class="sn-chip">{{ c }}</li> }
-              </ul>
-            } @else { <p class="alerts__none">Sin condiciones registradas</p> }
-          </div>
-        </section>
+        <!-- Siempre visible, en todas las secciones -->
+        <sn-clinical-alerts [summary]="s" [stale]="stale()" (retry)="refresh()" />
 
         <!-- Navegación por secciones -->
         <div class="nav">
           <div class="sn-field nav__select">
             <label for="section-select">Sección</label>
-            <select id="section-select" [value]="section()" (change)="select($any($event.target).value)">
+            <select id="section-select" [value]="section()" (change)="pick($any($event.target))">
               @for (t of sections(); track t.id) { <option [value]="t.id" [selected]="t.id === section()">{{ t.label }}</option> }
             </select>
           </div>
-          <div class="nav__tabs" role="tablist" aria-label="Secciones de la historia clínica">
-            @for (t of sections(); track t.id; let i = $index) {
-              <button type="button" role="tab" class="nav__tab" [id]="'tab-' + t.id"
-                [attr.aria-selected]="section() === t.id" [attr.aria-controls]="'panel-' + t.id"
-                [attr.tabindex]="section() === t.id ? 0 : -1"
-                (click)="section.set(t.id)" (keydown)="onTabKey($event, i)">{{ t.label }}</button>
-            }
-          </div>
+          <sn-tabs class="nav__tabs" wrap manual label="Secciones de la historia clínica" [tabs]="sections()" [active]="section()" (activeChange)="select($any($event))" />
         </div>
 
-        <div role="tabpanel" [id]="'panel-' + section()" [attr.aria-labelledby]="'tab-' + section()" class="content">
+        <div #panel role="tabpanel" tabindex="-1" [id]="'panel-' + section()" [attr.aria-labelledby]="'tab-' + section()" class="content">
           @switch (section()) {
             @case ('resumen') {
-              <sn-summary-section [summary]="s" [patientId]="id()" [canAssignNumber]="canWrite()" (goEncounters)="section.set('atenciones')"
+              <sn-summary-section [summary]="s" [patientId]="id()" [canAssignNumber]="canWrite()" (navigate)="open($event)"
                 (numberAssigned)="summaryResponse.set($event)" />
             }
             @case ('anamnesis') {
@@ -81,6 +48,8 @@
                 [canClose]="perms().close && active()"
                 [userId]="userId()"
                 [openEncounter]="s.openEncounter"
+                [encounterId]="atencion() ?? null"
+                (selected)="go('atenciones', $event)"
                 (changed)="refresh()"
               />
             }
@@ -100,7 +69,7 @@
               <sn-linked-documents [patientId]="id()" mode="history" />
             }
             @case ('linea') {
-              <sn-timeline-section [patientId]="id()" />
+              <sn-timeline-section [patientId]="id()" (navigate)="open($event)" />
             }
           }
         </div>

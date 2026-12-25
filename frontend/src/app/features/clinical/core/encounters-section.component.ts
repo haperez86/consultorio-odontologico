@@ -1,14 +1,18 @@
-import { ChangeDetectionStrategy, Component, OnChanges, OnInit, SimpleChanges, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnChanges, OnInit, SimpleChanges, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { UnsavedChanges } from '../../../core/navigation/unsaved-changes.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PagerComponent } from '../../../shared/ui/pager.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { UnsavedChangesComponent } from '../../../shared/ui/unsaved-changes.component';
 import { formatDateTime } from '../../../shared/util/format';
 import { ClinicalRecordApi } from '../clinical-record.api';
 import { EncounterSummary, PageResponse } from '../clinical-record.models';
-import { clinicalError } from './clinical-errors';
+import { clinicalError, isUncertain, writeFailure } from './clinical-errors';
+import { ClinicalWrite, ClinicalWrites } from './clinical-writes.service';
 import { EncounterPanelComponent } from './encounter-panel.component';
 
 const PAGE_SIZE = 10;
@@ -25,9 +29,11 @@ const PAGE_SIZE = 10;
     StatusBadgeComponent,
     StickyActionsComponent,
     EncounterPanelComponent,
+    UnsavedChangesComponent,
   ],
   template: `
-    @if (selectedId(); as sel) {
+    <!-- Cada atención tiene su propio panel: pasar de una a otra no conserva textos ni diálogos. -->
+    @for (sel of selection(); track sel) {
       <sn-encounter-panel
         [patientId]="patientId()"
         [encounterId]="sel"
@@ -37,7 +43,7 @@ const PAGE_SIZE = 10;
         (changed)="changed.emit()"
         (back)="backToList()"
       />
-    } @else {
+    } @empty {
       <section class="sn-card sn-card--flat sn-section" aria-labelledby="enc-list-title">
         <div class="sn-page-head">
           <h2 id="enc-list-title">Atenciones</h2>
@@ -86,23 +92,25 @@ const PAGE_SIZE = 10;
     }
 
     @if (formOpen()) {
-      <sn-sheet heading="Abrir atención" (closed)="formOpen.set(false)">
+      <sn-sheet heading="Abrir atención" (closed)="closeForm()">
         <p class="sn-hint">Se abrirá una atención a tu nombre; solo puede haber una abierta por paciente.</p>
         @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
         <form (submit)="$event.preventDefault(); create()" novalidate>
           <div class="sn-field">
             <label for="new-enc-reason">Motivo de la atención (obligatorio)</label>
-            <textarea id="new-enc-reason" [formControl]="reason" maxlength="500"
+            <textarea id="new-enc-reason" [formControl]="reason" [readOnly]="busy()" maxlength="500"
               [attr.aria-invalid]="reason.touched && reason.invalid ? 'true' : null"></textarea>
             @if (reason.touched && reason.invalid) { <p class="sn-error">Indica el motivo (hasta 500 caracteres).</p> }
           </div>
           <sn-sticky-actions>
-            <button type="button" class="sn-btn sn-btn--ghost" (click)="formOpen.set(false)">Cancelar</button>
-            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Abrir atención</button>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Abrir atención' }}</button>
           </sn-sticky-actions>
         </form>
       </sn-sheet>
     }
+    <sn-unsaved-changes [changed]="hasChanges" [saving]="busy()" reported
+      message="La atención no se ha abierto. Si sales, se perderá el motivo que escribiste." />
   `,
   styles: `
     .list { display: grid; gap: var(--sn-space-3); list-style: none; margin: 0; padding: 0; }
@@ -110,7 +118,10 @@ const PAGE_SIZE = 10;
   `,
 })
 export class EncountersSectionComponent implements OnInit, OnChanges {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ClinicalRecordApi);
+  private readonly unsaved = inject(UnsavedChanges);
+  private readonly writes = inject(ClinicalWrites);
   private readonly fb = inject(FormBuilder);
 
   readonly patientId = input.required<string>();
@@ -119,19 +130,48 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
   readonly userId = input<number | string | null>(null);
   /** The open encounter of the summary (null when none). */
   readonly openEncounter = input<EncounterSummary | null>(null);
+  /** Atención abierta según la dirección. */
+  readonly encounterId = input<string | null>(null);
+  readonly selected = output<string | null>();
   readonly changed = output<void>();
 
   protected readonly formatDateTime = formatDateTime;
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly loadError = signal('');
   protected readonly page = signal<PageResponse<EncounterSummary> | null>(null);
-  protected readonly selectedId = signal<string | null>(null);
+  private readonly selectedId = linkedSignal(() => this.encounterId());
+  protected readonly selection = computed(() => [this.selectedId()].filter((id) => id !== null));
   protected readonly formOpen = signal(false);
   protected readonly formError = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly reason = this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(500)]);
+  protected readonly hasChanges = () => this.busy() || (this.formOpen() && this.reason.value.trim() !== '');
+  private sent: ClinicalWrite<string> | null = null;
   private current = 0;
   private loaded = false;
+
+  constructor() {
+    // Back from a notice: the same reason and why the encounter was not opened.
+    effect(() => {
+      const notice = this.writes.takeResume('encounter', this.patientId());
+      if (notice) {
+        untracked(() => {
+          this.writes.dismiss(notice);
+          this.openForm();
+          this.reason.setValue(notice.write.context as string);
+          this.formError.set(notice.state === 'uncertain' ? writeFailure(null, '') : notice.reason);
+        });
+      }
+    });
+    this.writes.settledLate(this.patientId).subscribe(({ write, state }) => {
+      if (write.form === 'encounter') {
+        if (write === this.sent && state === 'saved') {
+          this.formOpen.set(false); // it had been left as unconfirmed
+        }
+        this.load(true);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.loaded = true;
@@ -149,7 +189,7 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
     if (!silent) {
       this.status.set('loading');
     }
-    this.api.encounters(this.patientId(), this.current, PAGE_SIZE).subscribe({
+    this.api.encounters(this.patientId(), this.current, PAGE_SIZE).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (p) => {
         this.page.set(p);
         this.status.set('ready');
@@ -166,12 +206,13 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
     this.load();
   }
 
-  protected select(id: string): void {
+  protected select(id: string | null): void {
     this.selectedId.set(id);
+    this.selected.emit(id);
   }
 
   protected backToList(): void {
-    this.selectedId.set(null);
+    this.select(null);
     this.load(true);
   }
 
@@ -181,6 +222,15 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
     this.formOpen.set(true);
   }
 
+  protected closeForm(): void {
+    this.unsaved.whenCanClose(() => {
+      this.writes.detach(this.sent);
+      this.sent = null;
+      this.busy.set(false);
+      this.formOpen.set(false);
+    });
+  }
+
   protected create(): void {
     this.reason.markAsTouched();
     if (this.reason.invalid || this.busy()) {
@@ -188,16 +238,22 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
     }
     this.busy.set(true);
     this.formError.set(null);
-    this.api.openEncounter(this.patientId(), this.reason.value.trim()).subscribe({
+    this.sent = {
+      patientId: this.patientId(), section: 'atenciones', form: 'encounter', what: 'apertura de una atención', context: this.reason.value,
+    };
+    this.api.openEncounter(this.patientId(), this.reason.value.trim()).pipe(this.writes.track(this.sent, this.destroyRef)).subscribe({
       next: (e) => {
         this.busy.set(false);
         this.formOpen.set(false);
-        this.selectedId.set(e.id);
+        this.select(e.id);
         this.changed.emit();
       },
       error: (err) => {
         this.busy.set(false);
-        this.formError.set(clinicalError(err, 'No se pudo abrir la atención.'));
+        this.formError.set(writeFailure(err, clinicalError(err, 'No se pudo abrir la atención.')));
+        if (isUncertain(err)) {
+          this.load(true); // reads only: shows whether it is already there
+        }
       },
     });
   }

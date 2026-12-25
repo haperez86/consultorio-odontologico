@@ -110,6 +110,7 @@
         @if (m.kind === 'revise') {
           <p class="sn-hint">Guardar crea una entrada nueva; la anterior se conserva en el historial.</p>
         }
+        <fieldset class="sn-lock" [disabled]="saving()">
         <div class="sn-field">
           <label for="dx-desc">Descripción del diagnóstico</label>
           <textarea
@@ -143,6 +144,7 @@
             </select>
           </div>
         }
+        </fieldset>
         @if (formError()) {
           <p class="sn-alert" role="alert">{{ formError() }}</p>
         }
@@ -156,3 +158,10 @@
     </sn-sheet>
   }
 </section>
+
+<sn-unsaved-changes
+  [changed]="hasChanges"
+  [saving]="saving()"
+  reported
+  message="Hay un diagnóstico sin guardar. Si sales, se perderá lo que escribiste."
+/>

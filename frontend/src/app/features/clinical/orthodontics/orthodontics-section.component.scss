@@ -14,5 +14,5 @@
 .osec__opt { display: flex; gap: var(--sn-space-2); align-items: center; min-height: 44px; input { inline-size: 1.25rem; block-size: 1.25rem; } }
 .osec__over { color: var(--sn-danger); font-weight: 600; }
 .osec__errors { margin: var(--sn-space-2) 0; padding-left: var(--sn-space-4); }
-.osec__hist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-3); li { padding: var(--sn-space-2) var(--sn-space-3); border-left: 3px solid var(--sn-gold); background: var(--sn-surface); } p { margin: 0 0 0.2rem; } }
+.osec__hist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sn-space-3); li { padding: var(--sn-space-2) var(--sn-space-3); border-left: 3px solid var(--sn-border-strong); background: var(--sn-surface); } p { margin: 0 0 0.2rem; } }
 textarea, input[type='text'], select { max-width: 100%; }

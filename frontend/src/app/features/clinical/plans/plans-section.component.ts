@@ -1,17 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { UnsavedChanges } from '../../../core/navigation/unsaved-changes.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ClinicTimezone } from '../../agenda/clinic-timezone.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { LinkedDocumentsComponent } from '../../documents/patient/linked-documents.component';
 import { PlanItemFormComponent } from './plan-item-form.component';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { UnsavedChangesComponent } from '../../../shared/ui/unsaved-changes.component';
 import { formatDateTime } from '../../../shared/util/format';
+import { isUncertain, writeFailure } from '../core/clinical-errors';
+import { ClinicalWrite, ClinicalWrites, WriteNotice } from '../core/clinical-writes.service';
+import { sameValues } from '../core/form-changes';
 import { writeErrorMessage } from '../diagnoses/clinical-errors';
 import { Surface, surfaceLabel } from '../odontogram/odontogram.models';
 import { PlansApi } from './plans.api';
@@ -32,20 +39,48 @@ import {
 } from './plans.models';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
-type PlanSheet = 'create' | 'edit' | null;
-type ItemSheet = { kind: 'add' } | { kind: 'edit'; item: PlanItem } | null;
-type Confirm = { kind: 'plan' } | { kind: 'item'; item: PlanItem } | null;
+/** Every form remembers the plan it was opened for; its write goes to that plan and to no other. */
+type PlanSheet = { kind: 'create' } | { kind: 'edit'; planId: string } | null;
+type ItemAction = { kind: 'add' } | { kind: 'edit'; item: PlanItem };
+type ItemSheet = (ItemAction & { planId: string }) | null;
+type ConfirmAction = { kind: 'plan' } | { kind: 'item'; item: PlanItem };
+type Confirm = (ConfirmAction & { planId: string }) | null;
+/** Sheet a write was sent from, with what was typed in it. */
+type PlanContext =
+  | { sheet: NonNullable<PlanSheet>; values: PlanValues }
+  | { item: NonNullable<ItemSheet>; body: PlanItemBody }
+  | { confirm: NonNullable<Confirm>; reason: string };
+type PlanValues = { title: string; objective: string; alternatives: string; risks: string };
+/** What a write was started for: `planId` null = a new plan. */
+interface WriteTarget {
+  what: string;
+  context: PlanContext;
+  planId: string | null;
+  planTitle: string;
+  isOpen: () => boolean;
+  close: () => void;
+}
+
+function planIdOf(context: PlanContext): string | null {
+  if ('sheet' in context) {
+    return context.sheet.kind === 'edit' ? context.sheet.planId : null;
+  }
+  return 'item' in context ? context.item.planId : context.confirm.planId;
+}
 
 /** Treatment plans (RF-027): list, detail with items and event log, and editing while an encounter is open. */
 @Component({
   selector: 'sn-plans-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, LinkedDocumentsComponent, PlanItemFormComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, ReactiveFormsModule, RouterLink, LinkedDocumentsComponent, PlanItemFormComponent, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, UnsavedChangesComponent],
   templateUrl: './plans-section.component.html',
   styleUrl: './plans-section.component.scss',
 })
 export class PlansSectionComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(PlansApi);
+  private readonly unsaved = inject(UnsavedChanges);
+  private readonly writes = inject(ClinicalWrites);
   private readonly session = inject(SessionService);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly zone = inject(ClinicTimezone).zone;
@@ -56,6 +91,10 @@ export class PlansSectionComponent {
   readonly canWrite = input(false);
   /** Emitted after any successful write so the host can refresh its summary. */
   readonly changed = output<void>();
+
+  /** Reads in progress: a new one cancels the previous one, so a late answer never replaces the current plan or list. */
+  private listRead?: Subscription;
+  private detailRead?: Subscription;
 
   protected readonly statusFilters: { value: PlanStatus | ''; label: string }[] = [
     { value: '', label: 'Todos' },
@@ -72,9 +111,17 @@ export class PlansSectionComponent {
   protected readonly confirm = signal<Confirm>(null);
   /** Ítems con el bloque «Documentos» desplegado (se cargan al expandir). */
   protected readonly docsOpen = signal<ReadonlySet<string>>(new Set());
-  protected readonly saving = signal(false);
+  /** Plans of the current patient with a write in progress ('' = a new plan). */
+  private readonly writing = signal<ReadonlySet<string>>(new Set());
+  protected readonly saving = computed(() => this.writing().has(this.planSheet()?.kind === 'create' ? '' : (this.selectedId() ?? '')));
   protected readonly formError = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
+  /** Writes that failed after leaving their form, named after their own plan. They stay until the user dismisses them. */
+  protected readonly failures = signal<readonly { text: string; notice: WriteNotice }[]>([]);
+  /** Text of the item form to go on from, after coming back from a failure. */
+  protected readonly itemDraft = signal<PlanItemBody | null>(null);
+  /** Failure to take back once its plan has loaded. */
+  private restoring: WriteNotice | null = null;
 
   /** UX only: the backend enforces document permissions. */
   protected readonly docPerms = computed(() => {
@@ -93,18 +140,95 @@ export class PlansSectionComponent {
     risks: ['', Validators.maxLength(4000)],
   });
   protected readonly cancelReason = this.fb.control('', Validators.maxLength(300));
+  /** What the plan form said when it was opened. */
+  private opened = this.planForm.getRawValue();
+  private readonly itemForm = viewChild(PlanItemFormComponent);
+  /** Any write in progress, whatever plan it belongs to. */
+  protected readonly sending = computed(() => this.writing().size > 0);
+  protected readonly hasChanges = () => this.sending() || this.formChanged();
 
   constructor() {
+    effect(() => {
+      this.patientId();
+      untracked(() => this.leavePatient());
+    });
     effect(() => {
       this.patientId();
       this.filter();
       untracked(() => this.loadList());
     });
+    // After the two effects above, which leave the section as when it opens.
+    effect(() => {
+      const notice = this.writes.takeResume('plan', this.patientId());
+      if (notice) {
+        untracked(() => this.restore(notice));
+      }
+    });
+    this.writes.settledLate(this.patientId).subscribe(({ write }) => {
+      if (write.form !== 'plan') {
+        return;
+      }
+      const planId = planIdOf(write.context as PlanContext);
+      if (!this.selectedId()) {
+        this.loadList();
+      } else if (this.selectedId() === planId) {
+        this.loadDetail(true);
+      }
+    });
+  }
+
+  /** Back to the plan a failed write was sent for: the same sheet, with what was typed and the reason. */
+  protected restore(notice: WriteNotice): void {
+    const context = notice.write.context as PlanContext;
+    if ('sheet' in context && context.sheet.kind === 'create') {
+      this.openCreatePlan();
+      this.finishRestore(notice);
+      return;
+    }
+    this.restoring = notice;
+    this.openPlan(planIdOf(context)!);
+  }
+
+  private finishRestore(notice: WriteNotice): void {
+    const context = notice.write.context as PlanContext;
+    this.writes.dismiss(notice);
+    this.failures.update((list) => list.filter((f) => f.notice !== notice));
+    if ('sheet' in context) {
+      if (context.sheet.kind === 'edit') {
+        this.openEditPlan();
+      }
+      this.planForm.setValue(context.values);
+    } else if ('item' in context) {
+      const { item } = context;
+      const fresh = item.kind === 'edit' ? this.detail()?.items.find((i) => i.id === item.item.id) : undefined;
+      this.openItem(item.kind === 'edit' ? { kind: 'edit', item: fresh ?? item.item } : { kind: 'add' });
+      this.itemDraft.set(context.body);
+    } else {
+      this.openConfirm(context.confirm);
+      this.cancelReason.setValue(context.reason);
+    }
+    this.formError.set(notice.state === 'uncertain' ? writeFailure(null, '') : notice.reason);
+  }
+
+  /** Nothing of a patient's plans survives the change to another patient. */
+  private leavePatient(): void {
+    this.detailRead?.unsubscribe();
+    this.selectedId.set(null);
+    this.detail.set(null);
+    this.plans.set([]);
+    this.planSheet.set(null);
+    this.itemSheet.set(null);
+    this.confirm.set(null);
+    this.writing.set(new Set());
+    this.formError.set(null);
+    this.notice.set(null);
+    this.failures.set([]);
   }
 
   protected loadList(): void {
+    this.listRead?.unsubscribe();
     this.listStatus.set('loading');
-    this.api.list(this.patientId(), this.filter() || undefined).subscribe({
+    this.listRead = this.api.list(this.patientId(), this.filter() || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.plans.set(list);
         this.listStatus.set('ready');
@@ -114,12 +238,18 @@ export class PlansSectionComponent {
   }
 
   protected openPlan(id: string): void {
+    if (this.restoring && planIdOf(this.restoring.write.context as PlanContext) !== id) {
+      this.restoring = null;
+    }
     this.selectedId.set(id);
+    this.detail.set(null);
     this.notice.set(null);
     this.loadDetail();
   }
 
   protected backToList(): void {
+    this.restoring = null;
+    this.detailRead?.unsubscribe();
     this.selectedId.set(null);
     this.detail.set(null);
     this.notice.set(null);
@@ -131,13 +261,23 @@ export class PlansSectionComponent {
     if (!id) {
       return;
     }
+    this.detailRead?.unsubscribe();
     if (!quiet) {
       this.detailStatus.set('loading');
     }
-    this.api.get(this.patientId(), id).subscribe({
+    this.detailRead = this.api.get(this.patientId(), id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (d) => {
+        if (d?.id !== id) {
+          this.detailStatus.set('error');
+          return;
+        }
         this.detail.set(d);
         this.detailStatus.set('ready');
+        const restoring = this.restoring;
+        if (restoring) {
+          this.restoring = null;
+          this.finishRestore(restoring);
+        }
       },
       error: () => this.detailStatus.set('error'),
     });
@@ -179,10 +319,32 @@ export class PlansSectionComponent {
   }
 
   // ---- plan form ----
-  protected openCreatePlan(): void {
-    this.planForm.reset({ title: '', objective: '', alternatives: '', risks: '' });
+  private formChanged(): boolean {
+    return (
+      (!!this.planSheet() && !sameValues(this.planForm.getRawValue(), this.opened)) ||
+      (!!this.itemSheet() && !!this.itemForm()?.hasChanges()) ||
+      (!!this.confirm() && this.cancelReason.value.trim() !== '')
+    );
+  }
+
+  /** Only one of the three sheets can be open. */
+  protected closeSheet(): void {
+    this.unsaved.whenCanClose(() => {
+      this.planSheet.set(null);
+      this.itemSheet.set(null);
+      this.confirm.set(null);
+    });
+  }
+
+  private openPlanSheet(sheet: PlanSheet, values: typeof this.opened): void {
+    this.planForm.reset(values);
+    this.opened = values;
     this.formError.set(null);
-    this.planSheet.set('create');
+    this.planSheet.set(sheet);
+  }
+
+  protected openCreatePlan(): void {
+    this.openPlanSheet({ kind: 'create' }, { title: '', objective: '', alternatives: '', risks: '' });
   }
 
   protected openEditPlan(): void {
@@ -190,19 +352,17 @@ export class PlansSectionComponent {
     if (!d) {
       return;
     }
-    this.planForm.reset({
+    this.openPlanSheet({ kind: 'edit', planId: d.id }, {
       title: d.title,
       objective: d.objective ?? '',
       alternatives: d.alternatives ?? '',
       risks: d.risks ?? '',
     });
-    this.formError.set(null);
-    this.planSheet.set('edit');
   }
 
   protected submitPlan(): void {
-    const mode = this.planSheet();
-    if (!mode || !this.canRecord() || this.saving()) {
+    const sheet = this.planSheet();
+    if (!sheet || !this.canRecord() || this.saving()) {
       return;
     }
     if (this.planForm.invalid || this.planForm.controls.title.value.trim() === '') {
@@ -217,22 +377,40 @@ export class PlansSectionComponent {
       ...(text(v.alternatives) ? { alternatives: v.alternatives.trim() } : {}),
       ...(text(v.risks) ? { risks: v.risks.trim() } : {}),
     };
-    if (mode === 'create') {
-      this.run(this.api.create(this.patientId(), base), 'Plan creado.', () => this.planSheet.set(null), true);
-    } else {
-      const d = this.detail()!;
-      this.run(
-        this.api.update(this.patientId(), d.id, { ...base, version: d.version }),
-        'Plan actualizado.',
-        () => this.planSheet.set(null),
-      );
+    const form = { isOpen: () => this.planSheet() === sheet, close: () => this.planSheet.set(null) };
+    if (sheet.kind === 'create') {
+      this.run(this.api.create(this.patientId(), base), 'Plan creado.', {
+        planId: null, planTitle: base.title, what: 'plan de tratamiento nuevo', context: { sheet, values: v }, ...form,
+      });
+      return;
+    }
+    const d = this.planOf(sheet);
+    if (d) {
+      this.run(this.api.update(this.patientId(), d.id, { ...base, version: d.version }), 'Plan actualizado.', {
+        planId: d.id,
+        planTitle: d.title,
+        what: 'cambios de un plan de tratamiento',
+        context: { sheet, values: v },
+        ...form,
+      });
     }
   }
 
+  /** The plan on screen, only if it is the one the form was opened for. */
+  private planOf(form: { planId: string }): PlanDetail | null {
+    const d = this.detail();
+    return d && d.id === form.planId && this.selectedId() === form.planId ? d : null;
+  }
+
   // ---- item form ----
-  protected openItem(sheet: NonNullable<ItemSheet>): void {
+  protected openItem(action: ItemAction): void {
+    const d = this.detail();
+    if (!d) {
+      return;
+    }
     this.formError.set(null);
-    this.itemSheet.set(sheet);
+    this.itemDraft.set(null);
+    this.itemSheet.set({ ...action, planId: d.id });
   }
 
   protected toggleDocs(itemId: string): void {
@@ -253,69 +431,123 @@ export class PlansSectionComponent {
 
   protected submitItem(body: PlanItemBody): void {
     const sheet = this.itemSheet();
-    const d = this.detail();
+    const d = sheet && this.planOf(sheet);
     if (!sheet || !d || !this.canRecord() || this.saving()) {
       return;
     }
-    const close = () => this.itemSheet.set(null);
+    const target: WriteTarget = {
+      planId: d.id,
+      planTitle: d.title,
+      what: sheet.kind === 'add' ? 'ítem nuevo de un plan de tratamiento' : 'cambios de un ítem del plan de tratamiento',
+      context: { item: sheet, body },
+      isOpen: () => this.itemSheet() === sheet,
+      close: () => this.itemSheet.set(null),
+    };
     if (sheet.kind === 'add') {
-      this.run(this.api.addItem(this.patientId(), d.id, body), 'Ítem agregado.', close);
+      this.run(this.api.addItem(this.patientId(), d.id, body), 'Ítem agregado.', target);
     } else {
       this.run(
         this.api.updateItem(this.patientId(), d.id, sheet.item.id, { ...body, version: sheet.item.version }),
         'Ítem actualizado.',
-        close,
+        target,
       );
     }
   }
 
   // ---- cancel ----
-  protected openConfirm(c: NonNullable<Confirm>): void {
+  protected openConfirm(action: ConfirmAction): void {
+    const d = this.detail();
+    if (!d) {
+      return;
+    }
     this.cancelReason.reset('');
     this.formError.set(null);
-    this.confirm.set(c);
+    this.confirm.set({ ...action, planId: d.id });
   }
 
   protected submitCancel(): void {
     const c = this.confirm();
-    const d = this.detail();
+    const d = c && this.planOf(c);
     if (!c || !d || !this.canRecord() || this.saving() || this.cancelReason.invalid) {
       return;
     }
     const reason = this.cancelReason.value.trim() || undefined;
-    const close = () => this.confirm.set(null);
+    const target: WriteTarget = {
+      planId: d.id,
+      planTitle: d.title,
+      what: c.kind === 'plan' ? 'cancelación de un plan de tratamiento' : 'cancelación de un ítem del plan de tratamiento',
+      context: { confirm: c, reason: this.cancelReason.value },
+      isOpen: () => this.confirm() === c,
+      close: () => this.confirm.set(null),
+    };
     if (c.kind === 'plan') {
-      this.run(this.api.cancel(this.patientId(), d.id, reason), 'Plan cancelado.', close);
+      this.run(this.api.cancel(this.patientId(), d.id, reason), 'Plan cancelado.', target);
     } else {
-      this.run(this.api.cancelItem(this.patientId(), d.id, c.item.id, reason), 'Ítem cancelado.', close);
+      this.run(this.api.cancelItem(this.patientId(), d.id, c.item.id, reason), 'Ítem cancelado.', target);
     }
   }
 
-  /** Runs a write; on success refreshes the detail/list and notifies the host; on error keeps the sheet open. */
-  private run(request: Observable<unknown>, message: string, close: () => void, created = false): void {
-    this.saving.set(true);
+  /**
+   * Runs a write that belongs to `target`. Its result only touches the form and the plan it started from: if the user is
+   * already somewhere else, a success just refreshes and a failure is reported with the name of its own plan.
+   */
+  private run(request: Observable<unknown>, message: string, target: WriteTarget): void {
+    const patientId = this.patientId();
+    const key = target.planId ?? '';
+    const finish = () =>
+      this.writing.update((set) => {
+        const next = new Set(set);
+        next.delete(key);
+        return next;
+      });
+    this.writing.update((set) => new Set(set).add(key));
     this.formError.set(null);
-    request.subscribe({
+    const write: ClinicalWrite<PlanContext> = { patientId, section: 'plan', form: 'plan', what: target.what, context: target.context };
+    request.pipe(this.writes.track(write, this.destroyRef)).subscribe({
       next: (res) => {
-        this.saving.set(false);
-        close();
-        this.notice.set(message);
+        if (this.patientId() !== patientId) {
+          return;
+        }
+        finish();
+        const wasOpen = target.isOpen();
+        if (wasOpen) {
+          target.close();
+        }
         const newId = (res as { id?: string } | null)?.id;
-        if (created && newId) {
+        if (target.planId === null && wasOpen && newId) {
           this.openPlan(newId);
           this.notice.set(message);
-        } else if (this.selectedId()) {
-          this.loadDetail(true);
-        } else {
+        } else if (this.selectedId() === target.planId) {
+          this.notice.set(message);
+          if (target.planId) {
+            this.loadDetail(true);
+          } else {
+            this.loadList();
+          }
+        } else if (!this.selectedId()) {
           this.loadList();
         }
         this.changed.emit();
       },
       error: (error) => {
-        this.saving.set(false);
-        this.formError.set(writeErrorMessage(error, 'No se pudo guardar el cambio. Inténtalo de nuevo.'));
-        if (error instanceof HttpErrorResponse && error.status === 409 && this.selectedId()) {
+        if (this.patientId() !== patientId) {
+          this.writes.report(write, error);
+          return;
+        }
+        finish();
+        const uncertain = isUncertain(error);
+        const text = writeFailure(error, writeErrorMessage(error, 'No se pudo guardar el cambio. Inténtalo de nuevo.'));
+        if (target.isOpen()) {
+          this.formError.set(text);
+        } else {
+          const notice: WriteNotice = { write, state: uncertain ? 'uncertain' : 'failed', reason: text };
+          const lead = uncertain ? 'Sin confirmar: un cambio' : 'No se guardó un cambio';
+          this.failures.update((list) => [...list, { text: `${lead} del plan «${target.planTitle}». ${text}`, notice }]);
+        }
+        if ((uncertain || (error instanceof HttpErrorResponse && error.status === 409)) && target.planId && this.selectedId() === target.planId) {
           this.loadDetail(true);
+        } else if (uncertain && !this.selectedId()) {
+          this.loadList(); // reads only: shows whether the plan is already there
         }
       },
     });

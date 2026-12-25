@@ -200,6 +200,18 @@ export function describeTooth(tooth: ToothState | undefined, code: number): stri
   return `Pieza ${code}${parts.length ? ', ' + parts.join(', ') : ', sin hallazgos'}`;
 }
 
+/**
+ * The server always returns every tooth of the dentition, with or without findings. A missing tooth therefore means an
+ * incomplete answer, never "no findings".
+ */
+export function isCompleteOdontogram(res: OdontogramResponse | null, dentition: Dentition): boolean {
+  if (res?.dentition !== dentition || !Array.isArray(res.teeth)) {
+    return false;
+  }
+  const received = new Set(res.teeth.map((t) => t.code));
+  return [...ARCHES[dentition].upper, ...ARCHES[dentition].lower].every((code) => received.has(code));
+}
+
 export function toothDentition(code: number): Dentition {
   return quadrant(code) >= 5 ? 'TEMPORARY' : 'ADULT';
 }

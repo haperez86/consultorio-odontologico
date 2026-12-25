@@ -5,6 +5,7 @@
 .osec__layout { display: grid; gap: var(--sn-space-4); min-width: 0; }
 .osec__layout--wide { grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
 .osec__panel { padding: var(--sn-space-4); position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.osec__stale { margin: 0 0 var(--sn-space-2); }
 .tp h4 { margin: var(--sn-space-5) 0 var(--sn-space-2); font-size: var(--sn-fs-base); }
 .tp__title { margin: 0 0 var(--sn-space-2); font-size: var(--sn-fs-lg); }
 .tp__sel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sn-space-2); margin: var(--sn-space-3) 0 0; }
@@ -13,6 +14,6 @@
 .tp__state li.is-sel { border-color: var(--sn-gold-dark); background: var(--sn-gold-soft); }
 .tp__where { color: var(--sn-text-muted); }
 .tp__none { color: var(--sn-text-muted); }
-.tp__hist li { padding: var(--sn-space-2) var(--sn-space-3); border-left: 3px solid var(--sn-gold); background: var(--sn-surface); border-radius: 0 var(--sn-radius) var(--sn-radius) 0; }
+.tp__hist li { padding: var(--sn-space-2) var(--sn-space-3); border-left: 3px solid var(--sn-border-strong); background: var(--sn-surface); border-radius: 0 var(--sn-radius) var(--sn-radius) 0; }
 .tp__hist p { margin: 0; }
 .tp__notes { white-space: pre-line; }

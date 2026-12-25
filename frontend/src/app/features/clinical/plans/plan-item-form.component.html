@@ -1,5 +1,6 @@
 <sn-sheet [heading]="heading()" (closed)="closed.emit()">
   <form [formGroup]="itemForm" (ngSubmit)="submit()" novalidate>
+    <fieldset class="sn-lock" [disabled]="saving()">
     @if (planTitleRequired()) {
       <div class="sn-field">
         <label for="it-plan-title">Nombre del plan</label>
@@ -80,6 +81,7 @@
         <p class="sn-error" id="it-sessions-err">Indica entre 1 y 50 sesiones.</p>
       }
     </div>
+    </fieldset>
     @if (error()) {
       <p class="sn-alert" role="alert">{{ error() }}</p>
     }

@@ -1,5 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { whileOpen } from '../../../core/navigation/while-open';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { BadgeTone, StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
@@ -48,6 +50,7 @@ const EMPTY_DRAFT: Draft = { mode: 'VALUE', valueText: '', teethText: '', scopeC
   styleUrl: './orthodontics-section.component.scss',
 })
 export class OrthodonticsSectionComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(OrthodonticsApi);
 
   readonly patientId = input.required<string>();
@@ -95,7 +98,7 @@ export class OrthodonticsSectionComponent {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.get(this.patientId()).subscribe({
+    this.api.get(this.patientId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (v) => {
         this.view.set(v);
         this.status.set('ready');
@@ -266,7 +269,7 @@ export class OrthodonticsSectionComponent {
     this.saving.set(true);
     this.formError.set(null);
     this.conflict.set(false);
-    this.api.save(this.patientId(), f.fieldKey, body).subscribe({
+    this.api.save(this.patientId(), f.fieldKey, body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (state) => {
         this.saving.set(false);
         this.replace(state);
@@ -304,7 +307,7 @@ export class OrthodonticsSectionComponent {
       action: 'SUGGESTION_COPIED',
       sourceRefId: s.refId,
     };
-    this.api.save(this.patientId(), f.fieldKey, body).subscribe({
+    this.api.save(this.patientId(), f.fieldKey, body).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (state) => {
         this.busyKey.set(null);
         this.replace(state);
@@ -321,7 +324,7 @@ export class OrthodonticsSectionComponent {
     this.busyKey.set(f.fieldKey);
     this.cardError.set(null);
     this.notice.set(null);
-    this.api.confirm(this.patientId(), f.fieldKey, f.current.versionNo).subscribe({
+    this.api.confirm(this.patientId(), f.fieldKey, f.current.versionNo).pipe(whileOpen(this.destroyRef)).subscribe({
       next: (state) => {
         this.busyKey.set(null);
         this.replace(state);
@@ -366,7 +369,7 @@ export class OrthodonticsSectionComponent {
 
   protected loadHistory(field: FieldState): void {
     this.history.set({ status: 'loading', items: [] });
-    this.api.history(this.patientId(), field.fieldKey).subscribe({
+    this.api.history(this.patientId(), field.fieldKey).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (items) => this.history.set({ status: 'ready', items }),
       error: () => this.history.set({ status: 'error', items: [] }),
     });

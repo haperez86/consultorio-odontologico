@@ -1,8 +1,13 @@
-<p><button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="back.emit()">← Volver a atenciones</button></p>
+<p><button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="goBack()"><sn-icon name="arrow-left" /> Volver a atenciones</button></p>
 
 @switch (status()) {
   @case ('loading') { <sn-state kind="loading" message="Cargando atención…" /> }
   @case ('error') { <sn-state kind="error" [message]="loadError()" (retry)="load(false)" /> }
+  @case ('missing') {
+    <sn-state kind="empty" message="Esta atención no está en la historia de este paciente." reason="El enlace puede ser antiguo o de otra persona.">
+      <button snAction type="button" class="sn-btn sn-btn--ghost" (click)="back.emit()">Ver las atenciones</button>
+    </sn-state>
+  }
   @default {
     @if (detail(); as d) {
       <section class="panel" [class.panel--open]="isOpen()" aria-labelledby="enc-title">
@@ -53,7 +58,7 @@
                 <div class="sn-field"><label for="enc-fup">Seguimiento</label>
                   <textarea id="enc-fup" formControlName="followUpPlan" maxlength="4000"></textarea></div>
                 <sn-sticky-actions>
-                  <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || notesForm.pristine">Guardar notas</button>
+                  <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || !notesChanged()">{{ savingBlock() === 'notes' ? 'Guardando…' : 'Guardar notas' }}</button>
                 </sn-sticky-actions>
               </form>
             } @else {
@@ -81,7 +86,7 @@
                   </div>
                 }
                 <sn-sticky-actions>
-                  <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || examForm.pristine">Guardar examen</button>
+                  <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || !examChanged()">{{ savingBlock() === 'exam' ? 'Guardando…' : 'Guardar examen' }}</button>
                 </sn-sticky-actions>
               </form>
             } @else if (d.exam) {
@@ -167,8 +172,9 @@
 
         @if (isOpen() && canClose() && isAuthor()) {
           <sn-sticky-actions>
-            @if (notesForm.dirty) { <p class="sn-hint">Guarda las notas antes de cerrar la atención.</p> }
-            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || notesForm.dirty" (click)="openClose()">Cerrar atención</button>
+            @if (notesChanged()) { <p class="sn-hint">Guarda las notas antes de cerrar la atención.</p> }
+            @else if (examChanged()) { <p class="sn-hint">Guarda el examen antes de cerrar la atención.</p> }
+            <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || notesChanged() || examChanged()" (click)="openClose()">Cerrar atención</button>
           </sn-sticky-actions>
         }
       </section>
@@ -177,7 +183,7 @@
 }
 
 @if (procedureOpen()) {
-  <sn-sheet heading="Registrar procedimiento" (closed)="procedureOpen.set(false)">
+  <sn-sheet heading="Registrar procedimiento" (closed)="closeSheet('procedure')">
     @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
     <form [formGroup]="procedureForm" (ngSubmit)="addProcedure()" novalidate>
       <div class="sn-field">
@@ -222,7 +228,7 @@
         <textarea id="proc-notes" formControlName="notes" maxlength="1000"></textarea>
       </div>
       <sn-sticky-actions>
-        <button type="button" class="sn-btn sn-btn--ghost" (click)="procedureOpen.set(false)">Cancelar</button>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet('procedure')">Cancelar</button>
         <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Registrar</button>
       </sn-sticky-actions>
     </form>
@@ -230,21 +236,21 @@
 }
 
 @if (closeOpen()) {
-  <sn-sheet heading="Cerrar atención" (closed)="closeOpen.set(false)">
+  <sn-sheet heading="Cerrar atención" (closed)="closeSheet('close')">
     <p>
       Al cerrar la atención se registran la fecha, la hora y el autor, y <strong>ya no podrá modificarse</strong>.
       Los cambios posteriores se documentan como adendas.
     </p>
     @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
     <sn-sticky-actions>
-      <button type="button" class="sn-btn sn-btn--ghost" (click)="closeOpen.set(false)">Cancelar</button>
+      <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet('close')">Cancelar</button>
       <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="confirmClose()">Confirmar cierre</button>
     </sn-sticky-actions>
   </sn-sheet>
 }
 
 @if (addendumOpen()) {
-  <sn-sheet heading="Agregar adenda" (closed)="addendumOpen.set(false)">
+  <sn-sheet heading="Agregar adenda" (closed)="closeSheet('addendum')">
     <p class="sn-hint">La atención cerrada no se modifica: la adenda queda enlazada a ella con tu nombre y la fecha.</p>
     @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
     <form [formGroup]="addendumForm" (ngSubmit)="saveAddendum()" novalidate>
@@ -261,9 +267,11 @@
         @if (invalid(addendumForm.controls.content)) { <p class="sn-error">Escribe el contenido de la adenda.</p> }
       </div>
       <sn-sticky-actions>
-        <button type="button" class="sn-btn sn-btn--ghost" (click)="addendumOpen.set(false)">Cancelar</button>
+        <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet('addendum')">Cancelar</button>
         <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Guardar adenda</button>
       </sn-sticky-actions>
     </form>
   </sn-sheet>
 }
+
+<sn-unsaved-changes [changed]="hasChanges" [saving]="busy()" [message]="leaveMessage()" />

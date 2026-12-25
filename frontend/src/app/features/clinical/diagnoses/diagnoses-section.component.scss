@@ -8,5 +8,5 @@
 .dsec__tooth { font-weight: 700; }
 .dsec__desc { white-space: pre-line; }
 .dsec__hist { list-style: none; margin: var(--sn-space-3) 0 0; padding: 0; display: grid; gap: var(--sn-space-2); }
-.dsec__hist li { padding: var(--sn-space-2) var(--sn-space-3); border-left: 3px solid var(--sn-gold); background: var(--sn-surface); border-radius: 0 var(--sn-radius) var(--sn-radius) 0; }
+.dsec__hist li { padding: var(--sn-space-2) var(--sn-space-3); border-left: 3px solid var(--sn-border-strong); background: var(--sn-surface); border-radius: 0 var(--sn-radius) var(--sn-radius) 0; }
 .dsec__hist p { margin: 0; }

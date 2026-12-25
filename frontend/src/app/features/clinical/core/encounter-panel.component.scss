@@ -6,5 +6,4 @@
 .panel__head p { margin: 0.15rem 0 0; }
 .sn-ok { margin: 0 0 var(--sn-space-3); color: var(--sn-ok); font-weight: 600; }
 .sn-plain-list { display: grid; gap: var(--sn-space-2); list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
-.sn-check { display: flex; align-items: center; gap: var(--sn-space-2); min-height: 44px; margin-bottom: var(--sn-space-4); }
-.sn-check input { width: 1.25rem; height: 1.25rem; }
+.sn-check { margin-bottom: var(--sn-space-4); }

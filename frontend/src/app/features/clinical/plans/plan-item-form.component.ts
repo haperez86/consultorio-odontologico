@@ -4,6 +4,7 @@ import { ServiceResponse } from '../../services/service.models';
 import { ServicesApi } from '../../services/services-api.service';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { sameValues } from '../core/form-changes';
 import { ALL_TEETH, SURFACES, Surface } from '../odontogram/odontogram.models';
 import { PlanItem, PlanItemBody } from './plans.models';
 
@@ -32,6 +33,8 @@ export class PlanItemFormComponent implements OnInit {
   readonly submitLabel = input('Guardar ítem');
   /** Ítem existente a editar; null = ítem nuevo. */
   readonly item = input<PlanItem | null>(null);
+  /** What had been typed when the save was sent, to go on from there. */
+  readonly draft = input<PlanItemBody | null>(null);
   readonly saving = input(false);
   readonly error = input<string | null>(null);
   /** Pide además el nombre del plan (no hay plan abierto donde agregar el ítem). */
@@ -54,6 +57,14 @@ export class PlanItemFormComponent implements OnInit {
   });
   protected readonly planTitle = this.fb.control('', [Validators.required, Validators.maxLength(150)]);
 
+  /** What the form said when it was opened. */
+  private opened: Record<string, unknown> = {};
+
+  /** For the host, which decides what closing the form means. */
+  hasChanges(): boolean {
+    return !sameValues(this.itemForm.getRawValue(), this.opened) || this.planTitle.value.trim() !== '';
+  }
+
   ngOnInit(): void {
     this.servicesApi.list(true).subscribe({
       next: (list) => this.services.set(list),
@@ -70,6 +81,17 @@ export class PlanItemFormComponent implements OnInit {
       surface: item?.surface ?? '',
       plannedSessions: item?.plannedSessions ?? 1,
     });
+    this.opened = this.itemForm.getRawValue();
+    const draft = this.draft();
+    if (draft) {
+      this.itemForm.setValue({
+        description: draft.description,
+        serviceId: draft.serviceId ?? '',
+        toothCode: draft.toothCode ? String(draft.toothCode) : '',
+        surface: draft.surface ?? '',
+        plannedSessions: draft.plannedSessions ?? 1,
+      });
+    }
   }
 
   protected onToothChange(): void {

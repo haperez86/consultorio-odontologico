@@ -22,6 +22,12 @@
     </p>
   }
 
+  @for (f of failedElsewhere(); track f.code) {
+    <p class="sn-alert" role="alert">
+      {{ f.uncertain ? 'No se pudo confirmar' : 'No se registró' }} el hallazgo de la {{ targetLabel(f) }}. Vuelve a esa pieza para revisarlo.
+    </p>
+  }
+
   @switch (status()) {
     @case ('loading') {
       <sn-state kind="loading" message="Cargando odontograma…" />
@@ -30,6 +36,12 @@
       <sn-state kind="error" message="No se pudo cargar el odontograma." (retry)="loadOdontogram()" />
     }
     @default {
+      @if (stale()) {
+        <div class="sn-alert" role="alert">
+          <p class="osec__stale">No se pudo actualizar el odontograma: lo que ves puede estar desactualizado.</p>
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="loadOdontogram(true)">Actualizar</button>
+        </div>
+      }
       <div class="osec__layout" [class.osec__layout--wide]="wide()">
         <sn-odontogram
           [teeth]="data()?.teeth ?? []"
@@ -69,7 +81,7 @@
       (surfaceSelect)="selectSurface($event)"
     />
     <p class="tp__sel">
-      Seleccionado: <b>{{ sel.surface ? 'Superficie ' + sel.surface : 'Pieza completa' }}</b>
+      Seleccionado: <b>{{ surfaceLabel(sel.surface) }}</b>
       @if (sel.surface) {
         <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="selectSurface(null)">Elegir pieza completa</button>
       }
@@ -89,15 +101,15 @@
       }
     </ul>
 
-    @if (canRecord()) {
+    @if (canRecord() && toothForm(); as tf) {
       <h4>Registrar hallazgo</h4>
-      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <form [formGroup]="tf.group" (ngSubmit)="submit()" novalidate>
         <div class="sn-field">
           <label for="odo-surface">Superficie</label>
-          <select id="odo-surface" [value]="sel.surface ?? ''" (change)="onSurfaceSelectValue($any($event.target).value)">
-            <option value="">Pieza completa</option>
+          <select id="odo-surface" (change)="onSurfaceSelectValue($any($event.target).value)">
+            <option value="" [selected]="!sel.surface">Pieza completa</option>
             @for (s of surfaces; track s) {
-              <option [value]="s">{{ s }}</option>
+              <option [value]="s" [selected]="sel.surface === s">{{ surfaceLabel(s) }}</option>
             }
           </select>
         </div>
@@ -106,7 +118,7 @@
           <select
             id="odo-cond"
             formControlName="conditionCode"
-            [attr.aria-invalid]="form.controls.conditionCode.touched && form.controls.conditionCode.invalid"
+            [attr.aria-invalid]="tf.group.controls.conditionCode.touched && tf.group.controls.conditionCode.invalid"
             aria-describedby="odo-cond-err"
           >
             <option value="">Selecciona…</option>
@@ -114,7 +126,7 @@
               <option [value]="c.code">{{ c.name }}</option>
             }
           </select>
-          @if (form.controls.conditionCode.touched && form.controls.conditionCode.invalid) {
+          @if (tf.group.controls.conditionCode.touched && tf.group.controls.conditionCode.invalid) {
             <p class="sn-error" id="odo-cond-err">Selecciona una condición.</p>
           }
         </div>
@@ -122,15 +134,15 @@
           <label for="odo-notes">Notas (opcional)</label>
           <textarea id="odo-notes" formControlName="notes" maxlength="500" rows="3"></textarea>
         </div>
-        @if (saveError()) {
-          <p class="sn-alert" role="alert">{{ saveError() }}</p>
+        @if (tf.error()) {
+          <p class="sn-alert" role="alert">{{ tf.error() }}</p>
         }
-        @if (saved()) {
-          <p class="sn-hint" role="status">{{ saved() }}</p>
+        @if (tf.saved()) {
+          <p class="sn-hint" role="status">{{ tf.saved() }}</p>
         }
         <sn-sticky-actions>
-          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
-            {{ saving() ? 'Guardando…' : 'Registrar hallazgo' }}
+          <button type="submit" class="sn-btn sn-btn--gold" [disabled]="tf.saving()">
+            {{ tf.saving() ? 'Guardando…' : 'Registrar hallazgo' }}
           </button>
         </sn-sticky-actions>
       </form>
@@ -166,3 +178,5 @@
     }
   </div>
 </ng-template>
+
+<sn-unsaved-changes [changed]="hasChanges" [saving]="sending()" reported [message]="leaveMessage()" />

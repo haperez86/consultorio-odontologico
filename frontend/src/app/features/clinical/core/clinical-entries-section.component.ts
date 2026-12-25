@@ -1,13 +1,17 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { UnsavedChanges } from '../../../core/navigation/unsaved-changes.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { UnsavedChangesComponent } from '../../../shared/ui/unsaved-changes.component';
 import { formatDateTime } from '../../../shared/util/format';
 import { ClinicalRecordApi } from '../clinical-record.api';
 import { Allergy, EntryKind, Medication } from '../clinical-record.models';
-import { clinicalError, textOrUndefined } from './clinical-errors';
+import { clinicalError, isUncertain, textOrUndefined, writeFailure } from './clinical-errors';
+import { ClinicalWrite, ClinicalWrites, WriteNotice } from './clinical-writes.service';
 
 interface EntryView {
   id: string;
@@ -19,6 +23,9 @@ interface EntryView {
   endedAt: string | null;
   endReason: string | null;
 }
+
+/** What a write was sent for: a new entry, or the end of an existing one. */
+type EntryContext = { add: { name: string; detail: string; notes: string } } | { end: EntryView; reason: string };
 
 const COPY: Record<EntryKind, { title: string; add: string; empty: string; name: string; detail: string; singular: string }> = {
   allergies: {
@@ -43,7 +50,7 @@ const COPY: Record<EntryKind, { title: string; add: string; empty: string; name:
 @Component({
   selector: 'sn-clinical-entries-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, UnsavedChangesComponent],
   template: `
     <section class="sn-card sn-card--flat sn-section" [attr.aria-labelledby]="kind() + '-title'">
       <div class="sn-page-head">
@@ -91,9 +98,10 @@ const COPY: Record<EntryKind, { title: string; add: string; empty: string; name:
     </section>
 
     @if (addOpen()) {
-      <sn-sheet [heading]="copy().add" (closed)="addOpen.set(false)">
+      <sn-sheet [heading]="copy().add" (closed)="closeForm()">
         @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
         <form [formGroup]="addForm" (ngSubmit)="add()" novalidate>
+          <fieldset class="sn-lock" [disabled]="busy()">
           <div class="sn-field">
             <label [for]="kind() + '-name'">{{ copy().name }} (obligatorio)</label>
             <input [id]="kind() + '-name'" formControlName="name" maxlength="150"
@@ -110,41 +118,44 @@ const COPY: Record<EntryKind, { title: string; add: string; empty: string; name:
             <label [for]="kind() + '-notes'">Notas</label>
             <textarea [id]="kind() + '-notes'" formControlName="notes" maxlength="1000"></textarea>
           </div>
+          </fieldset>
           <sn-sticky-actions>
-            <button type="button" class="sn-btn sn-btn--ghost" (click)="addOpen.set(false)">Cancelar</button>
-            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Guardar</button>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Guardar' }}</button>
           </sn-sticky-actions>
         </form>
       </sn-sheet>
     }
 
     @if (ending(); as target) {
-      <sn-sheet [heading]="'Finalizar ' + copy().singular" (closed)="ending.set(null)">
+      <sn-sheet [heading]="'Finalizar ' + copy().singular" (closed)="closeForm()">
         <p>Se finaliza <strong>{{ target.name }}</strong>; queda en el historial y no se elimina.</p>
         @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
         <form (submit)="$event.preventDefault(); end()" novalidate>
           <div class="sn-field">
             <label [for]="kind() + '-reason'">Motivo (5 a 300 caracteres)</label>
-            <textarea [id]="kind() + '-reason'" [formControl]="endReason" maxlength="300"
+            <textarea [id]="kind() + '-reason'" [formControl]="endReason" [readOnly]="busy()" maxlength="300"
               [attr.aria-invalid]="endReason.touched && endReason.invalid ? 'true' : null"></textarea>
             @if (endReason.touched && endReason.invalid) { <p class="sn-error">Indica un motivo de al menos 5 caracteres.</p> }
           </div>
           <sn-sticky-actions>
-            <button type="button" class="sn-btn sn-btn--ghost" (click)="ending.set(null)">Cancelar</button>
-            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Finalizar</button>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
+            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Finalizar' }}</button>
           </sn-sticky-actions>
         </form>
       </sn-sheet>
     }
+    <sn-unsaved-changes [changed]="hasChanges" [saving]="busy()" reported [message]="'Hay datos de ' + copy().singular + ' sin guardar. Si sales, se perderán.'" />
   `,
   styles: `
-    .sn-check { display: flex; align-items: center; gap: var(--sn-space-2); min-height: 44px; }
-    .sn-check input { width: 1.25rem; height: 1.25rem; }
     .sn-cards--always { display: grid; gap: var(--sn-space-3); list-style: none; margin: 0; padding: 0; }
   `,
 })
 export class ClinicalEntriesSectionComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ClinicalRecordApi);
+  private readonly unsaved = inject(UnsavedChanges);
+  private readonly writes = inject(ClinicalWrites);
   private readonly fb = inject(FormBuilder);
 
   readonly patientId = input.required<string>();
@@ -173,6 +184,29 @@ export class ClinicalEntriesSectionComponent implements OnInit {
     Validators.minLength(5),
     Validators.maxLength(300),
   ]);
+  protected readonly hasChanges = () =>
+    this.busy() ||
+    (this.addOpen() && Object.values(this.addForm.getRawValue()).some((v) => v.trim() !== '')) ||
+    (!!this.ending() && this.endReason.value.trim() !== '');
+
+  private sent: ClinicalWrite<EntryContext> | null = null;
+
+  constructor() {
+    effect(() => {
+      const notice = this.writes.takeResume(this.kind(), this.patientId());
+      if (notice) {
+        untracked(() => this.restore(notice));
+      }
+    });
+    this.writes.settledLate(this.patientId).subscribe(({ write, state }) => {
+      if (write.form === this.kind()) {
+        if (write === this.sent && state === 'saved') {
+          this.hideForms(); // it had been left as unconfirmed
+        }
+        this.load();
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.load();
@@ -185,7 +219,7 @@ export class ClinicalEntriesSectionComponent implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.entries<Allergy | Medication>(this.patientId(), this.kind(), !this.showEnded()).subscribe({
+    this.api.entries<Allergy | Medication>(this.patientId(), this.kind(), !this.showEnded()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.entries.set(list.map((e) => this.toView(e)));
         this.status.set('ready');
@@ -217,6 +251,41 @@ export class ClinicalEntriesSectionComponent implements OnInit {
     this.addOpen.set(true);
   }
 
+  /** Only one of the two sheets can be open. */
+  protected closeForm(): void {
+    this.unsaved.whenCanClose(() => {
+      this.writes.detach(this.sent);
+      this.sent = null;
+      this.busy.set(false);
+      this.hideForms();
+    });
+  }
+
+  private hideForms(): void {
+    this.addOpen.set(false);
+    this.ending.set(null);
+  }
+
+  /** Back from a notice: the same form, with what was typed and the reason it was not saved. */
+  private restore(notice: WriteNotice): void {
+    const context = notice.write.context as EntryContext;
+    this.writes.dismiss(notice);
+    if ('add' in context) {
+      this.openAdd();
+      this.addForm.setValue(context.add);
+    } else {
+      this.openEnd(context.end);
+      this.endReason.setValue(context.reason);
+    }
+    this.formError.set(notice.state === 'uncertain' ? writeFailure(null, '') : notice.reason);
+  }
+
+  private identify(context: EntryContext): ClinicalWrite<EntryContext> {
+    const one = this.kind() === 'allergies' ? 'alergia' : 'medicamento';
+    const what = 'end' in context ? `finalización de ${this.copy().singular}` : `${one} ${this.kind() === 'allergies' ? 'nueva' : 'nuevo'}`;
+    return (this.sent = { patientId: this.patientId(), section: 'anamnesis', form: this.kind(), what, context });
+  }
+
   protected add(): void {
     if (this.addForm.invalid || this.busy()) {
       this.addForm.markAllAsTouched();
@@ -228,7 +297,7 @@ export class ClinicalEntriesSectionComponent implements OnInit {
         ? { substance: v.name.trim(), reaction: textOrUndefined(v.detail), notes: textOrUndefined(v.notes) }
         : { name: v.name.trim(), dose: textOrUndefined(v.detail), notes: textOrUndefined(v.notes) };
     this.busy.set(true);
-    this.api.addEntry(this.patientId(), this.kind(), body).subscribe({
+    this.api.addEntry(this.patientId(), this.kind(), body).pipe(this.writes.track(this.identify({ add: v }), this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         this.addOpen.set(false);
@@ -237,7 +306,10 @@ export class ClinicalEntriesSectionComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.formError.set(clinicalError(e, 'No se pudo guardar el registro.'));
+        this.formError.set(writeFailure(e, clinicalError(e, 'No se pudo guardar el registro.')));
+        if (isUncertain(e)) {
+          this.load(); // reads only: shows whether it is already there
+        }
       },
     });
   }
@@ -255,7 +327,8 @@ export class ClinicalEntriesSectionComponent implements OnInit {
       return;
     }
     this.busy.set(true);
-    this.api.endEntry(this.patientId(), this.kind(), target.id, this.endReason.value.trim()).subscribe({
+    const write = this.identify({ end: target, reason: this.endReason.value });
+    this.api.endEntry(this.patientId(), this.kind(), target.id, this.endReason.value.trim()).pipe(this.writes.track(write, this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         this.ending.set(null);
@@ -264,7 +337,10 @@ export class ClinicalEntriesSectionComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.formError.set(clinicalError(e, 'No se pudo finalizar el registro.'));
+        this.formError.set(writeFailure(e, clinicalError(e, 'No se pudo finalizar el registro.')));
+        if (isUncertain(e)) {
+          this.load(); // reads only: shows whether it is already there
+        }
       },
     });
   }

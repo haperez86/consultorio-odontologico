@@ -1,13 +1,19 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { UnsavedChanges } from '../../../core/navigation/unsaved-changes.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { IconComponent } from '../../../shared/ui/icon.component';
 import { SheetComponent } from '../../../shared/ui/sheet.component';
 import { StateMessageComponent } from '../../../shared/ui/state-message.component';
 import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.component';
+import { UnsavedChangesComponent } from '../../../shared/ui/unsaved-changes.component';
 import { formatDateTime } from '../../../shared/util/format';
 import { ClinicalRecordApi } from '../clinical-record.api';
 import { AnamnesisRequest, AnamnesisResponse } from '../clinical-record.models';
 import { AnamnesisViewComponent } from './anamnesis-view.component';
-import { clinicalError, textOrUndefined } from './clinical-errors';
+import { clinicalError, isUncertain, textOrUndefined, writeFailure } from './clinical-errors';
+import { ClinicalWrite, ClinicalWrites } from './clinical-writes.service';
+import { sameValues } from './form-changes';
 
 const TEXT_FIELDS = [
   'chiefComplaint',
@@ -27,7 +33,7 @@ const TEXT_FIELDS = [
 @Component({
   selector: 'sn-anamnesis-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, SheetComponent, StateMessageComponent, StickyActionsComponent, AnamnesisViewComponent],
+  imports: [IconComponent, ReactiveFormsModule, SheetComponent, StateMessageComponent, StickyActionsComponent, AnamnesisViewComponent, UnsavedChangesComponent],
   template: `
     <section class="sn-card sn-card--flat sn-section" aria-labelledby="anamnesis-title">
       <div class="sn-page-head">
@@ -74,10 +80,11 @@ const TEXT_FIELDS = [
     </section>
 
     @if (editorOpen()) {
-      <sn-sheet heading="Anamnesis: nueva versión" (closed)="editorOpen.set(false)">
+      <sn-sheet heading="Anamnesis: nueva versión" (closed)="closeEditor()">
         <p class="sn-hint">Guardar crea una versión nueva; las anteriores se conservan.</p>
         @if (formError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
         <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+          <fieldset class="sn-lock" [disabled]="busy()">
           <details class="sn-block" open>
             <summary>Motivo de consulta y enfermedad actual</summary>
             <div class="sn-block__body">
@@ -124,7 +131,7 @@ const TEXT_FIELDS = [
                   @for (c of conditions(); track c) {
                     <li class="sn-chip">
                       {{ c }}
-                      <button type="button" class="sn-chip__remove" [attr.aria-label]="'Quitar ' + c" (click)="removeCondition(c)">✕</button>
+                      <button type="button" class="sn-chip__remove" [attr.aria-label]="'Quitar ' + c" (click)="removeCondition(c)"><sn-icon name="x" /></button>
                     </li>
                   }
                 </ul>
@@ -137,13 +144,16 @@ const TEXT_FIELDS = [
               </div>
             </div>
           </details>
+          </fieldset>
           <sn-sticky-actions>
-            <button type="button" class="sn-btn sn-btn--ghost" (click)="editorOpen.set(false)">Cancelar</button>
-            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">Guardar nueva versión</button>
+            <button type="button" class="sn-btn sn-btn--ghost" (click)="closeEditor()">Cancelar</button>
+            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Guardar nueva versión' }}</button>
           </sn-sticky-actions>
         </form>
       </sn-sheet>
     }
+    <sn-unsaved-changes [changed]="hasChanges" [saving]="busy()" reported
+      message="Hay cambios sin guardar en la anamnesis. Si sales, se perderán." />
   `,
   styles: `
     .sn-inline-add { display: flex; gap: var(--sn-space-2); }
@@ -153,7 +163,10 @@ const TEXT_FIELDS = [
   `,
 })
 export class AnamnesisSectionComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ClinicalRecordApi);
+  private readonly unsaved = inject(UnsavedChanges);
+  private readonly writes = inject(ClinicalWrites);
   private readonly fb = inject(FormBuilder);
 
   readonly patientId = input.required<string>();
@@ -182,6 +195,37 @@ export class AnamnesisSectionComponent implements OnInit {
     occupation: this.fb.nonNullable.control(''),
     pregnancyWeeks: this.fb.control<number | null>(null, [Validators.min(1), Validators.max(45)]),
   });
+  /** What the editor said when it was opened. */
+  private opened: Record<string, unknown> = {};
+  protected readonly hasChanges = () => this.busy() || (this.editorOpen() && !sameValues(this.values(), this.opened));
+
+  private sent: ClinicalWrite | null = null;
+
+  constructor() {
+    // Back from a notice: the version being written, compared with the current one once it is loaded.
+    effect(() => {
+      const ready = this.status() === 'ready';
+      const notice = ready ? this.writes.takeResume('anamnesis', this.patientId()) : null;
+      if (notice) {
+        untracked(() => {
+          const { fields, conditions } = notice.write.context as { fields: AnamnesisSectionComponent['form']['value']; conditions: string[] };
+          this.writes.dismiss(notice);
+          this.openEditor();
+          this.form.patchValue(fields);
+          this.conditions.set(conditions);
+          this.formError.set(notice.state === 'uncertain' ? writeFailure(null, '') : notice.reason);
+        });
+      }
+    });
+    this.writes.settledLate(this.patientId).subscribe(({ write, state }) => {
+      if (write.form === 'anamnesis') {
+        if (write === this.sent && state === 'saved') {
+          this.editorOpen.set(false); // it had been left as unconfirmed
+        }
+        this.load();
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.load();
@@ -189,7 +233,7 @@ export class AnamnesisSectionComponent implements OnInit {
 
   protected load(): void {
     this.status.set('loading');
-    this.api.anamnesis(this.patientId()).subscribe({
+    this.api.anamnesis(this.patientId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (d) => {
         this.data.set(d);
         this.status.set('ready');
@@ -218,7 +262,22 @@ export class AnamnesisSectionComponent implements OnInit {
     this.conditionDraft.reset('');
     this.formError.set(null);
     this.conditionsError.set(null);
+    this.opened = this.values();
     this.editorOpen.set(true);
+  }
+
+  /** Everything that would be sent, plus the condition still being typed. Order of the conditions is not an edit. */
+  private values(): Record<string, unknown> {
+    return { ...this.form.getRawValue(), conditions: [...this.conditions()].sort().join('\n'), draft: this.conditionDraft.value };
+  }
+
+  protected closeEditor(): void {
+    this.unsaved.whenCanClose(() => {
+      this.writes.detach(this.sent);
+      this.sent = null;
+      this.busy.set(false);
+      this.editorOpen.set(false);
+    });
   }
 
   protected addCondition(): void {
@@ -268,7 +327,11 @@ export class AnamnesisSectionComponent implements OnInit {
     }
     this.formError.set(null);
     this.busy.set(true);
-    this.api.saveAnamnesis(this.patientId(), body).subscribe({
+    this.sent = {
+      patientId: this.patientId(), section: 'anamnesis', form: 'anamnesis', what: 'nueva versión de la anamnesis',
+      context: { fields: raw, conditions: this.conditions() },
+    };
+    this.api.saveAnamnesis(this.patientId(), body).pipe(this.writes.track(this.sent, this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         this.editorOpen.set(false);
@@ -277,7 +340,10 @@ export class AnamnesisSectionComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.formError.set(clinicalError(e, 'No se pudo guardar la anamnesis.'));
+        this.formError.set(writeFailure(e, clinicalError(e, 'No se pudo guardar la anamnesis.')));
+        if (isUncertain(e)) {
+          this.load(); // reads only: shows whether it is already there
+        }
       },
     });
   }
