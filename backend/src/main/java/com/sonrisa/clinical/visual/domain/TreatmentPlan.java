@@ -33,7 +33,7 @@ public final class TreatmentPlan {
 	}
 
 	public record PlanEvent(String eventType, UUID itemId, String fromStatus, String toStatus, UUID encounterId,
-			Instant occurredAt, Author actor) {
+			Instant occurredAt, Author actor, String reason) {
 	}
 
 	public record PlanDetail(UUID id, String title, String status, Instant createdAt, Author author,

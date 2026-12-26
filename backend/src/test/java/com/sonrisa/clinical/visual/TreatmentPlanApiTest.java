@@ -196,6 +196,49 @@ class TreatmentPlanApiTest extends VisualTestSupport {
 	}
 
 	@Test
+	void storesTheCancellationReasonAndReturnsItLater() throws Exception {
+		Scenario s = scenario();
+		JsonNode plan = createPlan(s, "Plan", List.of(item("A"), item("B")));
+		String id = plan.get("id").asString();
+		String url = s.base() + "/treatment-plans/" + id;
+		String first = plan.get("items").get(0).get("id").asString();
+
+		s.dentist().client().post(url + "/items/" + first + "/cancel", "{\"reason\":\"  Motivo del item  \"}")
+				.andExpect(status().isOk());
+		s.dentist().client().post(url + "/status", "{\"to\":\"CANCELADO\",\"reason\":\"Motivo del plan\"}")
+				.andExpect(status().isOk());
+
+		JsonNode events = body(s.dentist().client().get(url).andExpect(status().isOk())).get("events");
+		assertThat(reasons(events)).containsExactly(
+				"ITEM_STATUS:Motivo del item", "PLAN_STATUS:Motivo del plan");
+		assertThat(jdbc.sql("SELECT reason FROM treatment_event WHERE plan_id = :p AND reason IS NOT NULL ORDER BY seq")
+				.param("p", UUID.fromString(id)).query(String.class).list())
+				.containsExactly("Motivo del item", "Motivo del plan");
+	}
+
+	@Test
+	void cancellingWithoutAReasonStillWorksAndATooLongOneChangesNothing() throws Exception {
+		Scenario s = scenario();
+		JsonNode plan = createPlan(s, "Plan", List.of(item("A"), item("B")));
+		String url = s.base() + "/treatment-plans/" + plan.get("id").asString();
+		String first = plan.get("items").get(0).get("id").asString();
+
+		s.dentist().client().post(url + "/items/" + first + "/cancel", "{\"reason\":\"" + "x".repeat(301) + "\"}")
+				.andExpect(status().isBadRequest());
+		s.dentist().client().get(url).andExpect(jsonPath("$.items[0].status").value("PENDIENTE"));
+		s.dentist().client().post(url + "/items/" + first + "/cancel", "{\"reason\":\"   \"}")
+				.andExpect(status().isOk());
+		s.dentist().client().post(url + "/status", "{\"to\":\"CANCELADO\"}").andExpect(status().isOk());
+
+		assertThat(reasons(body(s.dentist().client().get(url)).get("events"))).isEmpty();
+	}
+
+	private static List<String> reasons(JsonNode events) {
+		return events.valueStream().filter(e -> e.hasNonNull("reason"))
+				.map(e -> e.get("eventType").asString() + ":" + e.get("reason").asString()).toList();
+	}
+
+	@Test
 	void cancellingEveryItemCancelsThePlan() throws Exception {
 		Scenario s = scenario();
 		JsonNode plan = createPlan(s, "Plan", List.of(item("A")));

@@ -136,6 +136,18 @@ describe('PlansSectionComponent', () => {
     expect(text).not.toContain('Agregar ítem');
   });
 
+  it('muestra en la bitácora el motivo de cancelación solo en los eventos que lo tienen', () => {
+    const { el, openDetail } = setup();
+    openDetail(detail({
+      events: [
+        { eventType: 'PLAN_CREATED', itemId: null, fromStatus: null, toStatus: 'PROPUESTO', encounterId: null, occurredAt: '2026-12-11T15:00:00Z', actor: author, reason: null },
+        { eventType: 'ITEM_STATUS', itemId: 'i1', fromStatus: 'PENDIENTE', toStatus: 'CANCELADO', encounterId: null, occurredAt: '2026-12-11T16:00:00Z', actor: author, reason: 'Motivo de prueba' },
+      ],
+    }));
+    expect(el.textContent).toContain('Motivo: Motivo de prueba');
+    expect(el.textContent!.match(/Motivo:/g)!.length).toBe(1);
+  });
+
   it('crea un plan con el body correcto y abre su detalle', () => {
     const { el, fixture, flushList, button, type, changes } = setup({ openEncounterId: 'e1', canWrite: true });
     flushList([]);

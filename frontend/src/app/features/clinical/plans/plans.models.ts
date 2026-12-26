@@ -43,6 +43,7 @@ export interface PlanEvent {
   encounterId: string | null;
   occurredAt: string;
   actor: ClinicalAuthor;
+  reason?: string | null;
 }
 
 export interface PlanDetail extends PlanSummary {

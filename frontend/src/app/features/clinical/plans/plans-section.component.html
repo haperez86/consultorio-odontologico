@@ -186,6 +186,9 @@
                       <span> · {{ statusText(e.fromStatus) || 'Inicio' }} → {{ statusText(e.toStatus) }}</span>
                     }
                   </p>
+                  @if (e.reason) {
+                    <p>Motivo: {{ e.reason }}</p>
+                  }
                   <p class="sn-hint">{{ e.actor.displayName }} · {{ when(e.occurredAt) }}</p>
                 </li>
               }

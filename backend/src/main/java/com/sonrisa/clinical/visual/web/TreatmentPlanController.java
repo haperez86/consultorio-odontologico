@@ -141,7 +141,7 @@ class TreatmentPlanController {
 	@PreAuthorize("hasAuthority('clinical:write')")
 	PlanDetail status(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID planId, @Valid @RequestBody StatusRequest body) {
-		return service.cancel(actor, patientId, planId);
+		return service.cancel(actor, patientId, planId, Texts.blankToNull(body.reason()));
 	}
 
 	@PostMapping("/{planId}/items")
@@ -165,6 +165,7 @@ class TreatmentPlanController {
 	PlanItem cancelItem(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID planId, @PathVariable UUID itemId,
 			@Valid @RequestBody(required = false) CancelItemRequest body) {
-		return service.cancelItem(actor, patientId, planId, itemId);
+		return service.cancelItem(actor, patientId, planId, itemId,
+				body == null ? null : Texts.blankToNull(body.reason()));
 	}
 }

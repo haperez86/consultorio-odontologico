@@ -101,9 +101,9 @@ public class TreatmentPlanService {
 		return detail(requirePlan(record, planId));
 	}
 
-	/** Cancels the plan and every item that is not already final. The reason is not stored (no column for it). */
+	/** Cancels the plan and every item that is not already final. The reason is kept on the plan event only. */
 	@Transactional
-	public PlanDetail cancel(SonrisaUserDetails actor, UUID patientId, UUID planId) {
+	public PlanDetail cancel(SonrisaUserDetails actor, UUID patientId, UUID planId, String reason) {
 		RecordRef record = gateway.requireWritableRecord(patientId);
 		PlanRow plan = requirePlan(record, planId);
 		requireOpen(plan);
@@ -115,7 +115,8 @@ public class TreatmentPlanService {
 			}
 		}
 		repository.setPlanStatus(planId, "CANCELADO");
-		repository.insertEvent(record.id(), planId, null, "PLAN_STATUS", plan.status(), "CANCELADO", null, actor.id());
+		repository.insertEvent(record.id(), planId, null, "PLAN_STATUS", plan.status(), "CANCELADO", null, actor.id(),
+				reason);
 		return detail(requirePlan(record, planId));
 	}
 
@@ -148,9 +149,9 @@ public class TreatmentPlanService {
 		return enrich(List.of(requireItem(planId, itemId))).get(0);
 	}
 
-	/** Cancels one item that is not final; closes the plan when nothing active remains. Reason is not stored. */
+	/** Cancels one item that is not final; closes the plan when nothing active remains. The reason is kept on the item event only. */
 	@Transactional
-	public PlanItem cancelItem(SonrisaUserDetails actor, UUID patientId, UUID planId, UUID itemId) {
+	public PlanItem cancelItem(SonrisaUserDetails actor, UUID patientId, UUID planId, UUID itemId, String reason) {
 		RecordRef record = gateway.requireWritableRecord(patientId);
 		PlanRow plan = requirePlan(record, planId);
 		requireOpen(plan);
@@ -161,7 +162,7 @@ public class TreatmentPlanService {
 		}
 		repository.setItemStatus(itemId, "CANCELADO");
 		repository.insertEvent(record.id(), planId, itemId, "ITEM_STATUS", item.status(), "CANCELADO", null,
-				actor.id());
+				actor.id(), reason);
 		ItemCounts counts = counts(repository.items(planId));
 		if (counts.pending() + counts.inProgress() == 0) {
 			String closing = counts.done() > 0 ? "COMPLETADO" : "CANCELADO";

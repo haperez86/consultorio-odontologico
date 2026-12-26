@@ -141,26 +141,32 @@ public class PlanRepository {
 
 	public void insertEvent(UUID recordId, UUID planId, UUID itemId, String eventType, String fromStatus,
 			String toStatus, UUID encounterId, UUID actorId) {
+		insertEvent(recordId, planId, itemId, eventType, fromStatus, toStatus, encounterId, actorId, null);
+	}
+
+	public void insertEvent(UUID recordId, UUID planId, UUID itemId, String eventType, String fromStatus,
+			String toStatus, UUID encounterId, UUID actorId, String reason) {
 		jdbc.sql("""
 				INSERT INTO treatment_event (id, record_id, plan_id, item_id, event_type, from_status, to_status,
-				       encounter_id, actor_user_id)
-				VALUES (:id, :recordId, :planId, :itemId, :type, :from, :to, :encounterId, :actor)""")
+				       encounter_id, actor_user_id, reason)
+				VALUES (:id, :recordId, :planId, :itemId, :type, :from, :to, :encounterId, :actor, :reason)""")
 				.param("id", UUID.randomUUID()).param("recordId", recordId).param("planId", planId)
 				.param("itemId", itemId, Types.OTHER).param("type", eventType).param("from", fromStatus, Types.VARCHAR)
 				.param("to", toStatus, Types.VARCHAR).param("encounterId", encounterId, Types.OTHER)
-				.param("actor", actorId).update();
+				.param("actor", actorId).param("reason", reason, Types.VARCHAR).update();
 	}
 
 	public List<PlanEvent> events(UUID planId) {
 		return jdbc.sql("""
 				SELECT e.event_type, e.item_id, e.from_status, e.to_status, e.encounter_id, e.occurred_at,
-				       e.actor_user_id, u.display_name AS actor_name
+				       e.actor_user_id, u.display_name AS actor_name, e.reason
 				FROM treatment_event e JOIN app_user u ON u.id = e.actor_user_id
 				WHERE e.plan_id = :planId ORDER BY e.seq""").param("planId", planId)
 				.query((rs, n) -> new PlanEvent(rs.getString("event_type"), rs.getObject("item_id", UUID.class),
 						rs.getString("from_status"), rs.getString("to_status"), rs.getObject("encounter_id", UUID.class),
 						rs.getObject("occurred_at", OffsetDateTime.class).toInstant(),
-						new Author(rs.getObject("actor_user_id", UUID.class), rs.getString("actor_name"))))
+						new Author(rs.getObject("actor_user_id", UUID.class), rs.getString("actor_name")),
+						rs.getString("reason")))
 				.list();
 	}
 
