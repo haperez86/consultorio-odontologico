@@ -52,10 +52,35 @@ class AppointmentApiTest extends AgendaTestSupport {
 	}
 
 	@Test
+	void anAppointmentThatAlreadyStartedIsNotBookedNorMovedToThePast() throws Exception {
+		ApiClient assistant = assistant();
+		String patient = createPatient(assistant);
+		Instant past = Instant.now().minus(Duration.ofDays(1));
+
+		assistant.post("/api/appointments", appointmentBody(patient, past, 30)).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.detail").value("No se pueden agendar citas en una fecha u hora que ya pasó."));
+		String id = createAppointment(assistant, patient, futureSlot());
+		forceStatus(id, "CONFIRMADA");
+		assistant.post("/api/appointments/" + id + "/reschedule", "{\"startsAt\":\"" + past + "\",\"reason\":\"Motivo de prueba\"}")
+				.andExpect(status().isBadRequest());
+
+		assertThat(statusOf(id)).isEqualTo("CONFIRMADA");
+	}
+
+	/** Reception books the patient who just walked in, a couple of minutes after the chosen time. */
+	@Test
+	void anAppointmentStartingMomentsAgoIsStillBooked() throws Exception {
+		ApiClient assistant = assistant();
+		assistant.post("/api/appointments",
+				appointmentBody(createPatient(assistant), Instant.now().minus(Duration.ofMinutes(3)), 5))
+				.andExpect(status().isCreated());
+	}
+
+	@Test
 	void reminderOfAnAppointmentWithinTheLeadIsDueNow() throws Exception {
 		ApiClient assistant = assistant();
 		JsonNode created = body(assistant.post("/api/appointments",
-				appointmentBody(createPatient(assistant), pastSlot(), 30)).andExpect(status().isCreated()));
+				appointmentBody(createPatient(assistant), Instant.now().plus(Duration.ofHours(23)), 30)).andExpect(status().isCreated()));
 		Instant scheduledFor = Instant.parse(created.get("reminder").get("scheduledFor").asString());
 		assertThat(scheduledFor).isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(5));
 	}

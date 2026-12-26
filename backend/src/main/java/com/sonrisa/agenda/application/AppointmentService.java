@@ -48,6 +48,8 @@ public class AppointmentService {
 	static final int MIN_DURATION = 5;
 	static final int MAX_DURATION = 480;
 	private static final String OVERLAP_SQLSTATE = "23P01";
+	/** Margin for booking a patient who just walked in: the chosen minute may be slightly behind when it is saved. */
+	static final Duration PAST_TOLERANCE = Duration.ofMinutes(5);
 
 	private final AppointmentRepository repository;
 	private final PatientService patients;
@@ -103,6 +105,7 @@ public class AppointmentService {
 		if (command.serviceId() == null && blankToNull(command.reason()) == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique el servicio o el motivo de la cita.");
 		}
+		requireNotPast(command.startsAt());
 		patients.requireActive(command.patientId());
 		ServiceSummary service = command.serviceId() == null ? null : catalog.requireActive(command.serviceId());
 		int minutes = resolveDuration(command.durationMinutes(), service);
@@ -186,6 +189,7 @@ public class AppointmentService {
 			throw new ApiException(HttpStatus.BAD_REQUEST,
 					"El motivo de la reprogramación es obligatorio (entre 5 y 300 caracteres).");
 		}
+		requireNotPast(command.startsAt());
 		int minutes = command.durationMinutes() != null ? validDuration(command.durationMinutes())
 				: (int) old.durationMinutes();
 		Instant endsAt = command.startsAt().plus(Duration.ofMinutes(minutes));
@@ -250,6 +254,12 @@ public class AppointmentService {
 				.map(a -> new AppointmentView(a, patientNames.get(a.patientId()), a.serviceId() == null ? null : serviceNames.get(a.serviceId()),
 						reminders.get(a.id()), confirmationSummaries.get(a.id()), withEvents ? repository.events(a.id()) : null))
 				.toList();
+	}
+
+	private void requireNotPast(Instant startsAt) {
+		if (startsAt.isBefore(Instant.now(clock).minus(PAST_TOLERANCE))) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "No se pueden agendar citas en una fecha u hora que ya pasó.");
+		}
 	}
 
 	Instant reminderTime(Instant startsAt) {

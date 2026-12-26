@@ -57,9 +57,9 @@ class DashboardIntegrationTest extends AgendaTestSupport {
 		assumeTrue(before.get("date").asString().equals(LocalDate.now(zone).toString()));
 		assertThat(before.get("today").get("byStatus").size()).isEqualTo(9);
 
-		String todayId = body(assistant.post("/api/appointments",
-				appointmentBody(patient, todaySlot(zone, 0), 5)).andExpect(status().isCreated())).get("id").asString();
-		createAppointment(assistant, patient, todaySlot(zone, -1).minusSeconds(0)); // yesterday: not counted
+		// The start of today is usually already past, so the appointments are placed there directly.
+		String todayId = createPastAppointment(assistant, patient, todaySlot(zone, 0), 5);
+		createPastAppointment(assistant, patient, todaySlot(zone, -1), 5); // yesterday: not counted
 
 		JsonNode after = panel(admin);
 		assumeTrue(after.get("date").asString().equals(before.get("date").asString()));
@@ -91,11 +91,9 @@ class DashboardIntegrationTest extends AgendaTestSupport {
 		Instant startOfDay = today.atStartOfDay(zone).toInstant();
 		Instant endOfDay = today.plusDays(1).atStartOfDay(zone).toInstant();
 		String patient = createPatient(assistant);
-		assistant.post("/api/appointments", appointmentBody(patient, endOfDay.minus(Duration.ofMinutes(6 + 10 * TODAY_SLOTS.incrementAndGet())), 5))
-				.andExpect(status().isCreated());
+		createPastAppointment(assistant, patient, endOfDay.minus(Duration.ofMinutes(6 + 10 * TODAY_SLOTS.incrementAndGet())), 5);
 		// Just outside: the last minute of yesterday and the first of tomorrow are not.
-		assistant.post("/api/appointments", appointmentBody(patient, startOfDay.minus(Duration.ofMinutes(6 + 10 * TODAY_SLOTS.incrementAndGet())), 5))
-				.andExpect(status().isCreated());
+		createPastAppointment(assistant, patient, startOfDay.minus(Duration.ofMinutes(6 + 10 * TODAY_SLOTS.incrementAndGet())), 5);
 		assistant.post("/api/appointments", appointmentBody(patient, endOfDay.plus(Duration.ofMinutes(1 + 10 * TODAY_SLOTS.incrementAndGet())), 5))
 				.andExpect(status().isCreated());
 		JsonNode after = panel(admin);

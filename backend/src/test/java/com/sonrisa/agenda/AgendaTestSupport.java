@@ -2,6 +2,7 @@ package com.sonrisa.agenda;
 
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -27,7 +28,6 @@ abstract class AgendaTestSupport extends AbstractIntegrationTest {
 
 	private static final AtomicInteger SLOTS = new AtomicInteger();
 	private static final Instant FUTURE_BASE = Instant.parse("2040-01-01T00:00:00Z");
-	private static final Instant PAST_BASE = Instant.parse("2020-01-01T00:00:00Z");
 
 	@Autowired
 	protected JsonMapper json;
@@ -35,11 +35,6 @@ abstract class AgendaTestSupport extends AbstractIntegrationTest {
 	/** A free slot start in 2040 (3 h apart, so slots up to 3 h long never touch). */
 	protected static Instant futureSlot() {
 		return FUTURE_BASE.plus(Duration.ofHours(3L * SLOTS.incrementAndGet()));
-	}
-
-	/** A free slot start in 2020, so its reminder is already due. */
-	protected static Instant pastSlot() {
-		return PAST_BASE.plus(Duration.ofHours(3L * SLOTS.incrementAndGet()));
 	}
 
 	protected static String unique() {
@@ -130,6 +125,15 @@ abstract class AgendaTestSupport extends AbstractIntegrationTest {
 		ResultActions result = client.post("/api/appointments", appointmentBody(patientId, startsAt, 30));
 		result.andExpect(status().isCreated());
 		return body(result).get("id").asString();
+	}
+
+	/** An appointment that already happened: it cannot be booked through the API, so a future one is moved back. */
+	protected String createPastAppointment(ApiClient client, String patientId, Instant startsAt, int minutes) throws Exception {
+		String id = createAppointment(client, patientId, futureSlot());
+		jdbc.sql("UPDATE appointment SET starts_at = :s, ends_at = :e WHERE id = :id")
+				.param("s", Timestamp.from(startsAt)).param("e", Timestamp.from(startsAt.plus(Duration.ofMinutes(minutes))))
+				.param("id", UUID.fromString(id)).update();
+		return id;
 	}
 
 	protected void forceStatus(String appointmentId, String status) {
