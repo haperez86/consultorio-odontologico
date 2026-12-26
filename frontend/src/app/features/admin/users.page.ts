@@ -89,9 +89,7 @@ import { AdminUser, RoleDefinition } from './admin.models';
                     @if (u.id !== selfId()) {
                       <button type="button" class="sn-btn sn-btn--ghost" (click)="openRoles(u)">Roles</button>
                     }
-                    @if (!isDentist(u)) {
-                      <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmReset.set(u)">Restablecer contraseña</button>
-                    }
+                    <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmReset.set(u)">Restablecer contraseña</button>
                     @if (u.id !== selfId()) {
                       <button type="button" class="sn-btn sn-btn--ghost" (click)="u.enabled ? confirmDeactivate.set(u) : activate(u)">
                         {{ u.enabled ? 'Desactivar' : 'Activar' }}
@@ -126,11 +124,11 @@ import { AdminUser, RoleDefinition } from './admin.models';
             <legend>Rol</legend>
             @for (r of roles(); track r.code) {
               <label class="check">
-                <input type="checkbox" [checked]="picked().has(r.code)" [disabled]="r.code === 'DENTIST'" (change)="toggleRole(r.code)" />
+                <input type="checkbox" [checked]="picked().has(r.code)" (change)="toggleRole(r.code)" />
                 <span>{{ roleLabel(r.code) }}</span>
               </label>
             }
-            @if (offersDentist()) { <p class="sn-hint">{{ dentistUnavailable }}</p> }
+            @if (picked().has('DENTIST')) { <p class="sn-hint">{{ dentistPasswordNote }}</p> }
             @if (touched('roles') && picked().size === 0) { <p class="sn-error">Elige al menos un rol.</p> }
           </fieldset>
           <sn-sticky-actions>
@@ -150,13 +148,9 @@ import { AdminUser, RoleDefinition } from './admin.models';
           <legend>Roles asignados</legend>
           @for (r of roles(); track r.code) {
             <label class="check">
-              <input type="checkbox" [checked]="picked().has(r.code)" [disabled]="r.code === 'DENTIST' && !isDentist(u)" (change)="toggleRole(r.code)" />
+              <input type="checkbox" [checked]="picked().has(r.code)" (change)="toggleRole(r.code)" />
               <span>{{ roleLabel(r.code) }}</span>
             </label>
-          }
-          @if (offersDentist() && !isDentist(u)) { <p class="sn-hint">{{ dentistUnavailable }}</p> }
-          @if (isDentist(u) && !picked().has('DENTIST')) {
-            <p class="sn-error" role="status">Si quitas el rol de {{ roleLabel('DENTIST') }}, por ahora no podrás volver a asignarlo.</p>
           }
         </fieldset>
         <sn-sticky-actions>
@@ -179,6 +173,7 @@ import { AdminUser, RoleDefinition } from './admin.models';
     @if (confirmReset(); as u) {
       <sn-sheet heading="Restablecer contraseña" (closed)="confirmReset.set(null)">
         <p>Se generará una contraseña temporal para <strong>{{ u.displayName }}</strong>. Se muestra una sola vez y deberá cambiarla al ingresar.</p>
+        @if (isDentist(u)) { <p class="sn-hint">{{ dentistPasswordNote }}</p> }
         <sn-sticky-actions>
           <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmReset.set(null)">Cancelar</button>
           <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="reset(u)">Generar contraseña</button>
@@ -218,7 +213,7 @@ export class UsersPage implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   protected readonly roleLabel = roleLabel;
-  protected readonly dentistUnavailable = `Por ahora no se puede asignar el rol de ${roleLabel('DENTIST')}: falta un canal seguro para entregar el acceso.`;
+  protected readonly dentistPasswordNote = `Quien tenga la contraseña temporal puede entrar como ${roleLabel('DENTIST')} hasta que se cambie. Entrégala solo a esa persona.`;
   protected readonly canManage = computed(() => (this.session.user(), this.session.hasPermission('user:manage')));
   protected readonly canRoles = computed(() => (this.session.user(), this.session.hasPermission('role:read')));
   protected readonly canProfessionals = computed(
@@ -285,9 +280,6 @@ export class UsersPage implements OnInit {
     return u.roles.includes('DENTIST');
   }
 
-  protected offersDentist(): boolean {
-    return this.roles().some((r) => r.code === 'DENTIST');
-  }
 
   protected rolesText(u: AdminUser): string {
     return u.roles.map(roleLabel).join(', ') || 'Sin roles';

@@ -69,7 +69,8 @@ import com.sonrisa.support.NoOpTransactionManager;
 import com.sonrisa.support.WebSecurityImports;
 
 /**
- * The clinic has one dentist: at most one enabled DENTIST account, whose credentials no administrator ever knows.
+ * The clinic has one dentist: at most one enabled DENTIST account. The administrator issues its temporary password,
+ * which must be changed at first sign-in.
  * Real controller, service and security over an in-memory user store; no database.
  */
 @WebMvcTest(controllers = AdminUserController.class)
@@ -78,8 +79,6 @@ import com.sonrisa.support.WebSecurityImports;
 class DentistAccountWebTest {
 
 	private static final String SECRET = "Synthetic-Passw0rd-1";
-	private static final String NO_CHANNEL = "Por ahora la administración no puede crear, asignar ni restablecer el acceso del "
-			+ "odontólogo: falta un canal seguro para entregárselo.";
 	private static final String ALREADY_ONE = "Ya existe una cuenta de odontólogo activa. El consultorio admite solo una.";
 	private static final UUID ADMIN = UUID.randomUUID();
 	private static final UUID ASSISTANT = UUID.randomUUID();
@@ -157,46 +156,40 @@ class DentistAccountWebTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "\"DENTIST\"", "\"DENTIST\",\"ASSISTANT\"" })
-	void withoutASecureChannelTheAdministratorCannotCreateTheDentist(String codes) throws Exception {
+	void theAdministratorCreatesTheDentistWithATemporaryPasswordThatMustBeChanged(String codes) throws Exception {
+		act(DENTIST, "deactivate").andExpect(status().isOk());
+		doAnswer(c -> Optional.of(account(c.getArgument(0), "new@example.test", true, true))).when(users).findById(any());
+
+		create(codes).andExpect(status().isCreated()).andExpect(jsonPath("$.temporaryPassword").value(SECRET));
+
+		verify(users).insert(any(), eq("new@example.test"), eq("Prueba"), eq("hash"), eq(true));
+	}
+
+	@Test
+	void theAdministratorGrantsTheDentistRoleWhenNobodyElseHoldsIt() throws Exception {
 		act(DENTIST, "deactivate").andExpect(status().isOk());
 
-		assertRefused(create(codes), NO_CHANNEL, AuditEventType.USER_CREATED, null, "NO_SECURE_DELIVERY");
-		verify(users, never()).insert(any(), any(), any(), any(), anyBoolean());
-	}
+		changeRoles(ASSISTANT, "\"DENTIST\"").andExpect(status().isOk());
 
-	/** The administrator issued that account's password, so granting it DENTIST would hand over clinical access. */
-	@Test
-	void withoutASecureChannelTheAdministratorCannotTurnAnotherAccountIntoTheDentist() throws Exception {
-		act(DENTIST, "deactivate").andExpect(status().isOk());
-
-		assertRefused(changeRoles(ASSISTANT, "\"DENTIST\""), NO_CHANNEL, AuditEventType.USER_ROLES_CHANGED, ASSISTANT, "NO_SECURE_DELIVERY");
-		assertThat(roles.get(ASSISTANT)).containsExactly("ASSISTANT");
+		assertThat(roles.get(ASSISTANT)).containsExactly("DENTIST");
+		verify(sessions).invalidateAll("assistant@example.test");
 	}
 
 	@Test
-	void theAdministratorCannotResetTheDentistPasswordWhetherEnabledOrNot() throws Exception {
-		for (UUID id : List.of(DENTIST, FORMER_DENTIST)) {
-			assertRefused(act(id, "reset-password"), NO_CHANNEL, AuditEventType.USER_PASSWORD_RESET, id, "NO_SECURE_DELIVERY");
-		}
-		verify(users, never()).updatePassword(any(), any(), anyBoolean());
-		verify(sessions, never()).invalidateAll(anyString());
-	}
+	void resettingTheDentistPasswordForcesAChangeClosesSessionsAndIsAudited() throws Exception {
+		act(DENTIST, "reset-password").andExpect(status().isOk()).andExpect(jsonPath("$.temporaryPassword").value(SECRET));
 
-	/** Removing the role, resetting the password and giving the role back must not work around the restriction. */
-	@Test
-	void theRestrictionCannotBeBypassedByRemovingTheRoleFirst() throws Exception {
-		changeRoles(DENTIST, "\"ASSISTANT\"").andExpect(status().isOk());
-		act(DENTIST, "reset-password").andExpect(status().isOk());
-
-		assertRefused(changeRoles(DENTIST, "\"DENTIST\""), NO_CHANNEL, AuditEventType.USER_ROLES_CHANGED, DENTIST, "NO_SECURE_DELIVERY");
+		verify(users).updatePassword(DENTIST, "hash", true);
+		verify(sessions).invalidateAll("dentist@example.test");
+		verify(audit).record(AuditEventType.USER_PASSWORD_RESET, AuditOutcome.SUCCESS, ADMIN, "admin@example.test", DENTIST, Map.of());
 	}
 
 	@Test
-	void aDentistAccountStillHoldingATemporaryPasswordCannotBeReactivated() throws Exception {
+	void aDentistAccountStillHoldingATemporaryPasswordIsReactivated() throws Exception {
 		act(DENTIST, "deactivate").andExpect(status().isOk());
 		add(FORMER_DENTIST, "former@example.test", false, true, "DENTIST");
 
-		assertRefused(act(FORMER_DENTIST, "activate"), NO_CHANNEL, AuditEventType.USER_ACTIVATED, FORMER_DENTIST, "NO_SECURE_DELIVERY");
+		act(FORMER_DENTIST, "activate").andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true));
 	}
 
 	@Test

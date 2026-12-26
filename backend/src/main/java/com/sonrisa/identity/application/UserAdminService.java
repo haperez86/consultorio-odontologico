@@ -35,9 +35,9 @@ import com.sonrisa.shared.web.ApiException;
  * ADMIN and DENTIST together. The clinic has one dentist, so at most one enabled account holds DENTIST. Attempts to
  * break any of these rules are refused and audited.
  *
- * <p>An administrator receives the temporary passwords issued here, so whoever ends up as the dentist must not depend
- * on one: until a delivery channel the administrator cannot read exists, no operation creates, grants or resets the
- * dentist's access. Existing dentist accounts keep working.
+ * <p>The administrator receives every temporary password issued here, the dentist's included: the holder must change it at
+ * first sign-in, and creation, role changes and resets are audited. Until that change the administrator could use it;
+ * this is an accepted decision of the clinic, taken for lack of a delivery channel the administrator cannot read.
  */
 @Service
 public class UserAdminService {
@@ -87,7 +87,6 @@ public class UserAdminService {
 		if (validRoles.contains(DENTIST_ROLE)) {
 			users.lockAdminChanges();
 			requireNoOtherEnabledDentist(actor, AuditEventType.USER_CREATED, null);
-			throw noSecureDelivery(actor, AuditEventType.USER_CREATED, null);
 		}
 		if (users.existsByEmail(email)) {
 			throw duplicateEmail();
@@ -121,7 +120,6 @@ public class UserAdminService {
 		Set<String> oldRoles = users.findRoleCodes(id);
 		if (newRoles.contains(DENTIST_ROLE) && !oldRoles.contains(DENTIST_ROLE)) {
 			requireNoOtherEnabledDentist(actor, AuditEventType.USER_ROLES_CHANGED, id);
-			throw noSecureDelivery(actor, AuditEventType.USER_ROLES_CHANGED, id);
 		}
 		users.replaceRoles(id, newRoles);
 		Map<String, Object> details = new LinkedHashMap<>();
@@ -154,22 +152,16 @@ public class UserAdminService {
 		if (!user.enabled() && roles.contains(DENTIST_ROLE)) {
 			requireSeparateDuties(actor, AuditEventType.USER_ACTIVATED, id, roles);
 			requireNoOtherEnabledDentist(actor, AuditEventType.USER_ACTIVATED, id);
-			if (user.mustChangePassword()) {
-				throw noSecureDelivery(actor, AuditEventType.USER_ACTIVATED, id);
-			}
 		}
 		users.setEnabled(id, true);
 		audit.record(AuditEventType.USER_ACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id, Map.of());
 		return summary(id);
 	}
 
-	/** Sets a new temporary password (returned once), forces a change and ends the user's sessions. Never for the dentist. */
+	/** Sets a new temporary password (returned once), forces a change and ends the user's sessions. */
 	@Transactional
 	public TemporaryPassword resetPassword(SonrisaUserDetails actor, UUID id) {
 		UserAccount user = require(id);
-		if (users.findRoleCodes(id).contains(DENTIST_ROLE)) {
-			throw noSecureDelivery(actor, AuditEventType.USER_PASSWORD_RESET, id);
-		}
 		String temporaryPassword = passwordGenerator.generate();
 		users.updatePassword(id, passwordEncoder.encode(temporaryPassword), true);
 		audit.record(AuditEventType.USER_PASSWORD_RESET, AuditOutcome.SUCCESS, actor.id(), actor.email(), id,
@@ -203,12 +195,6 @@ public class UserAdminService {
 			throw reject(actor, type, targetId, "DENTIST_ALREADY_ACTIVE",
 					"Ya existe una cuenta de odontólogo activa. El consultorio admite solo una.");
 		}
-	}
-
-	private ApiException noSecureDelivery(SonrisaUserDetails actor, AuditEventType type, UUID targetId) {
-		return reject(actor, type, targetId, "NO_SECURE_DELIVERY",
-				"Por ahora la administración no puede crear, asignar ni restablecer el acceso del odontólogo: "
-						+ "falta un canal seguro para entregárselo.");
 	}
 
 	/** Audits the refused attempt in its own transaction, so it survives the rollback of the refused one. */

@@ -65,46 +65,28 @@ describe('UsersPage', () => {
     expect(buttons()).toEqual(['Restablecer contraseña']);
   });
 
-  it('does not offer to reset the password of the dentist', () => {
-    const { fixture, el } = setup(['user:read', 'user:manage']);
+  it('offers to reset the dentist password and says what that password allows', () => {
+    const { fixture, el } = setup(['user:read', 'user:manage', 'role:read']);
     const page = fixture.componentInstance as unknown as { users: { set(l: AdminUser[]): void } };
     page.users.set([{ ...USER, roles: ['DENTIST'] }]);
     fixture.detectChanges();
-    expect(el.querySelector('.card__actions')?.textContent).toContain('Desactivar');
-    expect(el.textContent).not.toContain('Restablecer contraseña');
+    const reset = [...el.querySelectorAll<HTMLButtonElement>('.card__actions button')].find((b) => b.textContent?.includes('Restablecer'));
+    reset!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('puede entrar como Odontólogo principal hasta que se cambie');
   });
 
-  it('does not offer the dentist role for new or other accounts, and explains why', () => {
+  it('offers the dentist role for new and other accounts, with the same warning once picked', () => {
     const { fixture, el } = setup(['user:read', 'user:manage', 'role:read']);
-    const page = fixture.componentInstance as unknown as {
-      openCreate(): void;
-      openRoles(u: AdminUser): void;
-      createOpen: { set(v: boolean): void };
-    };
-    const disabled = () => [...el.querySelectorAll<HTMLInputElement>('.check input')].map((i) => i.disabled);
-
+    const page = fixture.componentInstance as unknown as { openCreate(): void; toggleRole(c: string): void };
     page.openCreate();
     fixture.detectChanges();
-    expect(disabled()).toEqual([false, true]);
-    expect(el.textContent).toContain('falta un canal seguro para entregar el acceso');
-
-    page.createOpen.set(false);
-    page.openRoles(USER);
-    fixture.detectChanges();
-    expect(disabled()).toEqual([false, true]);
-    expect(el.textContent).toContain('falta un canal seguro para entregar el acceso');
-  });
-
-  it('warns before removing the role from the dentist', () => {
-    const { fixture, el } = setup(['user:read', 'user:manage', 'role:read']);
-    const page = fixture.componentInstance as unknown as { openRoles(u: AdminUser): void; toggleRole(c: string): void };
-    page.openRoles({ ...USER, roles: ['DENTIST'] });
-    fixture.detectChanges();
-    expect(el.textContent).not.toContain('no podrás volver a asignarlo');
+    expect([...el.querySelectorAll<HTMLInputElement>('.check input')].map((i) => i.disabled)).toEqual([false, false]);
+    expect(el.textContent).not.toContain('puede entrar como');
 
     page.toggleRole('DENTIST');
     fixture.detectChanges();
-    expect(el.textContent).toContain('no podrás volver a asignarlo');
+    expect(el.textContent).toContain('puede entrar como Odontólogo principal hasta que se cambie');
   });
 
   it('hides every management action without user:manage', () => {
