@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AppointmentDetail,
+  AppointmentOperation,
   AppointmentQuery,
   AppointmentRequest,
   AppointmentResponse,
@@ -34,6 +35,29 @@ export class AgendaApi {
 
   create(body: AppointmentRequest): Observable<AppointmentResponse> {
     return this.http.post<AppointmentResponse>(this.base, body);
+  }
+
+  /** Before sending: from here on the server can tell what became of this key. */
+  registerOperation(key: string, body: AppointmentRequest): Observable<AppointmentOperation> {
+    return this.http.put<AppointmentOperation>(`${this.base}/operations/${key}`, body);
+  }
+
+  operation(key: string): Observable<AppointmentOperation> {
+    return this.http.get<AppointmentOperation>(`${this.base}/operations/${key}`);
+  }
+
+  /** The user's own operations whose result has not been seen. */
+  openOperations(): Observable<AppointmentOperation[]> {
+    return this.http.get<AppointmentOperation[]>(`${this.base}/operations`);
+  }
+
+  /** The key can never create anything afterwards, unless it already had: the answer says which. */
+  abandonOperation(key: string): Observable<AppointmentOperation> {
+    return this.http.post<AppointmentOperation>(`${this.base}/operations/${key}/abandon`, {});
+  }
+
+  acknowledgeOperation(key: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/operations/${key}/ack`, {});
   }
 
   transition(id: string, body: TransitionRequest): Observable<unknown> {

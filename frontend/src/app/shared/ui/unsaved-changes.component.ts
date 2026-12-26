@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, booleanAttribute, computed, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, booleanAttribute, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { UnsavedChanges } from '../../core/navigation/unsaved-changes.service';
 import { SheetComponent } from './sheet.component';
 import { StickyActionsComponent } from './sticky-actions.component';
@@ -16,9 +16,11 @@ import { StickyActionsComponent } from './sticky-actions.component';
   imports: [SheetComponent, StickyActionsComponent],
   template: `
     @if (asking()) {
-      <sn-sheet [heading]="saving() ? 'Guardado en curso' : '¿Salir sin guardar?'" [compact]="true" (closed)="unsaved.reply(false)">
+      <sn-sheet [heading]="preparing() ? '¿Salir antes de enviar?' : saving() ? 'Guardado en curso' : '¿Salir sin guardar?'" [compact]="true" (closed)="unsaved.reply(false)">
         <p class="text">
-          @if (saving() && reported()) {
+          @if (preparing()) {
+            {{ preparing() }}
+          } @else if (saving() && reported()) {
             Los datos ya se enviaron y el guardado no se puede cancelar. Si sales ahora seguirá en curso y un aviso te dirá si
             se completó. Lo que no se haya enviado se perderá.
           } @else if (saving()) {
@@ -29,8 +31,8 @@ import { StickyActionsComponent } from './sticky-actions.component';
           }
         </p>
         <sn-sticky-actions>
-          <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" (click)="unsaved.reply(true)">{{ saving() ? 'Salir sin esperar' : 'Salir y descartar' }}</button>
-          <button type="button" class="sn-btn sn-btn--gold" (click)="unsaved.reply(false)">{{ saving() ? 'Esperar aquí' : 'Continuar editando' }}</button>
+          <button type="button" class="sn-btn sn-btn--ghost sn-btn--danger" (click)="leave()">{{ preparing() ? 'Salir sin enviar' : saving() ? 'Salir sin esperar' : 'Salir y descartar' }}</button>
+          <button type="button" class="sn-btn sn-btn--gold" (click)="unsaved.reply(false)">{{ preparing() ? 'Quedarme aquí' : saving() ? 'Esperar aquí' : 'Continuar editando' }}</button>
         </sn-sticky-actions>
       </sn-sheet>
     }
@@ -44,6 +46,10 @@ export class UnsavedChangesComponent implements OnInit, OnDestroy {
   readonly message = input.required<string>();
   /** Hay una escritura enviada y sin respuesta. */
   readonly saving = input(false);
+  /** Texto mientras se prepara un envío que todavía no salió; salir lo cancela (`left`). */
+  readonly preparing = input('');
+  /** El usuario decidió salir. */
+  readonly left = output<void>();
   /** El resultado del guardado se avisa aunque se salga (`ClinicalWrites`). */
   readonly reported = input(false, { transform: booleanAttribute });
   private readonly watching = () => this.changed()();
@@ -70,6 +76,11 @@ export class UnsavedChangesComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stop?.();
+  }
+
+  protected leave(): void {
+    this.left.emit();
+    this.unsaved.reply(true);
   }
 
   protected onUnload(event: Event): void {

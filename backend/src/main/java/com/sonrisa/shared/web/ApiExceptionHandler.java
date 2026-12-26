@@ -26,7 +26,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> handleApi(ApiException ex) {
-		return problem(Problems.of(ex.status(), ex.getMessage()));
+		ProblemDetail problem = Problems.of(ex.status(), ex.getMessage());
+		if (ex.code() != null) {
+			problem.setProperty("code", ex.code());
+		}
+		return problem(problem);
 	}
 
 	/** Security exceptions are translated by the security filter chain. */

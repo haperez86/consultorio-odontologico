@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { SessionLock } from './core/auth/session-lock.service';
+import { SessionService } from './core/auth/session.service';
+import { AppointmentCheck } from './features/agenda/appointment-check.service';
 
 /**
  * Al cerrarse la sesión se desmonta toda la interfaz (menús, diálogos y contenido) sin esperar a que cargue el inicio
@@ -42,6 +44,15 @@ export class App {
   protected readonly lock = inject(SessionLock);
 
   constructor() {
+    // After reloading or signing in again, the appointments this user left unsettled come back from the server.
+    const session = inject(SessionService);
+    const checks = inject(AppointmentCheck);
+    const userId = computed(() => (session.mustChangePassword() ? undefined : session.user()?.id));
+    effect(() => {
+      if (userId() && untracked(() => session.hasPermission('appointment:write'))) {
+        untracked(() => checks.recover());
+      }
+    });
     inject(Router)
       .events.pipe(takeUntilDestroyed())
       .subscribe((e) => {

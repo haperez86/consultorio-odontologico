@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sonrisa.agenda.application.AppointmentCommand;
+import com.sonrisa.agenda.application.AppointmentOperationService;
 import com.sonrisa.agenda.application.AppointmentService;
 import com.sonrisa.agenda.application.AppointmentView;
 import com.sonrisa.agenda.application.ReminderService;
@@ -41,9 +43,11 @@ class AppointmentController {
 
 	private final AppointmentService service;
 	private final ReminderService reminders;
+	private final AppointmentOperationService operations;
 
-	AppointmentController(AppointmentService service, ReminderService reminders) {
+	AppointmentController(AppointmentService service, ReminderService reminders, AppointmentOperationService operations) {
 		this.service = service;
+		this.operations = operations;
 		this.reminders = reminders;
 	}
 
@@ -55,7 +59,13 @@ class AppointmentController {
 			@Min(value = 5, message = "La duración debe estar entre 5 y 480 minutos.")
 			@Max(value = 480, message = "La duración debe estar entre 5 y 480 minutos.") Integer durationMinutes,
 			@PlainText(allowLineBreaks = true)
-			@Size(max = 500, message = "Las notas administrativas admiten hasta 500 caracteres.") String adminNotes) {
+			@Size(max = 500, message = "Las notas administrativas admiten hasta 500 caracteres.") String adminNotes,
+			/* Optional for earlier clients; with it, the operation must have been registered first. */
+			UUID idempotencyKey) {
+
+		AppointmentCommand.Create command() {
+			return new AppointmentCommand.Create(patientId, serviceId, reason, startsAt, durationMinutes, adminNotes);
+		}
 	}
 
 	record UpdateRequest(
@@ -151,12 +161,16 @@ class AppointmentController {
 	}
 
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAuthority('appointment:write')")
-	AppointmentResponse create(@AuthenticationPrincipal SonrisaUserDetails actor,
+	ResponseEntity<AppointmentResponse> create(@AuthenticationPrincipal SonrisaUserDetails actor,
 			@Valid @RequestBody CreateRequest body) {
-		return toResponse(service.create(actor, new AppointmentCommand.Create(body.patientId(), body.serviceId(),
-				body.reason(), body.startsAt(), body.durationMinutes(), body.adminNotes())));
+		if (body.idempotencyKey() == null) {
+			return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(service.create(actor, body.command())));
+		}
+		AppointmentOperationService.Created result = AppointmentOperationController.auditing(operations, actor,
+				body.idempotencyKey(), () -> operations.create(actor, body.idempotencyKey(), body.command()));
+		return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+				.body(toResponse(result.appointment()));
 	}
 
 	@PutMapping("/{id}")

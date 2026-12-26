@@ -103,6 +103,19 @@ export interface AppointmentRequest {
   startsAt: string;
   durationMinutes?: number | null;
   adminNotes?: string | null;
+  /** Key of the registered operation: the server creates at most one appointment for it. */
+  idempotencyKey?: string;
+}
+
+/** An attempt to create an appointment, as the server knows it. */
+export interface AppointmentOperation {
+  key: string;
+  patientId: string;
+  startsAt: string;
+  state: 'PENDING' | 'COMPLETED' | 'ABANDONED';
+  appointmentId: string | null;
+  /** How the created appointment stands now. */
+  appointmentStatus: AppointmentResponse['status'] | null;
 }
 
 export interface RescheduleRequest {

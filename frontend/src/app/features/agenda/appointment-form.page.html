@@ -3,13 +3,15 @@
 </div>
 
 <form class="sn-form-page" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-  <fieldset class="sn-fieldset">
+  <fieldset class="sn-fieldset" [disabled]="saving()">
     <legend>Paciente</legend>
     @if (patient(); as p) {
       <p class="selected-patient">
         <strong>{{ p.name }}</strong>
-        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="changePatient()">Cambiar paciente</button>
+        <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="saving()" (click)="changePatient()">Cambiar paciente</button>
       </p>
+    } @else if (patientLoading()) {
+      <sn-state kind="loading" message="Cargando paciente…" />
     } @else {
       @if (canSearchPatients()) {
         <div class="sn-field" role="search">
@@ -49,7 +51,7 @@
     }
   </fieldset>
 
-  <fieldset class="sn-fieldset">
+  <fieldset class="sn-fieldset" [disabled]="saving()">
     <legend>Motivo</legend>
     <div class="sn-form-grid">
       <div class="sn-field">
@@ -74,7 +76,7 @@
     </div>
   </fieldset>
 
-  <fieldset class="sn-fieldset">
+  <fieldset class="sn-fieldset" [disabled]="saving()">
     <legend>Fecha y hora</legend>
     <div class="sn-form-grid">
       <div class="sn-field">
@@ -119,7 +121,7 @@
     </section>
   </fieldset>
 
-  <fieldset class="sn-fieldset">
+  <fieldset class="sn-fieldset" [disabled]="saving()">
     <legend>Notas administrativas</legend>
     <div class="sn-field">
       <label for="appt-notes">Notas (opcional)</label>
@@ -129,17 +131,58 @@
     </div>
   </fieldset>
 
+  @if (phase() === 'registering') {
+    <p class="sn-hint" role="status">Registrando el envío. La cita todavía no se ha enviado: si sales o recargas ahora, no se enviará.</p>
+  } @else if (phase() === 'ready') {
+    <p class="sn-hint" role="status">Envío registrado. La cita todavía no se ha enviado.</p>
+  } @else if (phase() === 'sending') {
+    <p class="sn-hint" role="status">Cita enviada. Esperando la confirmación del servidor.</p>
+  }
+
   @if (formError(); as msg) {
     <p class="sn-alert" role="alert">{{ msg }}</p>
   }
 
+  @if (pending()) {
+    <p class="sn-hint" role="status">Hay una cita de este paciente guardándose. Espera el resultado antes de enviar otra.</p>
+  }
+
+  @if (offered(); as old) {
+    <div class="sn-alert" role="alert">
+      <p>Tienes cambios nuevos en este formulario. @if (old.state === 'uncertain') { El envío anterior sigue sin confirmar } @else { El intento anterior no se guardó } ({{ attemptSummary(old) }}). {{ old.reason }}</p>
+      <p>No se ha enviado nada. Elige con cuál seguir y después pulsa «Guardar cita».</p>
+      <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="saving()" (click)="keepTyping()">Mantener lo que estoy escribiendo</button>
+      <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="saving()" (click)="restore(old)">Reemplazar por el intento anterior</button>
+    </div>
+  }
+  @if (otherPatient()) {
+    <p class="sn-hint" role="status">El intento anterior es de otro paciente: aquí no se aplicó nada. Su aviso sigue disponible.</p>
+  }
+  @if (savedLate()) {
+    <p class="sn-hint" role="status">Esta cita ya se guardó.</p>
+  }
+  @if (restored() === 'uncertain') {
+    <p class="sn-hint" role="status">Recuperamos el envío que sigue sin confirmar. Si lo reenvías sin cambios no se duplicará. Todavía no se ha enviado nada.</p>
+  } @else if (restored()) {
+    <p class="sn-hint" role="status">Recuperamos lo que escribiste en el intento que no se guardó. Revísalo y pulsa «Guardar cita»: no se ha enviado nada.</p>
+  }
+  @if (ownThatDay(); as taken) {
+    <p class="sn-hint" role="status">Este paciente ya tiene una cita ese día ({{ taken }}). Comprueba que no sea la misma.</p>
+  }
+  @if (unresolved() && blocked()) {
+    <p class="sn-hint" role="status">Envío bloqueado: hay una cita de este paciente sin confirmar. Resuélvelo en el aviso de arriba.</p>
+  }
+
   <sn-sticky-actions>
     <a class="sn-btn sn-btn--ghost" [routerLink]="cancelTo">Cancelar</a>
-    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">
-      {{ saving() ? 'Guardando…' : 'Guardar cita' }}
+    <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving() || patientLoading() || pending() || savedLate() || blocked()">
+      {{ phase() === 'registering' ? 'Registrando el envío…' : phase() === 'ready' ? 'Sin enviar todavía' : saving() ? 'Guardando…' : 'Guardar cita' }}
     </button>
   </sn-sticky-actions>
 </form>
+
+<sn-unsaved-changes [changed]="hasChanges" [saving]="phase() === 'sending'" reported
+  [preparing]="preparing()" (left)="abandon()" [message]="leaveMessage()" />
 
 <style>
   .search-row { display: flex; gap: 0.5rem; }

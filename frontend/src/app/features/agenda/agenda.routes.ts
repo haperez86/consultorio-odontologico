@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { permissionGuard } from '../../core/auth/auth.guards';
+import { unsavedChangesGuard } from '../../core/navigation/unsaved-changes.service';
+import { byQueryIdentity } from '../../core/navigation/identity-reuse.strategy';
 
 const BRAND = 'Salud & Estética Dental';
 
@@ -13,6 +15,10 @@ export const AGENDA_ROUTES: Routes = [
   },
   {
     path: 'nueva',
+    data: byQueryIdentity('patientId'),
+    // Changing only the patient does not leave the route: the guard must be asked to run then too.
+    runGuardsAndResolvers: (from, to) => from.queryParamMap.get('patientId') !== to.queryParamMap.get('patientId'),
+    canDeactivate: [unsavedChangesGuard],
     canActivate: [permissionGuard('appointment:write')],
     title: `Nueva cita · ${BRAND}`,
     loadComponent: () => import('./appointment-form.page').then((m) => m.AppointmentFormPage),
