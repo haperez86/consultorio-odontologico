@@ -1,5 +1,6 @@
 package com.sonrisa.documents;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -305,6 +306,9 @@ class ClinicalRecordNumberV17MigrationTest extends AbstractIntegrationTest {
 	// --- permissions of the application role and atomic audit ---
 
 	private String probeRole() {
+		// Creating a role needs CREATEROLE, which a developer database user may not have: skip instead of failing.
+		assumeTrue(jdbc.sql("SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user")
+				.query(Boolean.class).single(), "The database user cannot create roles");
 		String role = "v17_probe_" + UUID.randomUUID().toString().substring(0, 8);
 		String schema = jdbc.sql("SELECT current_schema()").query(String.class).single();
 		try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
