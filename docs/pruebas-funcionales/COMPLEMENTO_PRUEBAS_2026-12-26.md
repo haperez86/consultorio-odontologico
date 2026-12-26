@@ -36,3 +36,12 @@ Entorno desechable (PostgreSQL 17 nuevo, backend en 8081, frontend en 4201), dat
 - **D-M06-03 (a confirmar con el odontólogo):** el sistema acepta registrar caries en una superficie de una pieza marcada como ausente (201).
 - **M16:** para este entorno la cuenta del odontólogo se creó directamente en la base de datos. En producción hace falta un procedimiento para crearla.
 - **M13 (sin verificar):** el visor es un `iframe` y la actividad se detecta con eventos de la aplicación (`user-activity.service.ts`); una lectura larga podría terminar en bloqueo.
+
+## Actualización del cierre (2026-12-26)
+
+- **M02:** el panel muestra el aviso de menores sin representante. Los avisos de respuestas dependen de WhatsApp (M17): **completado** en lo demás.
+- **M13:** se agregó un aviso 30 segundos antes del bloqueo, con el botón «Seguir aquí»; la regla de 5 minutos no cambia. **Completado** (falta confirmarlo leyendo un PDF real).
+- **M15:** nueva pantalla «Datos del consultorio» en Administración. Faltan los horarios.
+- **M16:** el administrador crea, asigna y restablece la cuenta del odontólogo con contraseña temporal de cambio obligatorio (decisión del usuario). Riesgo aceptado: quien administra puede usarla antes del cambio. Falta D-M16-01.
+- **M03:** se rechazan las citas en el pasado al crear y reprogramar, con 5 minutos de margen. Falta el horario de atención (D-M03-03).
+- Backend local reiniciado con V31 y V32 aplicadas.
