@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AdminUser, CreatedUser, RoleDefinition, TemporaryPassword } from './admin.models';
+import { AdminUser, ClinicSettings, CreatedUser, RoleDefinition, TemporaryPassword } from './admin.models';
 
 /** Administration API. The backend authorizes every call (`user:read`, `user:manage`, `role:read`). */
 @Injectable({ providedIn: 'root' })
@@ -27,6 +27,14 @@ export class AdminApi {
 
   resetPassword(id: string): Observable<TemporaryPassword> {
     return this.http.post<TemporaryPassword>(`${this.base}/users/${id}/reset-password`, {});
+  }
+
+  clinic(): Observable<ClinicSettings> {
+    return this.http.get<ClinicSettings>('/api/clinic');
+  }
+
+  updateClinic(body: ClinicSettings): Observable<ClinicSettings> {
+    return this.http.put<ClinicSettings>('/api/clinic', body);
   }
 
   roles(): Observable<RoleDefinition[]> {

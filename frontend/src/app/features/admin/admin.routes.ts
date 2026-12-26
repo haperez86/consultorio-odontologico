@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { permissionGuard } from '../../core/auth/auth.guards';
+import { unsavedChangesGuard } from '../../core/navigation/unsaved-changes.service';
 
 export const ADMIN_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'usuarios' },
@@ -14,5 +15,12 @@ export const ADMIN_ROUTES: Routes = [
     canActivate: [permissionGuard('role:read')],
     title: 'Roles y permisos · Salud & Estética Dental',
     loadComponent: () => import('./roles.page').then((m) => m.RolesPage),
+  },
+  {
+    path: 'consultorio',
+    canActivate: [permissionGuard('clinic:update')],
+    canDeactivate: [unsavedChangesGuard],
+    title: 'Datos del consultorio · Salud & Estética Dental',
+    loadComponent: () => import('./clinic.page').then((m) => m.ClinicPage),
   },
 ];

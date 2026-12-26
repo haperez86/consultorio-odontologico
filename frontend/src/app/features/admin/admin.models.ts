@@ -26,3 +26,17 @@ export interface RoleDefinition {
   description: string;
   permissions: string[];
 }
+
+/** `GET/PUT /api/clinic`. The update does not take `updatedAt`. */
+export interface ClinicSettings {
+  displayName: string;
+  legalName: string | null;
+  tagline: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  city: string | null;
+  primaryColor: string | null;
+  accentColor: string | null;
+  timezone: string;
+}

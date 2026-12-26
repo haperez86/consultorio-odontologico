@@ -32,6 +32,9 @@ import { AdminUser, RoleDefinition } from './admin.models';
         @if (canProfessionals()) {
           <a class="sn-btn sn-btn--ghost" routerLink="/profesionales">Profesionales y vínculos</a>
         }
+        @if (canClinic()) {
+          <a class="sn-btn sn-btn--ghost" routerLink="/administracion/consultorio">Datos del consultorio</a>
+        }
         @if (canRoles()) {
           <a class="sn-btn sn-btn--ghost" routerLink="/administracion/roles">Roles y permisos</a>
         }
@@ -215,6 +218,7 @@ export class UsersPage implements OnInit {
   protected readonly roleLabel = roleLabel;
   protected readonly dentistPasswordNote = `Quien tenga la contraseña temporal puede entrar como ${roleLabel('DENTIST')} hasta que se cambie. Entrégala solo a esa persona.`;
   protected readonly canManage = computed(() => (this.session.user(), this.session.hasPermission('user:manage')));
+  protected readonly canClinic = computed(() => (this.session.user(), this.session.hasPermission('clinic:update')));
   protected readonly canRoles = computed(() => (this.session.user(), this.session.hasPermission('role:read')));
   protected readonly canProfessionals = computed(
     () => (this.session.user(), this.session.hasPermission('clinic:update') || this.session.hasPermission('professional:link')),
