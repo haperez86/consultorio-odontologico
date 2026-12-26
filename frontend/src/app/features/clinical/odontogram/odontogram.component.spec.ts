@@ -61,7 +61,38 @@ describe('OdontogramComponent', () => {
     expect(tooth(el, 16).getAttribute('aria-label')).toContain('oclusal / incisal: Caries');
     expect(tooth(el, 18).textContent).toContain('AU');
     expect(tooth(el, 18).classList.contains('tooth--absent')).toBe(true);
-    expect(tooth(el, 17).getAttribute('aria-label')).toContain('sin hallazgos');
+    expect(tooth(el, 17).getAttribute('aria-label')).toBe('Pieza 17, sin registro');
+  });
+
+  it('distingue una pieza sin registro de un «Sin hallazgos» registrado (D-M06-02)', () => {
+    const sano = { conditionCode: 'SANO', conditionName: 'Sin hallazgos' };
+    const teeth = fakeOdontogram('ADULT', {
+      14: { whole: fakeFinding({ ...sano, toothCode: 14, surface: null }) },
+      15: { surfaces: { O: fakeFinding({ ...sano, toothCode: 15 }) } },
+      16: { surfaces: { O: fakeFinding() } },
+      26: {
+        whole: fakeFinding({ toothCode: 26, surface: null, conditionCode: 'AUSENTE', conditionName: 'Ausente' }),
+        surfaces: { O: fakeFinding({ ...sano, toothCode: 26 }), M: fakeFinding({ toothCode: 26, surface: 'M' }) },
+      },
+    }).teeth;
+    const { el } = setup('ADULT', { teeth });
+    const aria = (code: number) => tooth(el, code).getAttribute('aria-label');
+    const surface = (code: number, s: string) =>
+      Array.from(tooth(el, code).querySelectorAll('polygon')).find((p) => p.getAttribute('aria-label')!.includes(`(${s})`))!;
+
+    expect(aria(17)).toBe('Pieza 17, sin registro');
+    expect(surface(17, 'O').getAttribute('aria-label')).toBe('Pieza 17, superficie oclusal / incisal (O): sin registro');
+    expect(tooth(el, 17).querySelectorAll('text')).toHaveLength(1); // only the tooth number
+
+    expect(aria(14)).toBe('Pieza 14, pieza completa: Sin hallazgos');
+    expect(tooth(el, 14).textContent).toContain('OK');
+    expect(aria(15)).toBe('Pieza 15, oclusal / incisal: Sin hallazgos');
+    expect(surface(15, 'O').getAttribute('aria-label')).toBe('Pieza 15, superficie oclusal / incisal (O): Sin hallazgos');
+    expect(tooth(el, 15).textContent).toContain('OK');
+    expect(surface(15, 'M').getAttribute('aria-label')).toContain('sin registro');
+
+    expect(aria(16)).toBe('Pieza 16, oclusal / incisal: Caries');
+    expect(aria(26)).toBe('Pieza 26, pieza completa: Ausente, mesial: Caries, oclusal / incisal: Sin hallazgos');
   });
 
   it('selecciona superficie y pieza completa por clic', () => {

@@ -304,7 +304,7 @@ describe('Integridad del odontograma (R5.4-A)', () => {
     it('una respuesta válida sin registros sí muestra la ausencia', () => {
       const t = setup();
       t.ready();
-      expect(aria16(t)).toBe('Pieza 16, sin hallazgos');
+      expect(aria16(t)).toBe('Pieza 16, sin registro');
     });
 
     it('un error no se presenta como ausencia y permite reintentar', () => {
@@ -392,7 +392,30 @@ describe('Integridad del odontograma (R5.4-A)', () => {
       expect(t.q('[data-tooth]')).toBeNull();
       second.flush(fakeOdontogram());
       t.detect();
-      expect(aria16(t)).toBe('Pieza 16, sin hallazgos');
+      expect(aria16(t)).toBe('Pieza 16, sin registro');
+    });
+
+    it('al cambiar de paciente no arrastra el «Sin hallazgos» del anterior a una pieza sin registro (D-M06-02)', () => {
+      const t = setup();
+      t.ready(fakeOdontogram('ADULT', { 16: { surfaces: { O: fakeFinding({ conditionCode: 'SANO', conditionName: 'Sin hallazgos' }) } } }));
+      t.tapWhole(16);
+      t.historyReq(16).flush([]);
+      t.detect();
+      const panel = () => [...t.el.querySelectorAll('sn-tooth-detail polygon')].map((p) => p.getAttribute('aria-label'));
+      expect(panel()).toContain('Superficie oclusal / incisal (O): Sin hallazgos');
+      expect(panel()).toContain('Superficie mesial (M): sin registro');
+
+      t.fixture.componentRef.setInput('patientId', 'p2');
+      t.detect();
+      t.catalog();
+      t.chart('p2').flush(fakeOdontogram());
+      t.detect();
+      expect(aria16(t)).toBe('Pieza 16, sin registro');
+      t.tapWhole(16);
+      t.historyReq(16, 'p2').flush([]);
+      t.detect();
+      expect(panel().every((l) => l!.endsWith(': sin registro'))).toBe(true);
+
     });
 
     it('el historial de la pieza distingue carga, error y ausencia', () => {

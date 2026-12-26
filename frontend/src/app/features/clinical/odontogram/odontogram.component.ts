@@ -157,7 +157,7 @@ export class OdontogramComponent {
         tone: v ? `tone-${v.tone}` : null,
         label: v ? v.label : null,
         aria: `Pieza ${code}, superficie ${SURFACE_NAMES[surface].toLowerCase()} (${surface}): ${
-          finding ? finding.conditionName : 'sin hallazgos'
+          finding ? finding.conditionName : 'sin registro'
         }`,
         selected: isSel && sel?.surface === surface,
       };

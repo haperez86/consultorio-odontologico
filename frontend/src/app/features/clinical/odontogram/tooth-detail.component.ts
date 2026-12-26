@@ -71,7 +71,7 @@ export class ToothDetailComponent {
         label: v?.label ?? null,
         selected: this.selectedSurface() === surface,
         aria: `Superficie ${SURFACE_NAMES[surface].toLowerCase()} (${surface}): ${
-          finding ? finding.conditionName : 'sin hallazgos'
+          finding ? finding.conditionName : 'sin registro'
         }`,
       };
     }),

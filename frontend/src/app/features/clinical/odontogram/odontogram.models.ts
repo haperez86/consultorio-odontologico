@@ -197,7 +197,7 @@ export function describeTooth(tooth: ToothState | undefined, code: number): stri
       parts.push(`${SURFACE_NAMES[s].toLowerCase()}: ${f.conditionName}`);
     }
   }
-  return `Pieza ${code}${parts.length ? ', ' + parts.join(', ') : ', sin hallazgos'}`;
+  return `Pieza ${code}${parts.length ? ', ' + parts.join(', ') : ', sin registro'}`;
 }
 
 /**
