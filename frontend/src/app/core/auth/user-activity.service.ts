@@ -72,6 +72,11 @@ export class UserActivity {
     };
   }).pipe(share());
 
+  /** Time left before the idle limit; zero or less once it has passed. */
+  remaining(): number {
+    return IDLE_MS - this.elapsed();
+  }
+
   isIdle(): boolean {
     return this.elapsed() >= IDLE_MS;
   }

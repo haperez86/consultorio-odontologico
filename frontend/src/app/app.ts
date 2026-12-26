@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { IdleWarningComponent } from './core/auth/idle-warning.component';
 import { SessionLock } from './core/auth/session-lock.service';
 import { SessionService } from './core/auth/session.service';
 import { AppointmentCheck } from './features/agenda/appointment-check.service';
@@ -12,7 +13,7 @@ import { AppointmentCheck } from './features/agenda/appointment-check.service';
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, IdleWarningComponent],
   template: `
     @if (lock.covered()) {
       <main class="cover">
@@ -22,6 +23,7 @@ import { AppointmentCheck } from './features/agenda/appointment-check.service';
       </main>
     } @else {
       <router-outlet />
+      <sn-idle-warning />
     }
   `,
   styles: `
