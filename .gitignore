@@ -46,3 +46,8 @@ CLAUDE.local.md
 
 # Salidas generadas por el skill design-taste-frontend (borradores y capturas)
 .taste-skill/
+
+# Screenshot evidence: kept on disk, out of Git (too heavy for the history).
+/docs/ux/capturas-*/
+/docs/pruebas-funcionales/evidencias/
+/docs/seguridad/capturas/
