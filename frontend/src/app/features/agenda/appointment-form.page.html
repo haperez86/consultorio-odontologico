@@ -103,6 +103,8 @@
       </div>
     </div>
 
+    <sn-hours-warning [date]="form.controls.date.value" [time]="form.controls.time.value" [duration]="form.controls.duration.value" />
+
     @if (conflict(); as msg) {
       <p class="sn-alert" role="alert">{{ msg }} Cambia la hora o la fecha e inténtalo de nuevo.</p>
     }

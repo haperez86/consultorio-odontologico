@@ -30,6 +30,8 @@ describe('ClinicPage', () => {
     const load = () => {
       http.expectOne('/api/clinic').flush(clinic);
       fixture.detectChanges();
+      http.expectOne('/api/clinic/hours').flush({ ranges: [] });
+      fixture.detectChanges();
     };
     return { fixture, el, set, submit, load };
   }

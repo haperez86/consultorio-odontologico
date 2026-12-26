@@ -31,6 +31,7 @@ import {
 } from './agenda.models';
 import { AppointmentOrigin } from './appointment-origin.service';
 import { ClinicTimezone } from './clinic-timezone.service';
+import { HoursWarningComponent } from './hours-warning.component';
 
 type SheetKind = 'cancel' | 'reschedule' | null;
 
@@ -41,7 +42,7 @@ type SheetKind = 'cancel' | 'reschedule' | null;
 @Component({
   selector: 'app-appointment-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent],
+  imports: [IconComponent, ReactiveFormsModule, RouterLink, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, HoursWarningComponent],
   templateUrl: './appointment-detail.page.html',
   styleUrl: './appointment-detail.page.scss',
 })

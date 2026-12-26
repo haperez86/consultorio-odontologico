@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.sonrisa.clinic.domain.Clinic;
+import com.sonrisa.clinic.domain.OpeningRange;
 import com.sonrisa.clinic.domain.Professional;
 
 /** SQL access to the single-row {@code clinic} table and to {@code clinic_professional}. */
@@ -49,6 +50,27 @@ public class ClinicRepository {
 				.param("accentColor", c.accentColor())
 				.param("timezone", c.timezone())
 				.update();
+	}
+
+	public List<OpeningRange> findOpeningHours() {
+		return jdbc.sql("""
+				SELECT weekday, to_char(opens_at, 'HH24:MI') AS opens_at, to_char(closes_at, 'HH24:MI') AS closes_at
+				FROM clinic_opening_hours ORDER BY weekday, clinic_opening_hours.opens_at""")
+				.query((rs, i) -> new OpeningRange(rs.getInt("weekday"), rs.getString("opens_at"), rs.getString("closes_at")))
+				.list();
+	}
+
+	public void replaceOpeningHours(List<OpeningRange> ranges) {
+		jdbc.sql("DELETE FROM clinic_opening_hours").update();
+		for (OpeningRange range : ranges) {
+			jdbc.sql("""
+					INSERT INTO clinic_opening_hours (weekday, opens_at, closes_at)
+					VALUES (:weekday, CAST(:opensAt AS time), CAST(:closesAt AS time))""")
+					.param("weekday", range.weekday())
+					.param("opensAt", range.opensAt())
+					.param("closesAt", range.closesAt())
+					.update();
+		}
 	}
 
 	public List<Professional> findProfessionals() {

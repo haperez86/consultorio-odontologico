@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StateMessageComponent } from '../../shared/ui/state-message.component';
@@ -7,6 +7,7 @@ import { UnsavedChangesComponent } from '../../shared/ui/unsaved-changes.compone
 import { errorMessage } from '../../shared/util/http-errors';
 import { ClinicSettings } from './admin.models';
 import { AdminApi } from './admin-api.service';
+import { ClinicHoursComponent } from './clinic-hours.component';
 
 const requiredText = (c: AbstractControl<string>) => (c.value.trim() ? null : { required: true });
 
@@ -17,7 +18,7 @@ const requiredText = (c: AbstractControl<string>) => (c.value.trim() ? null : { 
 @Component({
   selector: 'app-clinic-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, StateMessageComponent, StickyActionsComponent, UnsavedChangesComponent],
+  imports: [ReactiveFormsModule, RouterLink, StateMessageComponent, StickyActionsComponent, UnsavedChangesComponent, ClinicHoursComponent],
   template: `
     <div class="sn-page-head">
       <h1>Datos del consultorio</h1>
@@ -52,6 +53,7 @@ const requiredText = (c: AbstractControl<string>) => (c.value.trim() ? null : { 
             <button type="submit" class="sn-btn sn-btn--gold" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
           </sn-sticky-actions>
         </form>
+        <sn-clinic-hours />
       }
     }
     <sn-unsaved-changes [changed]="changed" [saving]="saving()" message="Perderás los cambios que no guardaste." />
@@ -89,7 +91,8 @@ export class ClinicPage implements OnInit {
   protected readonly saveError = signal<string | null>(null);
   private current: ClinicSettings | null = null;
 
-  protected readonly changed = () => this.form.dirty;
+  private readonly hours = viewChild(ClinicHoursComponent);
+  protected readonly changed = () => this.form.dirty || !!this.hours()?.dirty();
 
   ngOnInit(): void {
     this.load();

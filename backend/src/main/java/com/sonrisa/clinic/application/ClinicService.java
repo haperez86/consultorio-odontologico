@@ -1,6 +1,7 @@
 package com.sonrisa.clinic.application;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
 import com.sonrisa.clinic.domain.Clinic;
+import com.sonrisa.clinic.domain.OpeningRange;
 import com.sonrisa.clinic.domain.Professional;
 import com.sonrisa.clinic.persistence.ClinicRepository;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
@@ -78,6 +80,36 @@ public class ClinicService {
 					Map.of("area", "clinic", "changedFields", changed));
 		}
 		return get();
+	}
+
+	@Transactional(readOnly = true)
+	public List<OpeningRange> openingHours() {
+		return repository.findOpeningHours();
+	}
+
+	/** Replaces the whole week. An empty list means the hours are not configured. */
+	@Transactional
+	public List<OpeningRange> replaceOpeningHours(SonrisaUserDetails actor, List<OpeningRange> requested) {
+		// HH:mm sorts and compares correctly as text.
+		List<OpeningRange> ranges = requested.stream()
+				.sorted(Comparator.comparingInt(OpeningRange::weekday).thenComparing(OpeningRange::opensAt)).toList();
+		OpeningRange previous = null;
+		for (OpeningRange range : ranges) {
+			if (range.opensAt().compareTo(range.closesAt()) >= 0) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "La hora de apertura debe ser anterior a la de cierre.");
+			}
+			if (previous != null && previous.weekday() == range.weekday()
+					&& range.opensAt().compareTo(previous.closesAt()) < 0) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "Los horarios de un mismo día no pueden cruzarse.");
+			}
+			previous = range;
+		}
+		if (!ranges.equals(repository.findOpeningHours())) {
+			repository.replaceOpeningHours(ranges);
+			audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+					Map.of("area", "clinic", "changedFields", List.of("openingHours")));
+		}
+		return ranges;
 	}
 
 	@Transactional(readOnly = true)

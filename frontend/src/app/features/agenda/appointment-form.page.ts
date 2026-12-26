@@ -23,6 +23,7 @@ import { formatTimeRange, todayKey, utcRange, addDays, zonedToUtcIso } from './a
 import { AppointmentResponse, appointmentTitle, occupiesSlot } from './agenda.models';
 import { AppointmentOrigin } from './appointment-origin.service';
 import { ClinicTimezone } from './clinic-timezone.service';
+import { HoursWarningComponent } from './hours-warning.component';
 
 /** A refusal, not an unknown result: until the operation is registered nothing is sent. */
 const notSent = (error: unknown) =>
@@ -37,7 +38,7 @@ const notSent = (error: unknown) =>
 @Component({
   selector: 'app-appointment-form-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, StateMessageComponent, StickyActionsComponent, UnsavedChangesComponent],
+  imports: [ReactiveFormsModule, RouterLink, StateMessageComponent, StickyActionsComponent, UnsavedChangesComponent, HoursWarningComponent],
   templateUrl: './appointment-form.page.html',
 })
 export class AppointmentFormPage implements OnInit {

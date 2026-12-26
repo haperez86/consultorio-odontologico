@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.sonrisa.clinic.application.ClinicService;
 import com.sonrisa.clinic.domain.Clinic;
+import com.sonrisa.clinic.domain.OpeningRange;
 import com.sonrisa.clinic.domain.Professional;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.shared.web.PlainText;
@@ -102,6 +104,36 @@ class ClinicController {
 				blankToNull(body.address()), blankToNull(body.city()), color(body.primaryColor()),
 				color(body.accentColor()), blankToNull(body.timezone()), null);
 		return ClinicResponse.of(service.update(actor, requested));
+	}
+
+	private static final String TIME = "^([01][0-9]|2[0-3]):[0-5][0-9]$";
+
+	record OpeningRangeRequest(
+			@Min(value = 1, message = "El día no es válido.") @Max(value = 7, message = "El día no es válido.") int weekday,
+			@NotNull(message = "La hora de apertura es obligatoria.") @Pattern(regexp = TIME, message = "La hora de apertura no es válida.") String opensAt,
+			@NotNull(message = "La hora de cierre es obligatoria.") @Pattern(regexp = TIME, message = "La hora de cierre no es válida.") String closesAt) {
+	}
+
+	record OpeningHoursRequest(
+			@NotNull(message = "El horario es obligatorio.") @Size(max = 28, message = "El horario tiene demasiadas franjas.")
+			List<@Valid @NotNull OpeningRangeRequest> ranges) {
+	}
+
+	record OpeningHoursResponse(List<OpeningRange> ranges) {
+	}
+
+	@GetMapping("/hours")
+	@PreAuthorize("hasAuthority('clinic:read')")
+	OpeningHoursResponse hours() {
+		return new OpeningHoursResponse(service.openingHours());
+	}
+
+	@PutMapping("/hours")
+	@PreAuthorize("hasAuthority('clinic:update')")
+	OpeningHoursResponse updateHours(@AuthenticationPrincipal SonrisaUserDetails actor,
+			@Valid @RequestBody OpeningHoursRequest body) {
+		return new OpeningHoursResponse(service.replaceOpeningHours(actor, body.ranges().stream()
+				.map(r -> new OpeningRange(r.weekday(), r.opensAt(), r.closesAt())).toList()));
 	}
 
 	@GetMapping("/professionals")
