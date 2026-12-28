@@ -168,7 +168,7 @@ class RolePermissionMatrixTest {
 	void onlyKnownEndpointsLackAMethodRule() {
 		// Public ones, the user's own session, and the reports, whose rule is enforced by ReportService.
 		assertThat(endpoints.stream().filter(e -> !e.guarded()).map(Endpoint::path)).isNotEmpty().allMatch(
-				p -> p.matches("\\w+ /api/(public/(branding|signing/\\w+|whatsapp/webhook)|auth/(login|logout|me|change-password)|finance/reports/.+)"));
+				p -> p.matches("\\w+ /api/(public/(branding|signing/\\w+|whatsapp/webhook)|auth/(login|logout|me|change-password|password-reset(/request|/confirm)?)|finance/reports/.+)"));
 	}
 
 	@Test

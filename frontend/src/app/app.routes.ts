@@ -9,6 +9,12 @@ export const routes: Routes = [
     title: 'Iniciar sesión · Salud & Estética Dental',
     loadComponent: () => import('./features/auth/login/login.page').then((m) => m.LoginPage),
   },
+  // Sin sesión ni guardia: el enlace de recuperación lleva el token en el fragmento (#).
+  {
+    path: 'recuperar-contrasena',
+    title: 'Recuperar contraseña · Salud & Estética Dental',
+    loadComponent: () => import('./features/auth/recovery/recovery.page').then((m) => m.RecoveryPage),
+  },
   // F3: firma remota pública (sin sesión): el enlace lleva el token en el fragmento (#), nunca en la ruta ni en la consulta.
   {
     path: 'firmar',

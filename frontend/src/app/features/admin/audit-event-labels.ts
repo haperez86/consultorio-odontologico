@@ -6,6 +6,8 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   LOGOUT: 'Cierre de sesión',
   PASSWORD_CHANGED: 'Contraseña cambiada',
   PASSWORD_CHANGE_FAILED: 'Cambio de contraseña fallido',
+  PASSWORD_RESET_REQUESTED: 'Recuperación de contraseña solicitada',
+  PASSWORD_RESET_COMPLETED: 'Contraseña recuperada',
   USER_CREATED: 'Usuario creado',
   USER_ROLES_CHANGED: 'Roles de usuario cambiados',
   USER_DEACTIVATED: 'Usuario desactivado',

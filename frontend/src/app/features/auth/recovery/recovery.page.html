@@ -1,0 +1,45 @@
+<main class="login">
+  <div class="login__stack">
+    <sn-brand class="login__logo" />
+    <section class="login__card sn-card" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">{{ step() === 'reset' || step() === 'done' ? 'Nueva contraseña' : 'Recuperar contraseña' }}</h1>
+
+      @if (errorText(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
+
+      @switch (step()) {
+        @case ('loading') { <p role="status">Cargando…</p> }
+        @case ('unavailable') {
+          <p>La recuperación por correo no está habilitada. Pide al administrador del consultorio que restablezca tu contraseña.</p>
+        }
+        @case ('request') {
+          <form [formGroup]="requestForm" (ngSubmit)="sendRequest()" novalidate>
+            <div class="sn-field">
+              <label for="recovery-email">Correo electrónico</label>
+              <input id="recovery-email" type="email" formControlName="email" autocomplete="username" inputmode="email" />
+            </div>
+            <button type="submit" class="sn-btn sn-btn--gold login__submit" [disabled]="sending()">Enviar enlace</button>
+          </form>
+        }
+        @case ('requested') {
+          <p role="status">Si el correo pertenece a una cuenta activa, recibirás un enlace para crear una contraseña nueva.</p>
+        }
+        @case ('reset') {
+          <form [formGroup]="resetForm" (ngSubmit)="saveNewPassword()" novalidate>
+            <div class="sn-field">
+              <label for="recovery-password">Contraseña nueva</label>
+              <input id="recovery-password" type="password" formControlName="password" autocomplete="new-password" />
+            </div>
+            <div class="sn-field">
+              <label for="recovery-repeat">Repite la contraseña</label>
+              <input id="recovery-repeat" type="password" formControlName="repeat" autocomplete="new-password" />
+            </div>
+            <button type="submit" class="sn-btn sn-btn--gold login__submit" [disabled]="sending()">Guardar contraseña</button>
+          </form>
+        }
+        @case ('done') { <p role="status">Tu contraseña cambió. Ya puedes iniciar sesión.</p> }
+      }
+
+      <p><a class="sn-link" routerLink="/login">Volver a iniciar sesión</a></p>
+    </section>
+  </div>
+</main>

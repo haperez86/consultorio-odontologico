@@ -82,6 +82,10 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, "/api/public/whatsapp/webhook").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/public/whatsapp/webhook").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+						// Forgotten password: no session; rate limited, single-use token, same answer for any e-mail.
+						.requestMatchers(HttpMethod.GET, "/api/auth/password-reset").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/auth/password-reset/request",
+								"/api/auth/password-reset/confirm").permitAll()
 						.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/change-password")
 						.authenticated()
