@@ -2,7 +2,6 @@ package com.sonrisa.audit.web;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -51,12 +50,13 @@ class AuditEventController {
 				result.page(), result.size(), result.totalElements(), result.totalPages());
 	}
 
+	/** Without the stored details: they carry patient identifiers and free-text reasons that the screen has no use for. */
 	record AuditEventView(long id, Instant occurredAt, String eventType, String outcome, UUID actorUserId,
-			String actorEmail, UUID targetUserId, String ipAddress, Map<String, Object> details) {
+			String actorEmail, UUID targetUserId, String ipAddress) {
 
 		static AuditEventView from(AuditEvent e) {
 			return new AuditEventView(e.id(), e.occurredAt(), e.eventType(), e.outcome(), e.actorUserId(),
-					e.actorEmail(), e.targetUserId(), e.ipAddress(), e.details());
+					e.actorEmail(), e.targetUserId(), e.ipAddress());
 		}
 	}
 

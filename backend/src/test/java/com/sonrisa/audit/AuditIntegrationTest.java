@@ -74,6 +74,7 @@ class AuditIntegrationTest extends AbstractIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items.length()").value(1))
 				.andExpect(jsonPath("$.items[0].eventType").value("LOGIN_SUCCESS"))
+				.andExpect(jsonPath("$.items[0].details").doesNotExist())
 				.andExpect(jsonPath("$.totalElements").value(1))
 				.andExpect(jsonPath("$.size").value(5))
 				.andReturn();

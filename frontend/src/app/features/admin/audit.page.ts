@@ -10,7 +10,6 @@ import { formatDateTime } from '../../shared/util/format';
 import { errorMessage } from '../../shared/util/http-errors';
 import { AUDIT_EVENT_LABELS } from './audit-event-labels';
 
-/** The `details` of an event are deliberately not part of this model: the screen never shows them. */
 interface AuditEventRow {
   id: number;
   occurredAt: string;
