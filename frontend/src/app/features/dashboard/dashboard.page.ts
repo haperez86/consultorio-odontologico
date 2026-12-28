@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SessionService } from '../../core/auth/session.service';
 import { UserActivity } from '../../core/auth/user-activity.service';
+import { DashboardFiguresComponent } from './dashboard-figures.component';
 import { AppointmentRowComponent } from '../../shared/ui/appointment-row.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { NoticeComponent } from '../../shared/ui/notice.component';
@@ -32,7 +33,7 @@ const CASES_SHOWN: Record<CaseKind, number> = { rechazos: 3, vencidas: 3, 'sin-c
 @Component({
   selector: 'app-dashboard-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppointmentRowComponent, NoticeComponent, RouterLink, IconComponent, StateMessageComponent, StatusBadgeComponent],
+  imports: [AppointmentRowComponent, DashboardFiguresComponent, NoticeComponent, RouterLink, IconComponent, StateMessageComponent, StatusBadgeComponent],
   templateUrl: './dashboard.page.html',
   styleUrl: './dashboard.page.scss',
 })

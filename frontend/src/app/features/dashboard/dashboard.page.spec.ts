@@ -30,6 +30,9 @@ function data(overrides: Partial<DashboardResponse> = {}): DashboardResponse {
     pendingConfirmation: { count: 1, items: [{ ...APPT, id: 'a2', status: 'PENDIENTE_CONFIRMACION' } as never] },
     remindersBlocked: 2,
     minorsWithoutRepresentative: 3,
+    documentsAwaitingSignature: null,
+    activeTreatments: null,
+    outstandingBalance: null,
     ...overrides,
   };
 }
@@ -94,6 +97,24 @@ describe('DashboardPage', () => {
     expect(el.textContent).not.toContain('Menores sin representante');
     expect(el.textContent).not.toContain('Recordatorios bloqueados');
     expect(el.querySelector('a[href="/agenda/nueva"]')).toBeNull();
+  });
+
+  it('muestra las cifras de seguimiento que el rol puede ver, también en cero, y oculta las demás', () => {
+    const { fixture, el } = setup(['dashboard:read']);
+    http.expectOne('/api/dashboard').flush(data({ documentsAwaitingSignature: 2, activeTreatments: 0, outstandingBalance: '150000.00' }));
+    fixture.detectChanges();
+    const section = el.querySelector('[aria-labelledby="dash-figures"]')!.textContent!.replace(/\s+/g, ' ');
+    expect(section).toMatch(/Documentos por firmar\s*2/);
+    expect(section).toMatch(/Tratamientos en curso\s*0/);
+    expect(section).toContain('Saldo por cobrar');
+    expect(section).toContain('150.000');
+  });
+
+  it('sin permisos sobre esos módulos no hay sección de seguimiento', () => {
+    const { fixture, el } = setup(['dashboard:read']);
+    http.expectOne('/api/dashboard').flush(data());
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-labelledby="dash-figures"]')).toBeNull();
   });
 
   it('estado vacío del día', () => {

@@ -15,7 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sonrisa.agenda.domain.AppointmentStatus;
 import com.sonrisa.agenda.persistence.AppointmentRepository;
+import com.sonrisa.clinical.application.ActiveTreatments;
 import com.sonrisa.clinic.application.ClinicService;
+import com.sonrisa.documents.issuance.PendingDocuments;
+import com.sonrisa.finance.reports.application.ReportService;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.patient.application.PatientService;
 
@@ -31,7 +34,8 @@ public class DashboardService {
 	/** {@code minorsWithoutRepresentative} is {@code null} when the actor cannot read patients. */
 	public record Dashboard(LocalDate date, ZoneId zone, Map<AppointmentStatus, Long> byStatus, long total,
 			List<AppointmentView> today, AppointmentView next, long pendingCount, List<AppointmentView> pending,
-			long remindersBlocked, Long minorsWithoutRepresentative) {
+			long remindersBlocked, Long minorsWithoutRepresentative, Long documentsAwaitingSignature, Long activeTreatments,
+			String outstandingBalance) {
 	}
 
 	private final AppointmentRepository repository;
@@ -39,14 +43,21 @@ public class DashboardService {
 	private final PatientService patients;
 	private final ClinicService clinic;
 	private final Clock clock;
+	private final PendingDocuments documents;
+	private final ActiveTreatments treatments;
+	private final ReportService finance;
 
 	DashboardService(AppointmentRepository repository, AppointmentService appointments, PatientService patients,
-			ClinicService clinic, Clock clock) {
+			ClinicService clinic, Clock clock, PendingDocuments documents, ActiveTreatments treatments,
+			ReportService finance) {
 		this.repository = repository;
 		this.appointments = appointments;
 		this.patients = patients;
 		this.clinic = clinic;
 		this.clock = clock;
+		this.documents = documents;
+		this.treatments = treatments;
+		this.finance = finance;
 	}
 
 	@Transactional(readOnly = true)
@@ -72,6 +83,10 @@ public class DashboardService {
 		List<AppointmentView> pending = appointments.viewsOf(repository.pendingConfirmation(now, PENDING_ITEMS));
 		Long minors = actor.permissions().contains("patient:read") ? patients.countMinorsWithoutRepresentative() : null;
 		return new Dashboard(date, zone, byStatus, total, today, next, repository.countPendingConfirmation(now),
-				pending, repository.countFutureBlockedReminders(now), minors);
+				pending, repository.countFutureBlockedReminders(now), minors,
+				// Each figure only for who may read its module; null hides it.
+				actor.permissions().contains("document:read") ? documents.countAwaitingSignature() : null,
+				actor.permissions().contains("clinical:read") ? treatments.count() : null,
+				actor.permissions().contains("finance:read") ? finance.outstandingTotal() : null);
 	}
 }

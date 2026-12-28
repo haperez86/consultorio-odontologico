@@ -150,6 +150,8 @@
           </section>
         </div>
 
+        <app-dashboard-figures [documents]="d.documentsAwaitingSignature" [treatments]="d.activeTreatments" [balance]="d.outstandingBalance" />
+
         @if (d.remindersBlocked > 0) {
           <sn-notice class="admin" tone="warn" role="region" aria-label="Recordatorios bloqueados">
             <p><strong>Recordatorios bloqueados: {{ d.remindersBlocked }}.</strong> Citas futuras sin consentimiento o canal para recibirlos.</p>

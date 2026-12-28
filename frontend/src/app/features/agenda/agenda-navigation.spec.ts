@@ -26,7 +26,7 @@ const LIST = [
 const DAY: DashboardResponse = {
   date: today, timezone: 'America/Bogota',
   today: { total: 1, byStatus: {}, next: null, appointments: [{ id: 'z1', startsAt: `${today}T13:00:00Z`, endsAt: `${today}T13:30:00Z`, patientName: 'Paciente Prueba', serviceName: null, status: 'COMPLETADA', reminderStatus: null }] },
-  pendingConfirmation: { count: 0, items: [] }, remindersBlocked: 0, minorsWithoutRepresentative: 0,
+  pendingConfirmation: { count: 0, items: [] }, remindersBlocked: 0, minorsWithoutRepresentative: 0, documentsAwaitingSignature: null, activeTreatments: null, outstandingBalance: null,
 };
 
 describe('ida y regreso entre Panel, Agenda y cita', () => {

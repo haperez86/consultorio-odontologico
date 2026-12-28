@@ -241,6 +241,10 @@ export interface DashboardResponse {
   pendingConfirmation: { count: number; items: DashboardAppointment[] };
   remindersBlocked: number;
   minorsWithoutRepresentative: number | null;
+  /** Each of these is null when the role cannot read its module. */
+  documentsAwaitingSignature: number | null;
+  activeTreatments: number | null;
+  outstandingBalance: string | null;
 }
 
 // ---- Confirmación del paciente (WhatsApp) -------------------------------------------------------------------------

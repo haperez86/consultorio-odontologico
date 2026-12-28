@@ -48,7 +48,8 @@ class DashboardController {
 	}
 
 	record DashboardResponse(LocalDate date, String timezone, Today today, Pending pendingConfirmation,
-			long remindersBlocked, Long minorsWithoutRepresentative) {
+			long remindersBlocked, Long minorsWithoutRepresentative, Long documentsAwaitingSignature, Long activeTreatments,
+			String outstandingBalance) {
 	}
 
 	@GetMapping
@@ -61,6 +62,6 @@ class DashboardController {
 				new Today(d.total(), byStatus, d.today().stream().map(Item::of).toList(),
 						d.next() == null ? null : Item.of(d.next())),
 				new Pending(d.pendingCount(), d.pending().stream().map(Item::of).toList()), d.remindersBlocked(),
-				d.minorsWithoutRepresentative());
+				d.minorsWithoutRepresentative(), d.documentsAwaitingSignature(), d.activeTreatments(), d.outstandingBalance());
 	}
 }

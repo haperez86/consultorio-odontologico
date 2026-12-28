@@ -93,6 +93,12 @@ public class ReportService {
 
 	// ---- reports ---------------------------------------------------------------------------------------------------
 
+	/** Everything still owed to the clinic, for the operational panel; the caller checks the permission. */
+	@Transactional(readOnly = true)
+	public String outstandingTotal() {
+		return money.format(repository.receivable(null, null));
+	}
+
 	@Transactional(readOnly = true)
 	public SummaryView summary(SonrisaUserDetails actor, Filters f) {
 		require(actor, READ);
