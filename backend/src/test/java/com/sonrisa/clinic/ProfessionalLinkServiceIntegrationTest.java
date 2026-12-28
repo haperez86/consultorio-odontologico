@@ -31,6 +31,9 @@ import com.sonrisa.support.ApiClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Linking and unlinking accounts and professional profiles: permission, rules, audit, concurrency. Synthetic data only. */
+// Needs its own schema: it counts every active professional link, and other classes sharing the cached
+// context create links of their own that would be counted too.
+@org.springframework.test.context.TestPropertySource(properties = "sonrisa.test.isolated-schema=ProfessionalLinkServiceIntegrationTest")
 class ProfessionalLinkServiceIntegrationTest extends AbstractIntegrationTest {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();

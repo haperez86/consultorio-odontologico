@@ -11,6 +11,9 @@ import org.springframework.dao.DataAccessException;
 import com.sonrisa.support.AbstractIntegrationTest;
 import com.sonrisa.support.ApiClient;
 
+// Needs its own schema: it asserts the seeded state of the clinic (no professionals yet), and other
+// classes sharing the cached context leave professionals behind when they run first.
+@org.springframework.test.context.TestPropertySource(properties = "sonrisa.test.isolated-schema=ClinicIntegrationTest")
 class ClinicIntegrationTest extends AbstractIntegrationTest {
 
 	private static final String FULL = """

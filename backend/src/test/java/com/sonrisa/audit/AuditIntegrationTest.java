@@ -14,6 +14,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.sonrisa.support.AbstractIntegrationTest;
 import com.sonrisa.support.ApiClient;
 
+// Needs its own schema: it asserts the exact set of roles and permissions, and other classes sharing the
+// cached context add synthetic roles that they do not remove.
+@org.springframework.test.context.TestPropertySource(properties = "sonrisa.test.isolated-schema=AuditIntegrationTest")
 class AuditIntegrationTest extends AbstractIntegrationTest {
 
 	private void insertEvent() {

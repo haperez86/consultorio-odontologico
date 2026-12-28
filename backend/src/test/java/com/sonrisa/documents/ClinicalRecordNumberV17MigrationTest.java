@@ -174,7 +174,7 @@ class ClinicalRecordNumberV17MigrationTest extends AbstractIntegrationTest {
 		for (String bad : List.of("H 4521", " H-1", "H-1 ", "HC-000009", "hc-9", "", "-1", "H".repeat(31), "Ñandú-1")) {
 			assertThatThrownBy(() -> assign(d, bad, "PHYSICAL")).as("physical '" + bad + "'")
 					.satisfiesAnyOf(ex -> assertThat(ex.getMessage()).contains("clinical_record_number_chk"),
-							ex -> assertThat(ex.getMessage()).contains("demasiado largo"));
+							ex -> assertThat(ex.getMessage()).contains("character varying(30)"));
 		}
 		// a sequence number must have the generated format; a half-filled assignment is rejected
 		assertThatThrownBy(() -> assign(d, "X-1", "SEQUENCE")).hasMessageContaining("clinical_record_number_chk");
@@ -356,7 +356,7 @@ class ClinicalRecordNumberV17MigrationTest extends AbstractIntegrationTest {
 			}
 		}
 		catch (SQLException ex) {
-			return ex.getMessage();
+			return ex.getSQLState() + " " + ex.getMessage();
 		}
 	}
 
@@ -380,13 +380,13 @@ class ClinicalRecordNumberV17MigrationTest extends AbstractIntegrationTest {
 			assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = 'CLINICAL_RECORD_NUMBER_ASSIGNED'")
 					.query(Long.class).single()).isEqualTo(1);
 			// outside the four number columns: no privilege
-			assertThat(asRole(role, "UPDATE clinical_record SET opened_by = ? WHERE id = ?", actor, other)).contains("permiso denegado");
-			assertThat(asRole(role, "UPDATE clinical_record SET opened_at = now() WHERE id = ?", other)).contains("permiso denegado");
-			assertThat(asRole(role, "DELETE FROM clinical_record WHERE id = ?", other)).contains("permiso denegado");
-			assertThat(asRole(role, "TRUNCATE clinical_record")).contains("permiso denegado");
+			assertThat(asRole(role, "UPDATE clinical_record SET opened_by = ? WHERE id = ?", actor, other)).contains("42501");
+			assertThat(asRole(role, "UPDATE clinical_record SET opened_at = now() WHERE id = ?", other)).contains("42501");
+			assertThat(asRole(role, "DELETE FROM clinical_record WHERE id = ?", other)).contains("42501");
+			assertThat(asRole(role, "TRUNCATE clinical_record")).contains("42501");
 			// and the audit trail stays append-only for it
-			assertThat(asRole(role, "DELETE FROM audit_event")).contains("permiso denegado");
-			assertThat(asRole(role, "UPDATE audit_event SET outcome = 'FAILURE'")).contains("permiso denegado");
+			assertThat(asRole(role, "DELETE FROM audit_event")).contains("42501");
+			assertThat(asRole(role, "UPDATE audit_event SET outcome = 'FAILURE'")).contains("42501");
 			// a second assignment through the allowed columns is still refused by the trigger
 			assertThat(asRole(role, "UPDATE clinical_record SET record_number = 'H-78' WHERE id = ?", record)).contains("permanent");
 			assertThat(numberOf(record)).isEqualTo("H-77");
@@ -412,7 +412,7 @@ class ClinicalRecordNumberV17MigrationTest extends AbstractIntegrationTest {
 			catch (SQLException ex) {
 				throw new IllegalStateException(ex);
 			}
-			assertThat(asRole(role, ASSIGN, "H-90", actor, record)).contains("permiso denegado");
+			assertThat(asRole(role, ASSIGN, "H-90", actor, record)).contains("42501");
 			assertThat(numberOf(record)).as("no assignment without its event").isNull();
 			assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = 'CLINICAL_RECORD_NUMBER_ASSIGNED'")
 					.query(Long.class).single()).isZero();
