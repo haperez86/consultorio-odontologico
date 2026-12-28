@@ -289,4 +289,6 @@ Cada corrección comenzó con una prueba que fallaba por el motivo descrito. Una
 - R-03: el error de mensajería queda en el registro técnico; el personal no ve una alerta.
 - R-02: si el paciente responde a un mensaje de resultado incierto, su respuesta no se puede asociar y se rechaza.
 - La recuperación de envíos interrumpidos solo se ejecuta con las notificaciones activas, dentro del horario de envío y con el proveedor listo. Mientras tanto, el mensaje permanece «en envío».
-- R-05 a R-10, las funciones pendientes de la sección 6 y toda validación con Meta real.
+- R-06 y R-08 a R-10, las funciones pendientes de la sección 6 y toda validación con Meta real.
+
+**Actualización 2026-12-28.** R-05 corregido: un aviso de una cita que ya empezó queda bloqueado (APPOINTMENT_PAST). R-07 corregido: al cancelar la cita también se retira el aviso de reprogramación pendiente. Pruebas en MessagingOutboxIntegrationTest.

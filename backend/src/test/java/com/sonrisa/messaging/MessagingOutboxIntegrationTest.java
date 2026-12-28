@@ -227,6 +227,39 @@ class MessagingOutboxIntegrationTest extends MessagingTestSupport {
 	}
 
 	@Test
+	void aPendingRescheduleNoticeIsWithdrawnWhenTheNewAppointmentIsCancelled() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		ApiClient admin = admin();
+		String old = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+		confirm(old);
+		String replacement = body(assistant.post("/api/appointments/" + old + "/reschedule",
+				"{\"startsAt\":\"" + futureSlot() + "\",\"reason\":\"Pedido del paciente\"}").andExpect(status().isOk()))
+				.get("id").asString();
+
+		assistant.post("/api/appointments/" + replacement + "/transition", "{\"to\":\"CANCELADA\",\"reason\":\"Motivo de prueba\"}")
+				.andExpect(status().isOk());
+
+		assertThat(statusByKind(messagesOf(admin, replacement), "RESCHEDULED_NOTICE")).isEqualTo("CANCELLED");
+		assertThat(statusByKind(messagesOf(admin, replacement), "CANCELLED_NOTICE")).isEqualTo("PENDING");
+	}
+
+	@Test
+	void aNoticeForAnAppointmentThatAlreadyStartedIsNeverSent() throws Exception {
+		enable("DELIVER");
+		ApiClient assistant = assistant();
+		ApiClient admin = admin();
+		String appointment = createAppointment(assistant, optedInPatient(assistant), futureSlot());
+		jdbc.sql("UPDATE appointment SET starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' WHERE id = :id")
+				.param("id", UUID.fromString(appointment)).update();
+
+		admin.post("/api/messaging/messages/process", "").andExpect(status().isOk());
+
+		assertThat(onlyMessage(admin, appointment).get("status").asString()).isEqualTo("BLOCKED");
+		assertThat(onlyMessage(admin, appointment).get("blockedReason").asString()).isEqualTo("APPOINTMENT_PAST");
+	}
+
+	@Test
 	void theOutboxIsTransactionalWithTheAppointment() throws Exception {
 		enable("DELIVER");
 		ApiClient assistant = assistant();

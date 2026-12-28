@@ -258,6 +258,7 @@ export interface ConfirmationView {
 
 const NO_CONTACT_REASONS: Record<string, string> = {
   CONFIRMATION_CLOSED: 'La solicitud ya estaba cerrada cuando se iba a enviar.',
+  APPOINTMENT_PAST: 'La cita ya había empezado cuando se iba a enviar.',
   PROVIDER_REJECTED: 'WhatsApp rechazó el mensaje.',
 };
 

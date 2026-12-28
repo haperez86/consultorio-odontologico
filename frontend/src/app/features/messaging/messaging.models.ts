@@ -180,6 +180,7 @@ const REASONS: Record<string, string> = {
   INACTIVE: 'El paciente está inactivo.',
   NO_PHONE: 'El paciente no tiene teléfono registrado.',
   INVALID_PHONE: 'El teléfono del paciente no es válido.',
+  APPOINTMENT_PAST: 'La cita ya había empezado cuando se iba a enviar.',
   TEMPLATE_UNAVAILABLE: 'No hay una plantilla activa para este aviso.',
   TEMPLATE_NOT_APPROVED: 'La plantilla aún no está aprobada.',
   SIM_TRANSIENT: 'Falla temporal simulada.',

@@ -278,7 +278,7 @@ public class MessagingRepository {
 	public List<UUID> cancelPendingOfAppointment(UUID appointmentId, Instant now) {
 		return jdbc.sql("""
 				UPDATE message_outbox SET status = 'CANCELLED', updated_at = :now
-				WHERE appointment_id = :appt AND status = 'PENDING' AND kind IN ('REMINDER', 'CREATED_NOTICE')
+				WHERE appointment_id = :appt AND status = 'PENDING' AND kind IN ('REMINDER', 'CREATED_NOTICE', 'RESCHEDULED_NOTICE')
 				RETURNING id""")
 				.param("appt", appointmentId).param("now", utc(now)).query(UUID.class).list();
 	}

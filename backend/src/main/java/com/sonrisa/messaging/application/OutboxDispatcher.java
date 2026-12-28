@@ -154,6 +154,12 @@ public class OutboxDispatcher {
 		}
 		OutboundMessage message = claimed.get();
 
+		// A notice held back until after the appointment tells the patient nothing: it is never sent late.
+		if (message.appointmentId() != null && confirmations.appointmentState(message.appointmentId())
+				.filter(a -> a.startsAt().isBefore(now)).isPresent()) {
+			return block(message, "APPOINTMENT_PAST", now);
+		}
+
 		// Re-validate right before sending: consent may have been withdrawn since the message was queued.
 		CommunicationCheck check = patients.communicationAllowed(message.patientId(), "WHATSAPP");
 		if (!check.allowed()) {
