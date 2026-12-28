@@ -17,6 +17,12 @@ export const ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./roles.page').then((m) => m.RolesPage),
   },
   {
+    path: 'auditoria',
+    canActivate: [permissionGuard('audit:read')],
+    title: 'Auditoría · Salud & Estética Dental',
+    loadComponent: () => import('./audit.page').then((m) => m.AuditPage),
+  },
+  {
     path: 'consultorio',
     canActivate: [permissionGuard('clinic:update')],
     canDeactivate: [unsavedChangesGuard],

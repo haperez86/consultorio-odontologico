@@ -58,7 +58,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Configuración',
     items: [
       { label: 'Profesionales', link: '/profesionales', icon: 'id-card', anyPermission: ['clinic:update', 'professional:link'], secondary: true },
-      { label: 'Administración', link: '/administracion', icon: 'sliders', anyPermission: ['user:read', 'role:read'], secondary: true },
+      { label: 'Administración', link: '/administracion', icon: 'sliders', anyPermission: ['user:read', 'role:read', 'audit:read'], secondary: true },
       { label: 'WhatsApp', link: '/whatsapp', icon: 'message', permission: 'messaging:read', secondary: true },
     ],
   },

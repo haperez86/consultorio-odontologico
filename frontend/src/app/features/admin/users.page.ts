@@ -35,6 +35,9 @@ import { AdminUser, RoleDefinition } from './admin.models';
         @if (canClinic()) {
           <a class="sn-btn sn-btn--ghost" routerLink="/administracion/consultorio">Datos del consultorio</a>
         }
+        @if (canAudit()) {
+          <a class="sn-btn sn-btn--ghost" routerLink="/administracion/auditoria">Auditoría</a>
+        }
         @if (canRoles()) {
           <a class="sn-btn sn-btn--ghost" routerLink="/administracion/roles">Roles y permisos</a>
         }
@@ -220,6 +223,7 @@ export class UsersPage implements OnInit {
   protected readonly canManage = computed(() => (this.session.user(), this.session.hasPermission('user:manage')));
   protected readonly canClinic = computed(() => (this.session.user(), this.session.hasPermission('clinic:update')));
   protected readonly canRoles = computed(() => (this.session.user(), this.session.hasPermission('role:read')));
+  protected readonly canAudit = computed(() => (this.session.user(), this.session.hasPermission('audit:read')));
   protected readonly canProfessionals = computed(
     () => (this.session.user(), this.session.hasPermission('clinic:update') || this.session.hasPermission('professional:link')),
   );
