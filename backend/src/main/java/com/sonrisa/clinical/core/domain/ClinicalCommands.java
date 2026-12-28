@@ -24,7 +24,8 @@ public final class ClinicalCommands {
 	}
 
 	public record EncounterEdit(String reason, String proceduresSummary, String findings, String indications,
-			String followUpPlan, int version) {
+			String followUpPlan, int version, String assessment, String prognosis, String supplies,
+			String incidents, String patientResponse) {
 	}
 
 	public record ExamInput(String extraoral, String intraoral, String tmj, String softTissue, String periodontium,
@@ -32,7 +33,7 @@ public final class ClinicalCommands {
 	}
 
 	public record ProcedureInput(String description, Integer toothCode, String surface, String notes,
-			UUID treatmentItemId, boolean completesItem) {
+			UUID treatmentItemId, boolean completesItem, String anatomicalArea) {
 	}
 
 	public record AddendumInput(String targetType, UUID targetId, String reason, String content) {

@@ -24,12 +24,14 @@ public class PlanRepository {
 
 	private static final String PLAN_SELECT = """
 			SELECT p.id, p.title, p.objective, p.alternatives, p.risks, p.status, p.version, p.created_at,
-			       p.created_by, u.display_name AS author_name
-			FROM treatment_plan p JOIN app_user u ON u.id = p.created_by""";
+			       p.created_by, u.display_name AS author_name, p.justification, p.accepted_at, p.accepted_by,
+			       a.display_name AS accepted_name
+			FROM treatment_plan p JOIN app_user u ON u.id = p.created_by
+			LEFT JOIN app_user a ON a.id = p.accepted_by""";
 
 	private static final String ITEM_SELECT = """
 			SELECT i.id, i.seq, i.description, i.service_id, i.tooth_code, i.surface, i.planned_sessions, i.status,
-			       i.version,
+			       i.version, i.anatomical_area,
 			       (SELECT count(*) FROM encounter_procedure ep WHERE ep.treatment_item_id = i.id) AS done_sessions
 			FROM treatment_item i""";
 
@@ -40,13 +42,14 @@ public class PlanRepository {
 	}
 
 	public void insertPlan(UUID id, UUID recordId, String title, String objective, String alternatives, String risks,
-			UUID createdBy) {
+			UUID createdBy, String justification) {
 		jdbc.sql("""
-				INSERT INTO treatment_plan (id, record_id, title, objective, alternatives, risks, created_by)
-				VALUES (:id, :recordId, :title, :objective, :alternatives, :risks, :createdBy)""")
+				INSERT INTO treatment_plan (id, record_id, title, objective, alternatives, risks, created_by, justification)
+				VALUES (:id, :recordId, :title, :objective, :alternatives, :risks, :createdBy, :justification)""")
 				.param("id", id).param("recordId", recordId).param("title", title)
 				.param("objective", objective, Types.VARCHAR).param("alternatives", alternatives, Types.VARCHAR)
-				.param("risks", risks, Types.VARCHAR).param("createdBy", createdBy).update();
+				.param("risks", risks, Types.VARCHAR).param("createdBy", createdBy)
+				.param("justification", justification, Types.VARCHAR).update();
 	}
 
 	public Optional<PlanRow> plan(UUID recordId, UUID planId) {
@@ -79,14 +82,22 @@ public class PlanRepository {
 
 	/** Optimistic update; false when {@code version} no longer matches. */
 	public boolean updatePlan(UUID recordId, UUID planId, String title, String objective, String alternatives,
-			String risks, int version) {
+			String risks, int version, String justification) {
 		return jdbc.sql("""
 				UPDATE treatment_plan SET title = :title, objective = :objective, alternatives = :alternatives,
-				       risks = :risks, version = version + 1, updated_at = now()
+				       risks = :risks, justification = :justification, version = version + 1, updated_at = now()
 				WHERE id = :id AND record_id = :recordId AND version = :version""")
 				.param("title", title).param("objective", objective, Types.VARCHAR)
 				.param("alternatives", alternatives, Types.VARCHAR).param("risks", risks, Types.VARCHAR)
-				.param("id", planId).param("recordId", recordId).param("version", version).update() == 1;
+				.param("id", planId).param("recordId", recordId).param("version", version)
+				.param("justification", justification, Types.VARCHAR).update() == 1;
+	}
+
+	public void accept(UUID planId, UUID actorId) {
+		jdbc.sql("""
+				UPDATE treatment_plan SET accepted_at = now(), accepted_by = :actor, version = version + 1,
+				       updated_at = now() WHERE id = :id""")
+				.param("actor", actorId).param("id", planId).update();
 	}
 
 	public void setPlanStatus(UUID planId, String status) {
@@ -100,15 +111,15 @@ public class PlanRepository {
 	}
 
 	public void insertItem(UUID id, UUID planId, UUID recordId, int seq, UUID serviceId, String description,
-			Integer toothCode, String surface, int plannedSessions) {
+			Integer toothCode, String surface, int plannedSessions, String anatomicalArea) {
 		jdbc.sql("""
 				INSERT INTO treatment_item (id, plan_id, record_id, seq, service_id, description, tooth_code, surface,
-				       planned_sessions)
-				VALUES (:id, :planId, :recordId, :seq, :serviceId, :description, :tooth, :surface, :sessions)""")
+				       planned_sessions, anatomical_area)
+				VALUES (:id, :planId, :recordId, :seq, :serviceId, :description, :tooth, :surface, :sessions, :area)""")
 				.param("id", id).param("planId", planId).param("recordId", recordId).param("seq", seq)
 				.param("serviceId", serviceId, Types.OTHER).param("description", description)
 				.param("tooth", toothCode, Types.SMALLINT).param("surface", surface, Types.VARCHAR)
-				.param("sessions", plannedSessions).update();
+				.param("sessions", plannedSessions).param("area", anatomicalArea, Types.VARCHAR).update();
 	}
 
 	public Optional<PlanItem> item(UUID planId, UUID itemId) {
@@ -123,15 +134,15 @@ public class PlanRepository {
 
 	/** Optimistic update of a PENDIENTE item; false when the version or the status no longer matches. */
 	public boolean updateItem(UUID planId, UUID itemId, UUID serviceId, String description, Integer toothCode,
-			String surface, int plannedSessions, int version) {
+			String surface, int plannedSessions, int version, String anatomicalArea) {
 		return jdbc.sql("""
 				UPDATE treatment_item SET service_id = :serviceId, description = :description, tooth_code = :tooth,
-				       surface = :surface, planned_sessions = :sessions, version = version + 1, updated_at = now()
+				       surface = :surface, planned_sessions = :sessions, anatomical_area = :area, version = version + 1, updated_at = now()
 				WHERE id = :id AND plan_id = :planId AND version = :version AND status = 'PENDIENTE'""")
 				.param("serviceId", serviceId, Types.OTHER).param("description", description)
 				.param("tooth", toothCode, Types.SMALLINT).param("surface", surface, Types.VARCHAR)
 				.param("sessions", plannedSessions).param("id", itemId).param("planId", planId)
-				.param("version", version).update() == 1;
+				.param("version", version).param("area", anatomicalArea, Types.VARCHAR).update() == 1;
 	}
 
 	public void setItemStatus(UUID itemId, String status) {
@@ -174,7 +185,15 @@ public class PlanRepository {
 		return new PlanRow(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("objective"),
 				rs.getString("alternatives"), rs.getString("risks"), rs.getString("status"), rs.getInt("version"),
 				rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-				new Author(rs.getObject("created_by", UUID.class), rs.getString("author_name")));
+				new Author(rs.getObject("created_by", UUID.class), rs.getString("author_name")),
+				rs.getString("justification"), instant(rs, "accepted_at"),
+				rs.getObject("accepted_by") == null ? null
+						: new Author(rs.getObject("accepted_by", UUID.class), rs.getString("accepted_name")));
+	}
+
+	private static java.time.Instant instant(ResultSet rs, String column) throws SQLException {
+		OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+		return value == null ? null : value.toInstant();
 	}
 
 	private PlanItem mapItem(ResultSet rs, int n) throws SQLException {
@@ -182,6 +201,6 @@ public class PlanRepository {
 		Integer toothCode = rs.wasNull() ? null : tooth;
 		return new PlanItem(rs.getObject("id", UUID.class), rs.getInt("seq"), rs.getString("description"),
 				rs.getObject("service_id", UUID.class), null, toothCode, rs.getString("surface"),
-				rs.getInt("planned_sessions"), rs.getInt("done_sessions"), rs.getString("status"), rs.getInt("version"));
+				rs.getInt("planned_sessions"), rs.getInt("done_sessions"), rs.getString("status"), rs.getInt("version"), rs.getString("anatomical_area"));
 	}
 }

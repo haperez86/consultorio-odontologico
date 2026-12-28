@@ -96,10 +96,23 @@
           <p class="sn-hint">{{ d.author.displayName }} · {{ when(d.createdAt) }} · {{ progress(d.itemCounts) }}</p>
 
           <dl class="sn-dl psec__dl">
+            <div><dt>Justificación o diagnóstico relacionado</dt><dd>{{ d.justification || 'Sin especificar' }}</dd></div>
             <div><dt>Objetivo</dt><dd>{{ d.objective || 'Sin especificar' }}</dd></div>
             <div><dt>Alternativas</dt><dd>{{ d.alternatives || 'Sin especificar' }}</dd></div>
             <div><dt>Riesgos</dt><dd>{{ d.risks || 'Sin especificar' }}</dd></div>
           </dl>
+
+          @if (d.acceptedAt) {
+            <p class="sn-hint">Aceptado por el paciente · registrado el {{ when(d.acceptedAt) }}@if (d.acceptedBy) { por {{ d.acceptedBy.displayName }} }</p>
+          } @else if (editable()) {
+            <div class="psec__actions">
+              <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" [disabled]="sending()" (click)="accept()">El paciente aceptó</button>
+              @if (d.status === 'PROPUESTO') {
+                <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="openConfirm({ kind: 'reject' })">El paciente rechazó</button>
+              }
+            </div>
+            <p class="sn-hint">Registrar la respuesta no reemplaza el consentimiento firmado ni marca nada como realizado.</p>
+          }
 
           <div class="psec__row psec__itemshead">
             <h3>Ítems del plan</h3>
@@ -122,6 +135,9 @@
                   </div>
                   @if (it.serviceName) {
                     <p>Servicio: {{ it.serviceName }}</p>
+                  }
+                  @if (it.anatomicalArea) {
+                    <p>Zona: {{ it.anatomicalArea }}</p>
                   }
                   <p>{{ itemTarget(it) }}</p>
                   <p>Sesiones realizadas: {{ it.doneSessions }} de {{ it.plannedSessions }}</p>
@@ -218,6 +234,10 @@
           }
         </div>
         <div class="sn-field">
+          <label for="pl-just">Justificación clínica o diagnóstico relacionado (opcional)</label>
+          <textarea id="pl-just" formControlName="justification" rows="3" maxlength="4000"></textarea>
+        </div>
+        <div class="sn-field">
           <label for="pl-obj">Objetivo (opcional)</label>
           <textarea id="pl-obj" formControlName="objective" rows="3" maxlength="4000"></textarea>
         </div>
@@ -254,11 +274,13 @@
   }
 
   @if (confirm(); as c) {
-    <sn-sheet [heading]="c.kind === 'plan' ? 'Cancelar plan' : 'Cancelar ítem'" (closed)="closeSheet()">
+    <sn-sheet [heading]="c.kind === 'plan' ? 'Cancelar plan' : c.kind === 'reject' ? 'Rechazo del paciente' : 'Cancelar ítem'" (closed)="closeSheet()">
       <form (submit)="$event.preventDefault(); submitCancel()" novalidate>
         <p>
           @if (c.kind === 'plan') {
             Se cancelará el plan y todos sus ítems pendientes. Esta acción no se puede deshacer.
+          } @else if (c.kind === 'reject') {
+            Se registrará que el paciente rechazó el plan y quedará cancelado. Esta acción no se puede deshacer.
           } @else {
             Se cancelará el ítem «{{ c.item.description }}». Esta acción no se puede deshacer.
           }
@@ -273,7 +295,7 @@
         <sn-sticky-actions>
           <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet()">Volver</button>
           <button type="submit" class="sn-btn sn-btn--danger" [disabled]="saving()">
-            {{ saving() ? 'Cancelando…' : c.kind === 'plan' ? 'Cancelar plan' : 'Cancelar ítem' }}
+            {{ saving() ? 'Guardando…' : c.kind === 'plan' ? 'Cancelar plan' : c.kind === 'reject' ? 'Registrar rechazo' : 'Cancelar ítem' }}
           </button>
         </sn-sticky-actions>
       </form>

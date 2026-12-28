@@ -96,6 +96,11 @@ export class EncounterPanelComponent implements OnInit {
     findings: ['', Validators.maxLength(4000)],
     indications: ['', Validators.maxLength(4000)],
     followUpPlan: ['', Validators.maxLength(4000)],
+    assessment: ['', Validators.maxLength(4000)],
+    prognosis: ['', Validators.maxLength(4000)],
+    supplies: ['', Validators.maxLength(4000)],
+    incidents: ['', Validators.maxLength(4000)],
+    patientResponse: ['', Validators.maxLength(4000)],
   });
   protected readonly examForm = this.fb.nonNullable.group({
     extraoral: ['', Validators.maxLength(4000)],
@@ -111,6 +116,7 @@ export class EncounterPanelComponent implements OnInit {
     surface: [''],
     notes: ['', Validators.maxLength(1000)],
     treatmentItemId: [''],
+    anatomicalArea: ['', Validators.maxLength(100)],
     completesItem: [false],
   });
   protected readonly addendumForm = this.fb.nonNullable.group({
@@ -204,6 +210,11 @@ export class EncounterPanelComponent implements OnInit {
       findings: d.findings ?? '',
       indications: d.indications ?? '',
       followUpPlan: d.followUpPlan ?? '',
+      assessment: d.assessment ?? '',
+      prognosis: d.prognosis ?? '',
+      supplies: d.supplies ?? '',
+      incidents: d.incidents ?? '',
+      patientResponse: d.patientResponse ?? '',
     };
     if (!this.savedNotes || !this.notesChanged()) {
       this.notesForm.reset(notes);
@@ -243,6 +254,11 @@ export class EncounterPanelComponent implements OnInit {
         findings: textOrUndefined(v.findings),
         indications: textOrUndefined(v.indications),
         followUpPlan: textOrUndefined(v.followUpPlan),
+        assessment: textOrUndefined(v.assessment),
+        prognosis: textOrUndefined(v.prognosis),
+        supplies: textOrUndefined(v.supplies),
+        incidents: textOrUndefined(v.incidents),
+        patientResponse: textOrUndefined(v.patientResponse),
         version: this.savedNotes?.version ?? d.version,
       }).pipe(tap(() => (this.savedNotes = { texts: v, version: this.savedNotes?.version ?? d.version }))),
       'Notas guardadas.',
@@ -312,7 +328,7 @@ export class EncounterPanelComponent implements OnInit {
   }
 
   protected openProcedure(): void {
-    this.procedureForm.reset({ description: '', toothCode: '', surface: '', notes: '', treatmentItemId: '', completesItem: false });
+    this.procedureForm.reset({ description: '', toothCode: '', surface: '', notes: '', treatmentItemId: '', completesItem: false, anatomicalArea: '' });
     this.sheetError.set(null);
     this.procedureOpen.set(true);
     this.loadLinkable();
@@ -366,6 +382,7 @@ export class EncounterPanelComponent implements OnInit {
         notes: textOrUndefined(v.notes),
         treatmentItemId: itemId,
         completesItem: itemId ? v.completesItem : undefined,
+        anatomicalArea: textOrUndefined(v.anatomicalArea),
       })
       .pipe(whileOpen(this.destroyRef))
       .subscribe({

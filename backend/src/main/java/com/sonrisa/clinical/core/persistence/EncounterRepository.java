@@ -81,10 +81,13 @@ public class EncounterRepository {
 	public boolean update(UUID recordId, UUID id, EncounterEdit in) {
 		return jdbc.sql("""
 				UPDATE clinical_encounter SET reason = :reason, procedures_summary = :ps, findings = :f,
-				    indications = :i, follow_up_plan = :fu, version = version + 1, updated_at = now()
+				    indications = :i, follow_up_plan = :fu, assessment = :as, prognosis = :pg, supplies = :su,
+				    incidents = :inc, patient_response = :pres, version = version + 1, updated_at = now()
 				WHERE id = :id AND record_id = :r AND status = 'OPEN' AND version = :v""")
 				.param("reason", in.reason()).param("ps", in.proceduresSummary()).param("f", in.findings())
-				.param("i", in.indications()).param("fu", in.followUpPlan()).param("id", id).param("r", recordId)
+				.param("i", in.indications()).param("fu", in.followUpPlan()).param("as", in.assessment())
+				.param("pg", in.prognosis()).param("su", in.supplies()).param("inc", in.incidents())
+				.param("pres", in.patientResponse()).param("id", id).param("r", recordId)
 				.param("v", in.version()).update() == 1;
 	}
 
@@ -111,7 +114,8 @@ public class EncounterRepository {
 	public EncounterDetail detail(UUID recordId, UUID id) {
 		return jdbc.sql("""
 				SELECT e.id, e.status, e.started_at, e.reason, e.procedures_summary, e.findings, e.indications,
-				       e.follow_up_plan, e.version, e.closed_at, e.appointment_id,
+				       e.follow_up_plan, e.version, e.closed_at, e.appointment_id, e.assessment, e.prognosis, e.supplies,
+				       e.incidents, e.patient_response,
 				       p.id AS pr_id, p.display_name AS pr_name, c.id AS cl_id, c.display_name AS cl_name
 				FROM clinical_encounter e JOIN app_user p ON p.id = e.professional_id
 				LEFT JOIN app_user c ON c.id = e.closed_by
@@ -122,7 +126,9 @@ public class EncounterRepository {
 						rs.getString("procedures_summary"), rs.getString("findings"), rs.getString("indications"),
 						rs.getString("follow_up_plan"), rs.getInt("version"), Rows.instant(rs, "closed_at"),
 						Rows.author(rs, "cl"), Rows.uuid(rs, "appointment_id"), exam(id).orElse(null),
-						procedures(id), diagnoses(id), toothFindings(id), addenda(recordId, "ENCOUNTER", id)))
+						procedures(id), diagnoses(id), toothFindings(id), addenda(recordId, "ENCOUNTER", id),
+						rs.getString("assessment"), rs.getString("prognosis"), rs.getString("supplies"),
+						rs.getString("incidents"), rs.getString("patient_response")))
 				.single();
 	}
 
@@ -166,7 +172,9 @@ public class EncounterRepository {
 
 	private static final String PROCEDURE_SELECT = """
 			SELECT x.id, x.encounter_id, x.treatment_item_id, x.description, x.tooth_code, x.surface, x.notes,
-			       x.completes_item, x.created_at, u.id AS au_id, u.display_name AS au_name
+			       x.completes_item, x.created_at, x.anatomical_area, u.id AS au_id, u.display_name AS au_name,
+			       (SELECT p.title || ' · ' || i.description FROM treatment_item i JOIN treatment_plan p ON p.id = i.plan_id
+			        WHERE i.id = x.treatment_item_id) AS item_label
 			FROM encounter_procedure x JOIN app_user u ON u.id = x.created_by""";
 
 	public List<Procedure> procedures(UUID encounterId) {
@@ -181,18 +189,19 @@ public class EncounterRepository {
 	public void insertProcedure(UUID id, UUID recordId, UUID encounterId, ProcedureInput in, UUID by) {
 		jdbc.sql("""
 				INSERT INTO encounter_procedure (id, record_id, encounter_id, treatment_item_id, description,
-				    tooth_code, surface, notes, completes_item, created_by)
-				VALUES (:id, :r, :e, :item, :d, :t, :s, :n, :c, :by)""")
+				    tooth_code, surface, notes, completes_item, created_by, anatomical_area)
+				VALUES (:id, :r, :e, :item, :d, :t, :s, :n, :c, :by, :area)""")
 				.param("id", id).param("r", recordId).param("e", encounterId).param("item", in.treatmentItemId())
 				.param("d", in.description()).param("t", in.toothCode()).param("s", in.surface())
-				.param("n", in.notes()).param("c", in.completesItem()).param("by", by).update();
+				.param("n", in.notes()).param("c", in.completesItem()).param("by", by).param("area", in.anatomicalArea())
+				.update();
 	}
 
 	private Procedure mapProcedure(java.sql.ResultSet rs, int n) throws SQLException {
 		return new Procedure(Rows.uuid(rs, "id"), Rows.uuid(rs, "encounter_id"), Rows.uuid(rs, "treatment_item_id"),
 				rs.getString("description"), Rows.integer(rs, "tooth_code"), rs.getString("surface"),
 				rs.getString("notes"), rs.getBoolean("completes_item"), Rows.instant(rs, "created_at"),
-				Rows.author(rs, "au"));
+				Rows.author(rs, "au"), rs.getString("anatomical_area"), rs.getString("item_label"));
 	}
 
 	// ---- treatment plan side effects of a procedure ----

@@ -92,7 +92,9 @@ public class EncounterService {
 		gateway.requireOpenEncounter(ref.id(), id, actor);
 		EncounterEdit in = new EncounterEdit(Texts.clean(requested.reason()), Texts.clean(requested.proceduresSummary()),
 				Texts.clean(requested.findings()), Texts.clean(requested.indications()),
-				Texts.clean(requested.followUpPlan()), requested.version());
+				Texts.clean(requested.followUpPlan()), requested.version(), Texts.clean(requested.assessment()),
+				Texts.clean(requested.prognosis()), Texts.clean(requested.supplies()), Texts.clean(requested.incidents()),
+				Texts.clean(requested.patientResponse()));
 		if (in.reason() == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "El motivo de la atención es obligatorio.");
 		}
@@ -129,7 +131,7 @@ public class EncounterService {
 		}
 		ProcedureInput in = new ProcedureInput(Texts.clean(requested.description()), requested.toothCode(),
 				requested.surface(), Texts.clean(requested.notes()), requested.treatmentItemId(),
-				requested.completesItem());
+				requested.completesItem(), Texts.clean(requested.anatomicalArea()));
 		ItemRef item = null;
 		if (in.treatmentItemId() != null) {
 			item = encounters.lockItem(ref.id(), in.treatmentItemId())

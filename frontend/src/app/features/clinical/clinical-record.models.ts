@@ -122,11 +122,14 @@ export interface Procedure {
   surface: string | null;
   notes: string | null;
   treatmentItemId: string | null;
+  treatmentItemLabel?: string | null;
+  anatomicalArea?: string | null;
   createdAt: string;
   author: Author;
 }
 
 export interface ProcedureRequest {
+  anatomicalArea?: string;
   description: string;
   toothCode?: string;
   surface?: string;
@@ -186,6 +189,11 @@ export interface EncounterDetail {
   findings: string | null;
   indications: string | null;
   followUpPlan: string | null;
+  assessment?: string | null;
+  prognosis?: string | null;
+  supplies?: string | null;
+  incidents?: string | null;
+  patientResponse?: string | null;
   version: number;
   closedAt: string | null;
   closedBy: Author | null;
@@ -202,6 +210,11 @@ export interface EncounterUpdateRequest {
   proceduresSummary?: string;
   findings?: string;
   indications?: string;
+  assessment?: string;
+  prognosis?: string;
+  supplies?: string;
+  incidents?: string;
+  patientResponse?: string;
   followUpPlan?: string;
   version: number;
 }

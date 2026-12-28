@@ -54,6 +54,10 @@ export class PlansApi {
     return this.http.put<unknown>(`${this.base(patientId)}/${planId}/items/${itemId}`, body);
   }
 
+  decide(patientId: string, planId: string, accepted: boolean, reason?: string): Observable<unknown> {
+    return this.http.post<unknown>(`${this.base(patientId)}/${planId}/decision`, { accepted, ...(reason ? { reason } : {}) });
+  }
+
   cancelItem(patientId: string, planId: string, itemId: string, reason?: string): Observable<unknown> {
     return this.http.post<unknown>(`${this.base(patientId)}/${planId}/items/${itemId}/cancel`, reason ? { reason } : {});
   }

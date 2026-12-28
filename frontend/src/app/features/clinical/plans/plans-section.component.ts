@@ -43,14 +43,14 @@ type LoadStatus = 'loading' | 'ready' | 'error';
 type PlanSheet = { kind: 'create' } | { kind: 'edit'; planId: string } | null;
 type ItemAction = { kind: 'add' } | { kind: 'edit'; item: PlanItem };
 type ItemSheet = (ItemAction & { planId: string }) | null;
-type ConfirmAction = { kind: 'plan' } | { kind: 'item'; item: PlanItem };
+type ConfirmAction = { kind: 'plan' } | { kind: 'reject' } | { kind: 'item'; item: PlanItem };
 type Confirm = (ConfirmAction & { planId: string }) | null;
 /** Sheet a write was sent from, with what was typed in it. */
 type PlanContext =
   | { sheet: NonNullable<PlanSheet>; values: PlanValues }
   | { item: NonNullable<ItemSheet>; body: PlanItemBody }
   | { confirm: NonNullable<Confirm>; reason: string };
-type PlanValues = { title: string; objective: string; alternatives: string; risks: string };
+type PlanValues = { title: string; objective: string; alternatives: string; risks: string; justification: string };
 /** What a write was started for: `planId` null = a new plan. */
 interface WriteTarget {
   what: string;
@@ -138,6 +138,7 @@ export class PlansSectionComponent {
     objective: ['', Validators.maxLength(4000)],
     alternatives: ['', Validators.maxLength(4000)],
     risks: ['', Validators.maxLength(4000)],
+    justification: ['', Validators.maxLength(4000)],
   });
   protected readonly cancelReason = this.fb.control('', Validators.maxLength(300));
   /** What the plan form said when it was opened. */
@@ -344,7 +345,7 @@ export class PlansSectionComponent {
   }
 
   protected openCreatePlan(): void {
-    this.openPlanSheet({ kind: 'create' }, { title: '', objective: '', alternatives: '', risks: '' });
+    this.openPlanSheet({ kind: 'create' }, { title: '', objective: '', alternatives: '', risks: '', justification: '' });
   }
 
   protected openEditPlan(): void {
@@ -357,6 +358,7 @@ export class PlansSectionComponent {
       objective: d.objective ?? '',
       alternatives: d.alternatives ?? '',
       risks: d.risks ?? '',
+      justification: d.justification ?? '',
     });
   }
 
@@ -376,6 +378,7 @@ export class PlansSectionComponent {
       ...(text(v.objective) ? { objective: v.objective.trim() } : {}),
       ...(text(v.alternatives) ? { alternatives: v.alternatives.trim() } : {}),
       ...(text(v.risks) ? { risks: v.risks.trim() } : {}),
+      ...(text(v.justification) ? { justification: v.justification.trim() } : {}),
     };
     const form = { isOpen: () => this.planSheet() === sheet, close: () => this.planSheet.set(null) };
     if (sheet.kind === 'create') {
@@ -454,6 +457,23 @@ export class PlansSectionComponent {
     }
   }
 
+  // ---- the patient's answer ----
+  protected accept(): void {
+    const d = this.detail();
+    if (!d || !this.canRecord() || this.sending()) {
+      return;
+    }
+    // No sheet to come back to: a failure is shown with the plan's name, and the button is still there to repeat it.
+    this.run(this.api.decide(this.patientId(), d.id, true), 'Aceptación registrada.', {
+      planId: d.id,
+      planTitle: d.title,
+      what: 'aceptación de un plan de tratamiento',
+      context: { confirm: { kind: 'plan', planId: d.id }, reason: '' },
+      isOpen: () => false,
+      close: () => undefined,
+    });
+  }
+
   // ---- cancel ----
   protected openConfirm(action: ConfirmAction): void {
     const d = this.detail();
@@ -475,12 +495,14 @@ export class PlansSectionComponent {
     const target: WriteTarget = {
       planId: d.id,
       planTitle: d.title,
-      what: c.kind === 'plan' ? 'cancelación de un plan de tratamiento' : 'cancelación de un ítem del plan de tratamiento',
+      what: c.kind === 'reject' ? 'rechazo de un plan de tratamiento' : c.kind === 'plan' ? 'cancelación de un plan de tratamiento' : 'cancelación de un ítem del plan de tratamiento',
       context: { confirm: c, reason: this.cancelReason.value },
       isOpen: () => this.confirm() === c,
       close: () => this.confirm.set(null),
     };
-    if (c.kind === 'plan') {
+    if (c.kind === 'reject') {
+      this.run(this.api.decide(this.patientId(), d.id, false, reason), 'Rechazo registrado.', target);
+    } else if (c.kind === 'plan') {
       this.run(this.api.cancel(this.patientId(), d.id, reason), 'Plan cancelado.', target);
     } else {
       this.run(this.api.cancelItem(this.patientId(), d.id, c.item.id, reason), 'Ítem cancelado.', target);

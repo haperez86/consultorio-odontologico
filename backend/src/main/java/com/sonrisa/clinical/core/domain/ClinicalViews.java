@@ -38,7 +38,8 @@ public final class ClinicalViews {
 	}
 
 	public record Procedure(UUID id, UUID encounterId, UUID treatmentItemId, String description, Integer toothCode,
-			String surface, String notes, boolean completesItem, Instant createdAt, Author author) {
+			String surface, String notes, boolean completesItem, Instant createdAt, Author author, String anatomicalArea,
+			String treatmentItemLabel) {
 	}
 
 	public record DiagnosisEntry(UUID id, Integer toothCode, String description, String status, UUID encounterId,
@@ -56,7 +57,8 @@ public final class ClinicalViews {
 	public record EncounterDetail(UUID id, String status, Instant startedAt, Author professional, String reason,
 			String proceduresSummary, String findings, String indications, String followUpPlan, int version,
 			Instant closedAt, Author closedBy, UUID appointmentId, Exam exam, List<Procedure> procedures,
-			List<DiagnosisEntry> diagnoses, List<ToothFindingEntry> toothFindings, List<Addendum> addenda) {
+			List<DiagnosisEntry> diagnoses, List<ToothFindingEntry> toothFindings, List<Addendum> addenda,
+			String assessment, String prognosis, String supplies, String incidents, String patientResponse) {
 	}
 
 	public record Alerts(List<Allergy> allergies, List<Medication> medications, List<String> conditions) {

@@ -52,10 +52,12 @@ class TreatmentPlanController {
 			@Max(value = 85, message = "La pieza no es válida (numeración FDI).") Integer toothCode,
 			@Pattern(regexp = "^[MDVLO]$", message = "La superficie debe ser M, D, V, L u O.") String surface,
 			@Min(value = 1, message = "Las sesiones deben estar entre 1 y 50.")
-			@Max(value = 50, message = "Las sesiones deben estar entre 1 y 50.") Integer plannedSessions) {
+			@Max(value = 50, message = "Las sesiones deben estar entre 1 y 50.") Integer plannedSessions,
+			@PlainText @Size(max = 100, message = "La zona admite hasta 100 caracteres.") String anatomicalArea) {
 
 		ItemCommand toCommand() {
-			return new ItemCommand(description.strip(), serviceId, toothCode, surface, plannedSessions);
+			return new ItemCommand(description.strip(), serviceId, toothCode, surface, plannedSessions,
+					Texts.blankToNull(anatomicalArea));
 		}
 	}
 
@@ -68,7 +70,8 @@ class TreatmentPlanController {
 			@Pattern(regexp = "^[MDVLO]$", message = "La superficie debe ser M, D, V, L u O.") String surface,
 			@Min(value = 1, message = "Las sesiones deben estar entre 1 y 50.")
 			@Max(value = 50, message = "Las sesiones deben estar entre 1 y 50.") Integer plannedSessions,
-			@NotNull(message = "La versión es obligatoria.") Integer version) {
+			@NotNull(message = "La versión es obligatoria.") Integer version,
+			@PlainText @Size(max = 100, message = "La zona admite hasta 100 caracteres.") String anatomicalArea) {
 	}
 
 	record PlanRequest(
@@ -80,7 +83,9 @@ class TreatmentPlanController {
 			@Size(max = 4000, message = "Las alternativas admiten hasta 4000 caracteres.") String alternatives,
 			@PlainText(allowLineBreaks = true)
 			@Size(max = 4000, message = "Los riesgos admiten hasta 4000 caracteres.") String risks,
-			@Valid @Size(max = 100, message = "Un plan admite hasta 100 ítems.") List<ItemRequest> items) {
+			@Valid @Size(max = 100, message = "Un plan admite hasta 100 ítems.") List<ItemRequest> items,
+			@PlainText(allowLineBreaks = true)
+			@Size(max = 4000, message = "La justificación admite hasta 4000 caracteres.") String justification) {
 	}
 
 	record PlanUpdateRequest(
@@ -92,7 +97,13 @@ class TreatmentPlanController {
 			@Size(max = 4000, message = "Las alternativas admiten hasta 4000 caracteres.") String alternatives,
 			@PlainText(allowLineBreaks = true)
 			@Size(max = 4000, message = "Los riesgos admiten hasta 4000 caracteres.") String risks,
-			@NotNull(message = "La versión es obligatoria.") Integer version) {
+			@NotNull(message = "La versión es obligatoria.") Integer version,
+			@PlainText(allowLineBreaks = true)
+			@Size(max = 4000, message = "La justificación admite hasta 4000 caracteres.") String justification) {
+	}
+
+	record DecisionRequest(@NotNull(message = "Indica la respuesta del paciente.") Boolean accepted,
+			@PlainText @Size(max = 300, message = "El motivo admite hasta 300 caracteres.") String reason) {
 	}
 
 	record StatusRequest(
@@ -126,7 +137,7 @@ class TreatmentPlanController {
 		List<ItemCommand> items = body.items() == null ? List.of()
 				: body.items().stream().map(ItemRequest::toCommand).toList();
 		return service.create(actor, patientId, new PlanCommand(body.title().strip(), Texts.blankToNull(body.objective()),
-				Texts.blankToNull(body.alternatives()), Texts.blankToNull(body.risks()), items));
+				Texts.blankToNull(body.alternatives()), Texts.blankToNull(body.risks()), items, Texts.blankToNull(body.justification())));
 	}
 
 	@PutMapping("/{planId}")
@@ -134,7 +145,7 @@ class TreatmentPlanController {
 	PlanDetail update(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID planId, @Valid @RequestBody PlanUpdateRequest body) {
 		return service.update(actor, patientId, planId, body.title().strip(), Texts.blankToNull(body.objective()),
-				Texts.blankToNull(body.alternatives()), Texts.blankToNull(body.risks()), body.version());
+				Texts.blankToNull(body.alternatives()), Texts.blankToNull(body.risks()), body.version(), Texts.blankToNull(body.justification()));
 	}
 
 	@PostMapping("/{planId}/status")
@@ -142,6 +153,13 @@ class TreatmentPlanController {
 	PlanDetail status(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID planId, @Valid @RequestBody StatusRequest body) {
 		return service.cancel(actor, patientId, planId, Texts.blankToNull(body.reason()));
+	}
+
+	@PostMapping("/{planId}/decision")
+	@PreAuthorize("hasAuthority('clinical:write')")
+	PlanDetail decision(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
+			@PathVariable UUID planId, @Valid @RequestBody DecisionRequest body) {
+		return service.decide(actor, patientId, planId, body.accepted(), Texts.blankToNull(body.reason()));
 	}
 
 	@PostMapping("/{planId}/items")
@@ -157,7 +175,8 @@ class TreatmentPlanController {
 	PlanItem updateItem(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID planId, @PathVariable UUID itemId, @Valid @RequestBody ItemUpdateRequest body) {
 		return service.updateItem(actor, patientId, planId, itemId, new ItemCommand(body.description().strip(),
-				body.serviceId(), body.toothCode(), body.surface(), body.plannedSessions()), body.version());
+				body.serviceId(), body.toothCode(), body.surface(), body.plannedSessions(),
+				Texts.blankToNull(body.anatomicalArea())), body.version());
 	}
 
 	@PostMapping("/{planId}/items/{itemId}/cancel")

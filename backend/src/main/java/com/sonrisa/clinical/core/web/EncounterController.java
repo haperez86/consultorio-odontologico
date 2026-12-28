@@ -58,6 +58,11 @@ class EncounterController {
 			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "Los hallazgos admiten hasta 4000 caracteres.") String findings,
 			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "Las indicaciones admiten hasta 4000 caracteres.") String indications,
 			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "El seguimiento admite hasta 4000 caracteres.") String followUpPlan,
+			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "La valoración admite hasta 4000 caracteres.") String assessment,
+			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "El pronóstico admite hasta 4000 caracteres.") String prognosis,
+			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "Medicamentos y materiales admiten hasta 4000 caracteres.") String supplies,
+			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "Los incidentes admiten hasta 4000 caracteres.") String incidents,
+			@PlainText(allowLineBreaks = true) @Size(max = 4000, message = "La respuesta del paciente admite hasta 4000 caracteres.") String patientResponse,
 			@NotNull(message = "La versión es obligatoria.") Integer version) {
 	}
 
@@ -76,7 +81,8 @@ class EncounterController {
 			Integer toothCode,
 			@Pattern(regexp = "[MDVLO]", message = "La superficie debe ser M, D, V, L u O.") String surface,
 			@PlainText(allowLineBreaks = true) @Size(max = 500, message = "Las notas admiten hasta 500 caracteres.") String notes,
-			UUID treatmentItemId, Boolean completesItem) {
+			UUID treatmentItemId, Boolean completesItem,
+			@PlainText @Size(max = 100, message = "La zona admite hasta 100 caracteres.") String anatomicalArea) {
 	}
 
 	record CloseRequest(@NotNull(message = "La versión es obligatoria.") Integer version) {
@@ -109,7 +115,8 @@ class EncounterController {
 	EncounterDetail update(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID id, @Valid @RequestBody UpdateRequest body) {
 		return service.update(actor, patientId, id, new EncounterEdit(body.reason(), body.proceduresSummary(),
-				body.findings(), body.indications(), body.followUpPlan(), body.version()));
+				body.findings(), body.indications(), body.followUpPlan(), body.version(),
+				body.assessment(), body.prognosis(), body.supplies(), body.incidents(), body.patientResponse()));
 	}
 
 	@PutMapping("/{id}/exam")
@@ -126,7 +133,7 @@ class EncounterController {
 	Procedure addProcedure(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID patientId,
 			@PathVariable UUID id, @Valid @RequestBody ProcedureRequest body) {
 		return service.addProcedure(actor, patientId, id, new ProcedureInput(body.description(), body.toothCode(),
-				body.surface(), body.notes(), body.treatmentItemId(), Boolean.TRUE.equals(body.completesItem())));
+				body.surface(), body.notes(), body.treatmentItemId(), Boolean.TRUE.equals(body.completesItem()), body.anatomicalArea()));
 	}
 
 	@PostMapping("/{id}/close")

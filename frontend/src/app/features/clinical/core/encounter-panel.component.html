@@ -53,6 +53,16 @@
                   <textarea id="enc-proc" formControlName="proceduresSummary" maxlength="4000"></textarea></div>
                 <div class="sn-field"><label for="enc-find">Hallazgos</label>
                   <textarea id="enc-find" formControlName="findings" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-assess">Diagnóstico o valoración clínica</label>
+                  <textarea id="enc-assess" formControlName="assessment" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-prog">Pronóstico (cuando corresponda)</label>
+                  <textarea id="enc-prog" formControlName="prognosis" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-supp">Medicamentos, anestesia y materiales</label>
+                  <textarea id="enc-supp" formControlName="supplies" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-inc">Incidentes o complicaciones</label>
+                  <textarea id="enc-inc" formControlName="incidents" maxlength="4000"></textarea></div>
+                <div class="sn-field"><label for="enc-resp">Respuesta del paciente</label>
+                  <textarea id="enc-resp" formControlName="patientResponse" maxlength="4000"></textarea></div>
                 <div class="sn-field"><label for="enc-ind">Indicaciones</label>
                   <textarea id="enc-ind" formControlName="indications" maxlength="4000"></textarea></div>
                 <div class="sn-field"><label for="enc-fup">Seguimiento</label>
@@ -66,6 +76,11 @@
                 <div><dt>Motivo</dt><dd class="sn-prewrap">{{ d.reason }}</dd></div>
                 <div><dt>Procedimientos (resumen)</dt><dd class="sn-prewrap">{{ d.proceduresSummary ?? '—' }}</dd></div>
                 <div><dt>Hallazgos</dt><dd class="sn-prewrap">{{ d.findings ?? '—' }}</dd></div>
+                <div><dt>Valoración</dt><dd class="sn-prewrap">{{ d.assessment ?? '—' }}</dd></div>
+                <div><dt>Pronóstico</dt><dd class="sn-prewrap">{{ d.prognosis ?? '—' }}</dd></div>
+                <div><dt>Medicamentos, anestesia y materiales</dt><dd class="sn-prewrap">{{ d.supplies ?? '—' }}</dd></div>
+                <div><dt>Incidentes o complicaciones</dt><dd class="sn-prewrap">{{ d.incidents ?? '—' }}</dd></div>
+                <div><dt>Respuesta del paciente</dt><dd class="sn-prewrap">{{ d.patientResponse ?? '—' }}</dd></div>
                 <div><dt>Indicaciones</dt><dd class="sn-prewrap">{{ d.indications ?? '—' }}</dd></div>
                 <div><dt>Seguimiento</dt><dd class="sn-prewrap">{{ d.followUpPlan ?? '—' }}</dd></div>
               </dl>
@@ -115,9 +130,10 @@
                 @for (p of d.procedures; track p.id) {
                   <li class="sn-item-card">
                     <h3>{{ p.description }}</h3>
+                    @if (p.anatomicalArea) { <p>Zona: {{ p.anatomicalArea }}</p> }
                     @if (p.toothCode) { <p>Pieza {{ p.toothCode }}@if (p.surface) { · superficie {{ p.surface }} }</p> }
                     @if (p.notes) { <p class="sn-prewrap">{{ p.notes }}</p> }
-                    @if (p.treatmentItemId) { <p><sn-status-badge label="Vinculado al plan de tratamiento" tone="ok" /></p> }
+                    @if (p.treatmentItemId) { <p><sn-status-badge label="Vinculado al plan de tratamiento" tone="ok" />@if (p.treatmentItemLabel) { {{ p.treatmentItemLabel }} }</p> }
                     <p class="sn-hint">{{ formatDateTime(p.createdAt) }} · {{ p.author.displayName }}</p>
                   </li>
                 }
@@ -126,26 +142,35 @@
           </div>
         </details>
 
-        <!-- Hallazgos y diagnósticos de esta atención (solo lectura) -->
+        <!-- Diagnósticos de esta atención (solo lectura) -->
         <details class="sn-block">
-          <summary>Odontograma y diagnósticos de esta atención ({{ d.toothFindings.length + d.diagnoses.length }})</summary>
+          <summary>Diagnósticos de esta atención ({{ d.diagnoses.length }})</summary>
           <div class="sn-block__body">
             @if (editable()) {
-              <p class="sn-hint">Los hallazgos del odontograma, los diagnósticos y el plan se registran en sus secciones, con esta atención abierta.</p>
+              <p class="sn-hint">Los diagnósticos y el plan se registran en sus secciones, con esta atención abierta.</p>
             }
-            @if (d.toothFindings.length === 0 && d.diagnoses.length === 0) {
+            @if (d.diagnoses.length === 0) {
               <p class="sn-na">Nada registrado todavía en esta atención.</p>
             }
             <ul class="sn-plain-list">
-              @for (f of d.toothFindings; track f.id) {
-                <li>Pieza {{ f.toothCode }}@if (f.surface) { ({{ f.surface }}) }: {{ f.conditionName }}</li>
-              }
               @for (g of d.diagnoses; track g.id) {
                 <li class="sn-prewrap">Diagnóstico{{ g.toothCode ? ' · pieza ' + g.toothCode : '' }}: {{ g.description }}</li>
               }
             </ul>
           </div>
         </details>
+
+        <!-- Hallazgos por pieza registrados antes de retirar el odontograma: se conservan a la vista. -->
+        @if (d.toothFindings.length > 0) {
+          <details class="sn-block">
+            <summary>Hallazgos por pieza registrados antes ({{ d.toothFindings.length }})</summary>
+            <ul class="sn-plain-list sn-block__body">
+              @for (f of d.toothFindings; track f.id) {
+                <li>Pieza {{ f.toothCode }}@if (f.surface) { ({{ f.surface }}) }: {{ f.conditionName }}</li>
+              }
+            </ul>
+          </details>
+        }
 
         <!-- Adendas -->
         <details class="sn-block" [attr.open]="!isOpen() ? '' : null">
@@ -174,6 +199,7 @@
           <sn-sticky-actions>
             @if (notesChanged()) { <p class="sn-hint">Guarda las notas antes de cerrar la atención.</p> }
             @else if (examChanged()) { <p class="sn-hint">Guarda el examen antes de cerrar la atención.</p> }
+            @else if (!d.proceduresSummary && !d.findings) { <p class="sn-hint">Para cerrar, guarda los procedimientos realizados (resumen) o los hallazgos.</p> }
             <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy() || notesChanged() || examChanged()" (click)="openClose()">Cerrar atención</button>
           </sn-sticky-actions>
         }
@@ -191,6 +217,10 @@
         <textarea id="proc-desc" formControlName="description" maxlength="300"
           [attr.aria-invalid]="invalid(procedureForm.controls.description) ? 'true' : null"></textarea>
         @if (invalid(procedureForm.controls.description)) { <p class="sn-error">Describe el procedimiento (hasta 300 caracteres).</p> }
+      </div>
+      <div class="sn-field">
+        <label for="proc-area">Diente, arcada, cuadrante o zona (opcional)</label>
+        <input id="proc-area" formControlName="anatomicalArea" maxlength="100" autocomplete="off" />
       </div>
       <div class="sn-form-grid">
         <div class="sn-field">

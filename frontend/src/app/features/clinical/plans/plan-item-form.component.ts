@@ -53,6 +53,7 @@ export class PlanItemFormComponent implements OnInit {
     serviceId: [''],
     toothCode: [''],
     surface: [''],
+    anatomicalArea: ['', Validators.maxLength(100)],
     plannedSessions: [1, [Validators.required, Validators.min(1), Validators.max(50)]],
   });
   protected readonly planTitle = this.fb.control('', [Validators.required, Validators.maxLength(150)]);
@@ -79,6 +80,7 @@ export class PlanItemFormComponent implements OnInit {
       serviceId: item?.serviceId ?? '',
       toothCode: item?.toothCode ? String(item.toothCode) : '',
       surface: item?.surface ?? '',
+      anatomicalArea: item?.anatomicalArea ?? '',
       plannedSessions: item?.plannedSessions ?? 1,
     });
     this.opened = this.itemForm.getRawValue();
@@ -89,6 +91,7 @@ export class PlanItemFormComponent implements OnInit {
         serviceId: draft.serviceId ?? '',
         toothCode: draft.toothCode ? String(draft.toothCode) : '',
         surface: draft.surface ?? '',
+        anatomicalArea: draft.anatomicalArea ?? '',
         plannedSessions: draft.plannedSessions ?? 1,
       });
     }
@@ -118,6 +121,7 @@ export class PlanItemFormComponent implements OnInit {
       ...(v.toothCode ? { toothCode: Number(v.toothCode) } : {}),
       ...(v.toothCode && v.surface ? { surface: v.surface as Surface } : {}),
       plannedSessions: Number(v.plannedSessions),
+      ...(v.anatomicalArea.trim() ? { anatomicalArea: v.anatomicalArea.trim() } : {}),
     };
     this.save.emit(needsTitle ? { body, planTitle: this.planTitle.value.trim() } : { body });
   }

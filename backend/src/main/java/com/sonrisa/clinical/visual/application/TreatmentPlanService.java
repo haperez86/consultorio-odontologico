@@ -39,11 +39,11 @@ public class TreatmentPlanService {
 
 	/** Validated input of a plan item. {@code plannedSessions} null means 1 (or keep, when editing). */
 	public record ItemCommand(String description, UUID serviceId, Integer toothCode, String surface,
-			Integer plannedSessions) {
+			Integer plannedSessions, String anatomicalArea) {
 	}
 
 	public record PlanCommand(String title, String objective, String alternatives, String risks,
-			List<ItemCommand> items) {
+			List<ItemCommand> items, String justification) {
 	}
 
 	private final ClinicalGateway gateway;
@@ -77,7 +77,7 @@ public class TreatmentPlanService {
 		items.forEach(this::validateItem);
 		UUID planId = UUID.randomUUID();
 		repository.insertPlan(planId, record.id(), command.title(), command.objective(), command.alternatives(),
-				command.risks(), actor.id());
+				command.risks(), actor.id(), command.justification());
 		repository.insertEvent(record.id(), planId, null, "PLAN_CREATED", null, "PROPUESTO", null, actor.id());
 		gateway.audit(AuditEventType.CLINICAL_ENTRY_CREATED, actor, patientId,
 				Map.of("kind", "PLAN", "planId", planId.toString()));
@@ -90,11 +90,11 @@ public class TreatmentPlanService {
 
 	@Transactional
 	public PlanDetail update(SonrisaUserDetails actor, UUID patientId, UUID planId, String title, String objective,
-			String alternatives, String risks, int version) {
+			String alternatives, String risks, int version, String justification) {
 		RecordRef record = gateway.requireWritableRecord(patientId);
 		PlanRow plan = requirePlan(record, planId);
 		requireOpen(plan);
-		if (!repository.updatePlan(record.id(), planId, title, objective, alternatives, risks, version)) {
+		if (!repository.updatePlan(record.id(), planId, title, objective, alternatives, risks, version, justification)) {
 			throw new ApiException(HttpStatus.CONFLICT, STALE);
 		}
 		repository.insertEvent(record.id(), planId, null, "PLAN_UPDATED", null, null, null, actor.id());
@@ -120,6 +120,32 @@ public class TreatmentPlanService {
 		return detail(requirePlan(record, planId));
 	}
 
+	/**
+	 * The patient's answer to a proposed plan. Accepting adds no status: it records who took the answer and when.
+	 * Rejecting cancels the plan, keeping the reason. It never marks anything as performed.
+	 */
+	@Transactional
+	public PlanDetail decide(SonrisaUserDetails actor, UUID patientId, UUID planId, boolean accepted, String reason) {
+		RecordRef record = gateway.requireWritableRecord(patientId);
+		PlanRow plan = requirePlan(record, planId);
+		requireOpen(plan);
+		if (plan.acceptedAt() != null) {
+			throw new ApiException(HttpStatus.CONFLICT, "El plan ya fue aceptado.");
+		}
+		if (accepted) {
+			repository.accept(planId, actor.id());
+			repository.insertEvent(record.id(), planId, null, "PLAN_ACCEPTED", null, null, null, actor.id());
+			gateway.audit(AuditEventType.CLINICAL_ENTRY_CREATED, actor, patientId,
+					Map.of("kind", "PLAN_DECISION", "planId", planId.toString()));
+			return detail(requirePlan(record, planId));
+		}
+		if (!"PROPUESTO".equals(plan.status())) {
+			throw new ApiException(HttpStatus.CONFLICT, "Solo se puede rechazar un plan propuesto.");
+		}
+		repository.insertEvent(record.id(), planId, null, "PLAN_REJECTED", null, null, null, actor.id(), reason);
+		return cancel(actor, patientId, planId, reason);
+	}
+
 	@Transactional
 	public PlanItem addItem(SonrisaUserDetails actor, UUID patientId, UUID planId, ItemCommand command) {
 		RecordRef record = gateway.requireWritableRecord(patientId);
@@ -142,7 +168,7 @@ public class TreatmentPlanService {
 		validateItem(command);
 		int sessions = command.plannedSessions() == null ? current.plannedSessions() : command.plannedSessions();
 		if (!repository.updateItem(planId, itemId, command.serviceId(), command.description(), command.toothCode(),
-				command.surface(), sessions, version)) {
+				command.surface(), sessions, version, command.anatomicalArea())) {
 			throw new ApiException(HttpStatus.CONFLICT, STALE);
 		}
 		repository.insertEvent(record.id(), planId, itemId, "ITEM_UPDATED", null, null, null, actor.id());
@@ -179,7 +205,8 @@ public class TreatmentPlanService {
 		UUID id = UUID.randomUUID();
 		try {
 			repository.insertItem(id, planId, record.id(), seq, item.serviceId(), item.description(),
-					item.toothCode(), item.surface(), item.plannedSessions() == null ? 1 : item.plannedSessions());
+					item.toothCode(), item.surface(), item.plannedSessions() == null ? 1 : item.plannedSessions(),
+					item.anatomicalArea());
 		}
 		catch (DuplicateKeyException ex) {
 			throw new ApiException(HttpStatus.CONFLICT, STALE);
@@ -222,7 +249,7 @@ public class TreatmentPlanService {
 		List<PlanItem> items = enrich(repository.items(plan.id()));
 		return new PlanDetail(plan.id(), plan.title(), plan.status(), plan.createdAt(), plan.author(), counts(items),
 				plan.objective(), plan.alternatives(), plan.risks(), plan.version(), items,
-				repository.events(plan.id()));
+				repository.events(plan.id()), plan.justification(), plan.acceptedAt(), plan.acceptedBy());
 	}
 
 	/** Adds the service names (resolved through the catalog module). */

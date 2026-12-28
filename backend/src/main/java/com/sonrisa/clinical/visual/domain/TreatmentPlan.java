@@ -24,11 +24,11 @@ public final class TreatmentPlan {
 	}
 
 	public record PlanItem(UUID id, int seq, String description, UUID serviceId, String serviceName,
-			Integer toothCode, String surface, int plannedSessions, int doneSessions, String status, int version) {
+			Integer toothCode, String surface, int plannedSessions, int doneSessions, String status, int version, String anatomicalArea) {
 
 		public PlanItem withServiceName(String name) {
 			return new PlanItem(id, seq, description, serviceId, name, toothCode, surface, plannedSessions,
-					doneSessions, status, version);
+					doneSessions, status, version, anatomicalArea);
 		}
 	}
 
@@ -38,11 +38,11 @@ public final class TreatmentPlan {
 
 	public record PlanDetail(UUID id, String title, String status, Instant createdAt, Author author,
 			ItemCounts itemCounts, String objective, String alternatives, String risks, int version,
-			List<PlanItem> items, List<PlanEvent> events) {
+			List<PlanItem> items, List<PlanEvent> events, String justification, Instant acceptedAt, Author acceptedBy) {
 	}
 
 	/** Plan header as stored. */
 	public record PlanRow(UUID id, String title, String objective, String alternatives, String risks, String status,
-			int version, Instant createdAt, Author author) {
+			int version, Instant createdAt, Author author, String justification, Instant acceptedAt, Author acceptedBy) {
 	}
 }

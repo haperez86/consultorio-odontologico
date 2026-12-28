@@ -33,6 +33,7 @@ export interface PlanItem {
   doneSessions: number;
   status: ItemStatus;
   version: number;
+  anatomicalArea?: string | null;
 }
 
 export interface PlanEvent {
@@ -53,6 +54,9 @@ export interface PlanDetail extends PlanSummary {
   version: number;
   items: PlanItem[];
   events: PlanEvent[];
+  justification?: string | null;
+  acceptedAt?: string | null;
+  acceptedBy?: ClinicalAuthor | null;
 }
 
 export interface PlanItemBody {
@@ -61,6 +65,7 @@ export interface PlanItemBody {
   toothCode?: number;
   surface?: Surface;
   plannedSessions?: number;
+  anatomicalArea?: string;
 }
 
 export interface PlanCreateRequest {
@@ -68,6 +73,7 @@ export interface PlanCreateRequest {
   objective?: string;
   alternatives?: string;
   risks?: string;
+  justification?: string;
   items?: PlanItemBody[];
 }
 
@@ -76,6 +82,7 @@ export interface PlanUpdateRequest {
   objective?: string;
   alternatives?: string;
   risks?: string;
+  justification?: string;
   version: number;
 }
 
@@ -111,6 +118,8 @@ const EVENT_LABELS: Record<string, string> = {
   ITEM_ADDED: 'Ítem agregado',
   ITEM_UPDATED: 'Ítem actualizado',
   ITEM_STATUS: 'Cambio de estado del ítem',
+  PLAN_ACCEPTED: 'El paciente aceptó el plan',
+  PLAN_REJECTED: 'El paciente rechazó el plan',
 };
 
 export function eventLabel(type: string): string {
