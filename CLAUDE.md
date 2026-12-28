@@ -1,12 +1,12 @@
 # Sonrisa — instrucciones del proyecto
 
 ## Misión y fuente funcional
-Construir Sonrisa para el primer piloto **Salud & Estética Dental**. La especificación oficial está en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.0.md`. Es la fuente de verdad funcional. No copies los documentos completos aquí ni los cargues enteros en cada tarea: consulta solo los RF, FL y CA relacionados. Si código y especificación difieren, informa la discrepancia; no inventes decisiones.
+Construir Sonrisa para el primer piloto **Salud & Estética Dental**. La especificación oficial está en `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.0.md`. Es la fuente de verdad funcional, junto con `.github/docs/Sonrisa_Actualizacion_de_Alcance_v1.2.md` (aprobada por el propietario), que prevalece donde la contradiga. No copies los documentos completos aquí ni los cargues enteros en cada tarea: consulta solo los RF, FL y CA relacionados. Si código y especificación difieren, informa la discrepancia; no inventes decisiones.
 
 `.github/docs/Sonrisa_Requerimientos_Funcionales_y_Flujos_v1.1.md` es un **borrador pendiente de validación del odontólogo**: extiende la v1.0 con RF-051 a RF-135, FL-11 a FL-24 y CA-19 a CA-57, y su sección 2 indica qué requisitos de la v1.0 amplía. Si una tarea depende de esos requisitos, consúltalo y advierte en la entrega que sigue siendo un borrador. Nunca lo presentes como aprobado, aunque ya exista código que lo implemente.
 
 ## Identidad
-Producto (nombre técnico interno, nunca visible en la UI): Sonrisa. Marca visible del consultorio piloto: **Salud & Estética Dental**. Estilo: negro, dorado y blanco; elegante y legible. Servicios iniciales: prótesis removibles, prótesis fija, resinas, aclaramiento, extracciones y limpiezas. No inventes logo, precios, horarios, dirección, datos profesionales ni textos legales.
+Producto (nombre técnico interno, nunca visible en la UI): Sonrisa. Marca visible del consultorio piloto: **Salud & Estética Dental**. Estilo: negro, dorado y blanco; elegante y legible. Servicios iniciales (ocho): prótesis removibles, prótesis fija, resinas, aclaramiento, extracciones, limpiezas, ortodoncia y endodoncia (tratamiento de conductos). Consentimientos: solo `ORTODONCIA.docx` (ortodoncia) y `TRATAMIENTO DE CONDUCTOS.docx` (endodoncia). El odontograma está fuera de la primera versión: no lo desarrolles ni borres su código o datos. No inventes logo, precios, horarios, dirección, datos profesionales ni textos legales.
 
 ## Orquestación y modelos
 - **Opus: orquestador principal.** Inspecciona, define alcance, divide tareas, asigna especialistas, revisa resultados y autoriza el cierre de fase. Inicia Claude Code con Opus seleccionado; CLAUDE.md no puede cambiar el modelo de la sesión principal.
