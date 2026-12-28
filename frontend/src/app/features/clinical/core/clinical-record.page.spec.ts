@@ -7,6 +7,7 @@ import { signInWith } from '../../../core/auth/testing';
 import { CLINICAL_ROUTES } from '../clinical.routes';
 import { OPEN_ENCOUNTER, PATIENT, summary } from './clinical-fixtures';
 import { ClinicalRecordPage } from './clinical-record.page';
+import { ODONTOGRAM_ENABLED } from './odontogram-feature';
 
 const SUMMARY_URL = '/api/patients/p1/clinical-record';
 
@@ -15,7 +16,7 @@ describe('ClinicalRecordPage', () => {
 
   function setup(permissions: string[], patient: object = PATIENT) {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: ODONTOGRAM_ENABLED, useValue: true }],
     });
     http = TestBed.inject(HttpTestingController);
     signInWith(permissions);
@@ -35,6 +36,14 @@ describe('ClinicalRecordPage', () => {
   }
 
   afterEach(() => http.verify());
+
+  it('la primera versión no ofrece el odontograma', () => {
+    TestBed.overrideProvider(ODONTOGRAM_ENABLED, { useValue: false });
+    const { el, flushSummary } = setup(['clinical:read']);
+    flushSummary(summary());
+    expect(el.textContent).toContain('Anamnesis');
+    expect(el.textContent).not.toContain('Odontograma');
+  });
 
   it('historia no abierta: ofrece abrirla solo con clinical:write y al abrirla muestra la historia', () => {
     const { fixture, el, flushSummary } = setup(['clinical:read', 'clinical:write']);

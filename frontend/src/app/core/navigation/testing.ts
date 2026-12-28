@@ -8,6 +8,7 @@ import { appConfig } from '../../app.config';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { SessionService } from '../auth/session.service';
 import { fakeUser } from '../auth/testing';
+import { ODONTOGRAM_ENABLED } from '../../features/clinical/core/odontogram-feature';
 
 type Reply = unknown | ((r: TestRequest) => void);
 
@@ -28,6 +29,8 @@ export class FullApp {
         { provide: PlatformLocation, useClass: BrowserPlatformLocation },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
+        // Version 1 ships without the odontogram; its integration tests keep running with it on.
+        { provide: ODONTOGRAM_ENABLED, useValue: true },
       ],
     });
     this.http = TestBed.inject(HttpTestingController);

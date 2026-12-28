@@ -11,7 +11,6 @@ import { formatDate } from '../../../shared/util/format';
 import { PatientResponse } from '../../patients/patient.models';
 import { PatientsApi } from '../../patients/patients-api.service';
 import { DiagnosesSectionComponent } from '../diagnoses/diagnoses-section.component';
-import { OdontogramSectionComponent } from '../odontogram/odontogram-section.component';
 import { LinkedDocumentsComponent } from '../../documents/patient/linked-documents.component';
 import { OrthodonticsSectionComponent } from '../orthodontics/orthodontics-section.component';
 import { PlansSectionComponent } from '../plans/plans-section.component';
@@ -27,6 +26,8 @@ import { ClinicalWrites } from './clinical-writes.service';
 import { EncountersSectionComponent } from './encounters-section.component';
 import { SummarySectionComponent } from './summary-section.component';
 import { TimelineSectionComponent } from './timeline-section.component';
+import { OdontogramSectionComponent } from '../odontogram/odontogram-section.component';
+import { ODONTOGRAM_ENABLED } from './odontogram-feature';
 
 export type ClinicalSection = 'resumen' | 'anamnesis' | 'atenciones' | 'odontograma' | 'diagnosticos' | 'plan' | 'ortodoncia' | 'documentos' | 'linea';
 
@@ -67,8 +68,8 @@ export const SECTIONS: { id: ClinicalSection; label: string }[] = [
     ClinicalEntriesSectionComponent,
     EncountersSectionComponent,
     TimelineSectionComponent,
-    OdontogramSectionComponent,
     DiagnosesSectionComponent,
+    OdontogramSectionComponent,
     PlansSectionComponent,
     OrthodonticsSectionComponent,
     LinkedDocumentsComponent,
@@ -92,10 +93,11 @@ export class ClinicalRecordPage implements OnInit {
   readonly atencion = input<string>();
 
   /** La pestaña Documentos solo se ofrece a quien puede consultar o emitir documentos (el backend vuelve a validar). */
+  private readonly odontogram = inject(ODONTOGRAM_ENABLED);
   protected readonly sections = computed(() => {
     this.session.user();
     const canDocs = this.session.hasPermission('document:read') || this.session.hasPermission('document:issue');
-    return SECTIONS.filter((s) => s.id !== 'documentos' || canDocs);
+    return SECTIONS.filter((s) => (s.id !== 'documentos' || canDocs) && (s.id !== 'odontograma' || this.odontogram));
   });
   protected readonly formatDate = formatDate;
   protected readonly status = signal<'loading' | 'ready' | 'error'>('loading');

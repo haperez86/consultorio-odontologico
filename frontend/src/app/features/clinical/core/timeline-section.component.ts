@@ -8,6 +8,7 @@ import { ClinicalRecordApi } from '../clinical-record.api';
 import { PageResponse, TIMELINE_TYPE_LABELS, TimelineItem, TimelineType } from '../clinical-record.models';
 import { clinicalError } from './clinical-errors';
 import type { ClinicalSection, RecordTarget } from './clinical-record.page';
+import { ODONTOGRAM_ENABLED } from './odontogram-feature';
 
 const PAGE_SIZE = 20;
 const TYPES = Object.keys(TIMELINE_TYPE_LABELS) as TimelineType[];
@@ -24,9 +25,9 @@ const SECTION_OF: Partial<Record<TimelineType, { section: ClinicalSection; label
 };
 
 /** Where an entry can be opened; null when the API does not say what it belongs to, and then no link is offered. */
-function destination(it: TimelineItem): (RecordTarget & { label: string }) | null {
+function destination(it: TimelineItem, odontogram: boolean): (RecordTarget & { label: string }) | null {
   const encounterId = it.type === 'ENCOUNTER' ? (it.refId ?? it.encounterId) : it.type === 'ADDENDUM' ? it.encounterId : null;
-  return encounterId ? { section: 'atenciones', encounterId, label: 'Ver atención' } : (SECTION_OF[it.type] ?? null);
+  return encounterId ? { section: 'atenciones', encounterId, label: 'Ver atención' } : (it.type === 'FINDING' && !odontogram ? null : (SECTION_OF[it.type] ?? null));
 }
 
 /** Chronological view of the record (RF-029/S9): grouped by day, newest first, filterable by entry type and paginated. */
@@ -110,6 +111,7 @@ function destination(it: TimelineItem): (RecordTarget & { label: string }) | nul
 })
 export class TimelineSectionComponent implements OnInit {
   private readonly api = inject(ClinicalRecordApi);
+  private readonly odontogram = inject(ODONTOGRAM_ENABLED);
 
   private readonly destroyRef = inject(DestroyRef);
   readonly patientId = input.required<string>();
@@ -133,7 +135,7 @@ export class TimelineSectionComponent implements OnInit {
       if (days.at(-1)?.date !== date) {
         days.push({ date, items: [] });
       }
-      days.at(-1)!.items.push({ ...it, target: destination(it) });
+      days.at(-1)!.items.push({ ...it, target: destination(it, this.odontogram) });
     }
     return days;
   });

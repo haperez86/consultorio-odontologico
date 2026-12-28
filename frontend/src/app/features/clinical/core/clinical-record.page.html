@@ -76,7 +76,7 @@
       } @else {
         <section class="sn-card sn-card--flat sn-section" aria-labelledby="not-opened-title">
           <h2 id="not-opened-title">La historia clínica aún no está abierta</h2>
-          <p>Al abrirla podrás registrar la anamnesis, las atenciones, el odontograma, los diagnósticos y el plan de tratamiento.</p>
+          <p>Al abrirla podrás registrar la anamnesis, las atenciones, los diagnósticos y el plan de tratamiento.</p>
           @if (openError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
           @if (canWrite()) {
             <button type="button" class="sn-btn sn-btn--gold" [disabled]="opening()" (click)="openRecord()">Abrir historia clínica</button>
