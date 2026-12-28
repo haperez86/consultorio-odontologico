@@ -45,13 +45,13 @@ class CatalogIntegrationTest extends AbstractIntegrationTest {
 	// ---- seed -------------------------------------------------------------------------------------
 
 	@Test
-	void migrationSeedsOnlyTheSixNamesWithoutPriceDurationOrDescription() {
+	void migrationSeedsOnlyTheEightNamesWithoutPriceDurationOrDescription() {
 		assertThat(jdbc.sql("""
 				SELECT count(*) FROM service WHERE name IN ('Prótesis removibles', 'Prótesis fija', 'Resinas',
-				       'Aclaramiento dental', 'Extracciones', 'Limpiezas')
+				       'Aclaramiento dental', 'Extracciones', 'Limpiezas', 'Ortodoncia', 'Endodoncia (tratamiento de conductos)')
 				  AND active AND suggested_duration_minutes IS NULL AND reference_price IS NULL
 				  AND price_type IS NULL AND description IS NULL AND category IS NULL""")
-				.query(Long.class).single()).isEqualTo(6);
+				.query(Long.class).single()).isEqualTo(8);
 	}
 
 	// ---- authorization ----------------------------------------------------------------------------
