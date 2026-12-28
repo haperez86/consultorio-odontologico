@@ -102,6 +102,7 @@ public class DocumentRuleService {
 				throw new ApiException(HttpStatus.CONFLICT, "El servicio está inactivo.");
 			}
 		}
+		requireOwnService(template.docClass(), input.templateId(), input.serviceId());
 		UUID id = UUID.randomUUID();
 		try {
 			tx.executeWithoutResult(status -> {
@@ -135,6 +136,10 @@ public class DocumentRuleService {
 		RuleRow rule = find(id);
 		if (active && !rule.templateActive()) {
 			throw new ApiException(HttpStatus.CONFLICT, "La plantilla está desactivada; no se puede reactivar la regla.");
+		}
+		if (active && !rule.active()) {
+			requireOwnService(repository.template(rule.templateId()).orElseThrow().docClass(), rule.templateId(),
+					rule.serviceId());
 		}
 		if (rule.active() != active) {
 			tx.executeWithoutResult(status -> {
@@ -205,6 +210,19 @@ public class DocumentRuleService {
 			return byLevel != 0 ? byLevel : a.code().compareTo(b.code());
 		});
 		return new DocumentSet(patientId, List.copyOf(serviceIds), minor, systemicState, items);
+	}
+
+	/** A procedure consent is used only for its own service (owner decision of 2026-12-28). */
+	private void requireOwnService(String docClass, UUID templateId, UUID serviceId) {
+		if (!"PROCEDURE_CONSENT".equals(docClass)) {
+			return;
+		}
+		if (serviceId == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Un consentimiento de procedimiento debe asociarse a un servicio.");
+		}
+		if (repository.tiedToAnotherService(templateId, serviceId)) {
+			throw new ApiException(HttpStatus.CONFLICT, "Este consentimiento ya está asociado a otro servicio.");
+		}
 	}
 
 	// ---- helpers ---------------------------------------------------------------------------------------------------

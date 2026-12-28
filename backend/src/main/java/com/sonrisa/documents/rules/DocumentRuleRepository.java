@@ -17,7 +17,7 @@ class DocumentRuleRepository {
 			boolean templateActive, String level, String condition, boolean active, boolean hasCurrentVersion) {
 	}
 
-	record TemplateRef(UUID id, boolean active) {
+	record TemplateRef(UUID id, boolean active, String docClass) {
 	}
 
 	record ServiceRef(UUID id, boolean active) {
@@ -57,8 +57,17 @@ class DocumentRuleRepository {
 	}
 
 	Optional<TemplateRef> template(UUID id) {
-		return jdbc.sql("SELECT id, active FROM document_template WHERE id = :id").param("id", id)
-				.query((rs, n) -> new TemplateRef(rs.getObject("id", UUID.class), rs.getBoolean("active"))).optional();
+		return jdbc.sql("SELECT id, active, doc_class FROM document_template WHERE id = :id").param("id", id)
+				.query((rs, n) -> new TemplateRef(rs.getObject("id", UUID.class), rs.getBoolean("active"),
+						rs.getString("doc_class"))).optional();
+	}
+
+	/** True when an active rule ties this template to a different service (or to every service). */
+	boolean tiedToAnotherService(UUID templateId, UUID serviceId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM procedure_document_rule
+				               WHERE template_id = :t AND active AND service_id IS DISTINCT FROM :s)""")
+				.param("t", templateId).param("s", serviceId).query(Boolean.class).single();
 	}
 
 	Optional<ServiceRef> service(UUID id) {

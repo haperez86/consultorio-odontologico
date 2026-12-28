@@ -42,17 +42,21 @@ class DocumentRuleApiIntegrationTest extends AbstractIntegrationTest {
 		serviceA = services.get(0);
 		serviceB = services.get(1);
 		consent = template("CONSENT", true);
-		anesthesia = template("ANESTHESIA", true);
+		anesthesia = template("ANESTHESIA", true, "OTHER");
 		draftOnly = template("DRAFTONLY", false);
-		pediatric = template("PEDIATRIC", true);
-		chronic = template("CHRONIC", true);
+		pediatric = template("PEDIATRIC", true, "OTHER");
+		chronic = template("CHRONIC", true, "OTHER");
 	}
 
 	private UUID template(String prefix, boolean withCurrent) {
+		return template(prefix, withCurrent, "PROCEDURE_CONSENT");
+	}
+
+	private UUID template(String prefix, boolean withCurrent, String docClass) {
 		UUID id = UUID.randomUUID();
-		jdbc.sql("INSERT INTO document_template (id, code, name, doc_class, created_by) VALUES (:id, :c, :n, 'PROCEDURE_CONSENT', :u)")
+		jdbc.sql("INSERT INTO document_template (id, code, name, doc_class, created_by) VALUES (:id, :c, :n, :class, :u)")
 				.param("id", id).param("c", prefix + "_" + id.toString().substring(0, 8).toUpperCase())
-				.param("n", "Plantilla sintetica " + prefix).param("u", owner).update();
+				.param("n", "Plantilla sintetica " + prefix).param("class", docClass).param("u", owner).update();
 		UUID file = UUID.randomUUID();
 		jdbc.sql("""
 				INSERT INTO stored_file (id, storage_key, original_name, content_type, size_bytes, sha256, category, uploaded_by)
@@ -170,6 +174,20 @@ class DocumentRuleApiIntegrationTest extends AbstractIntegrationTest {
 		String details = jdbc.sql("SELECT string_agg(details::text, ' ') FROM audit_event WHERE event_type = 'DOCUMENT_RULE_CHANGED'")
 				.query(String.class).single();
 		assertThat(details).contains("LEVEL_CHANGED", "DEACTIVATED").doesNotContain("Plantilla sintetica");
+	}
+
+	@Test
+	void aProcedureConsentBelongsToOneServiceOnly() throws Exception {
+		ApiClient dentist = dentist();
+		dentist.post("/api/document-rules", rule(null, consent, "REQUIRED", null)).andExpect(status().isBadRequest());
+		String first = create(dentist, serviceA, consent, "REQUIRED", null).get("id").asString();
+		dentist.post("/api/document-rules", rule(serviceB, consent, "REQUIRED", null)).andExpect(status().isConflict());
+		// The same service under another patient condition is still the same service.
+		create(dentist, serviceA, consent, "REQUIRED", "MINOR");
+		// Moving it is possible once the old association is retired, and the old one cannot come back beside it.
+		jdbc.sql("UPDATE procedure_document_rule SET active = false WHERE template_id = :t").param("t", consent).update();
+		create(dentist, serviceB, consent, "REQUIRED", null);
+		dentist.post("/api/document-rules/" + first + "/activate", "{}").andExpect(status().isConflict());
 	}
 
 	@Test
