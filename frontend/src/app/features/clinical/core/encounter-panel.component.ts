@@ -15,6 +15,7 @@ import { formatDateTime } from '../../../shared/util/format';
 import { ClinicalRecordApi } from '../clinical-record.api';
 import { EncounterDetail, LinkableItem, PlanDetailRef } from '../clinical-record.models';
 import { clinicalError, textOrUndefined } from './clinical-errors';
+import { ConsentNoticeComponent } from './consent-notice.component';
 import { sameValues } from './form-changes';
 
 export const SURFACES = [
@@ -44,7 +45,7 @@ type Texts = Record<string, string>;
 @Component({
   selector: 'sn-encounter-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, UnsavedChangesComponent],
+  imports: [ConsentNoticeComponent, IconComponent, ReactiveFormsModule, SheetComponent, StateMessageComponent, StatusBadgeComponent, StickyActionsComponent, UnsavedChangesComponent],
   templateUrl: './encounter-panel.component.html',
   styleUrl: './encounter-panel.component.scss',
 })

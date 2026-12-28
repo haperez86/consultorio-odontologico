@@ -33,6 +33,7 @@
           <p class="sn-notice">
             Atención cerrada: no se puede modificar. Los cambios posteriores se documentan como adendas.
           </p>
+          <app-consent-notice [patientId]="patientId()" [encounterId]="d.id" />
         }
         @if (actionError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
         @if (savedMessage(); as text) { <p class="sn-ok" role="status">{{ text }}</p> }
@@ -271,6 +272,7 @@
       Al cerrar la atención se registran la fecha, la hora y el autor, y <strong>ya no podrá modificarse</strong>.
       Los cambios posteriores se documentan como adendas.
     </p>
+    <app-consent-notice [patientId]="patientId()" [encounterId]="encounterId()" [closing]="true" />
     @if (sheetError(); as text) { <div class="sn-alert" role="alert">{{ text }}</div> }
     <sn-sticky-actions>
       <button type="button" class="sn-btn sn-btn--ghost" (click)="closeSheet('close')">Cancelar</button>

@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -123,6 +124,36 @@ class DocumentRuleRepository {
 				rs.getString("name"), rs.getString("doc_class"), rs.getString("level"), rs.getString("condition"),
 				rs.getObject("version_id", UUID.class), (Integer) rs.getObject("version_no"),
 				rs.getObject("valid_from", LocalDate.class), rs.getObject("valid_until", LocalDate.class))).list();
+	}
+
+	record EncounterService(UUID id, String name) {
+	}
+
+	/** Services attended in an encounter: those of its plan items and of the appointment it came from. */
+	List<EncounterService> encounterServices(UUID encounterId) {
+		return jdbc.sql("""
+				SELECT s.id, s.name FROM service s WHERE s.id IN (
+				    SELECT ti.service_id FROM encounter_procedure p JOIN treatment_item ti ON ti.id = p.treatment_item_id
+				    WHERE p.encounter_id = :e
+				    UNION SELECT a.service_id FROM clinical_encounter e JOIN appointment a ON a.id = e.appointment_id
+				    WHERE e.id = :e)
+				ORDER BY s.name, s.id""").param("e", encounterId)
+				.query((rs, n) -> new EncounterService(rs.getObject("id", UUID.class), rs.getString("name"))).list();
+	}
+
+	/** Whether some procedure of the encounter cannot be traced to a service. */
+	boolean hasProcedureWithoutService(UUID encounterId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM encounter_procedure p
+				LEFT JOIN treatment_item ti ON ti.id = p.treatment_item_id
+				WHERE p.encounter_id = :e AND ti.service_id IS NULL)""").param("e", encounterId).query(Boolean.class).single();
+	}
+
+	Set<UUID> signedTemplates(UUID patientId) {
+		return Set.copyOf(jdbc.sql("""
+				SELECT DISTINCT v.template_id FROM patient_document d
+				JOIN document_template_version v ON v.id = d.template_version_id
+				WHERE d.patient_id = :p AND d.status = 'FIRMADO'""").param("p", patientId).query(UUID.class).list());
 	}
 
 	/** Names of the requested services that exist, to reject unknown ids before resolving. */

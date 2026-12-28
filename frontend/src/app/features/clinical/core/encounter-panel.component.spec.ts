@@ -33,7 +33,10 @@ describe('EncounterPanelComponent', () => {
     return { fixture, el, flushDetail };
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match((r) => r.url.endsWith('/consent-status'));
+    http.verify();
+  });
 
   it('atención abierta del autor: panel "Atención en curso" con formularios por bloques', () => {
     const { el, flushDetail } = setup();

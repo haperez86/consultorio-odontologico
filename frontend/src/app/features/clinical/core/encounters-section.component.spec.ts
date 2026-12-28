@@ -22,7 +22,10 @@ describe('EncountersSectionComponent', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match((r) => r.url.endsWith('/consent-status'));
+    http.verify();
+  });
 
   it('lista vacía ofrece abrir una atención', () => {
     const { fixture, el } = setup();

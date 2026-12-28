@@ -17,11 +17,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
+import com.sonrisa.clinical.application.ClinicalGateway;
 import com.sonrisa.documents.rules.DocumentRuleRepository.ResolvedRule;
 import com.sonrisa.documents.rules.DocumentRuleRepository.RuleRow;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
@@ -66,10 +68,12 @@ public class DocumentRuleService {
 	private final AuditService audit;
 	private final TransactionTemplate tx;
 	private final int minorAgeYears;
+	private final ClinicalGateway clinical;
 
 	DocumentRuleService(DocumentRuleRepository repository, AuditService audit, PlatformTransactionManager transactionManager,
-			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
+			ClinicalGateway clinical, @Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
 		this.repository = repository;
+		this.clinical = clinical;
 		this.audit = audit;
 		this.tx = new TransactionTemplate(transactionManager);
 		this.minorAgeYears = minorAgeYears;
@@ -177,12 +181,7 @@ public class DocumentRuleService {
 
 		Map<UUID, List<ResolvedRule>> byTemplate = new LinkedHashMap<>();
 		for (ResolvedRule rule : repository.activeRulesFor(serviceIds)) {
-			boolean applies = switch (rule.condition()) {
-				case "MINOR" -> minor;
-				case "SYSTEMIC_CONDITION" -> !"NO".equals(systemicState);
-				default -> true;
-			};
-			if (applies) {
+			if (applies(rule, minor, systemicState)) {
 				byTemplate.computeIfAbsent(rule.templateId(), k -> new ArrayList<>()).add(rule);
 			}
 		}
@@ -210,6 +209,56 @@ public class DocumentRuleService {
 			return byLevel != 0 ? byLevel : a.code().compareTo(b.code());
 		});
 		return new DocumentSet(patientId, List.copyOf(serviceIds), minor, systemicState, items);
+	}
+
+	public record ServiceConsent(UUID serviceId, String serviceName, String state, List<String> missing) {
+	}
+
+	public record ConsentStatus(List<ServiceConsent> services, boolean unlinkedProcedures) {
+	}
+
+	/**
+	 * Consent of the services attended in an encounter. Informative only: nothing is blocked by it. A service is listed as
+	 * PENDING or SIGNED when a procedure consent is required for this patient, or NO_FORMAT when none is configured.
+	 */
+	@Transactional(readOnly = true)
+	public ConsentStatus consentStatus(UUID patientId, UUID encounterId) {
+		var record = clinical.requireRecord(patientId);
+		clinical.requireEncounter(record.id(), encounterId);
+		List<DocumentRuleRepository.EncounterService> attended = repository.encounterServices(encounterId);
+		List<ServiceConsent> services = new ArrayList<>();
+		if (!attended.isEmpty()) {
+			LocalDate birth = repository.birthDate(patientId).orElseThrow();
+			boolean minor = Period.between(birth, LocalDate.now()).getYears() < minorAgeYears;
+			String systemicState = repository.hasSystemicCondition(patientId).map(v -> v ? "YES" : "NO").orElse("UNKNOWN");
+			List<ResolvedRule> consents = repository.activeRulesFor(attended.stream().map(s -> s.id()).toList()).stream()
+					.filter(r -> "PROCEDURE_CONSENT".equals(r.docClass())).toList();
+			Set<UUID> signed = repository.signedTemplates(patientId);
+			for (var service : attended) {
+				List<ResolvedRule> own = consents.stream().filter(r -> service.id().equals(r.serviceId())).toList();
+				if (own.isEmpty()) {
+					services.add(new ServiceConsent(service.id(), service.name(), "NO_FORMAT", List.of()));
+					continue;
+				}
+				List<ResolvedRule> required = own.stream()
+						.filter(r -> "REQUIRED".equals(r.level()) && applies(r, minor, systemicState)).toList();
+				if (!required.isEmpty()) {
+					List<String> missing = required.stream().filter(r -> !signed.contains(r.templateId()))
+							.map(ResolvedRule::templateName).distinct().toList();
+					services.add(new ServiceConsent(service.id(), service.name(), missing.isEmpty() ? "SIGNED" : "PENDING",
+							missing));
+				}
+			}
+		}
+		return new ConsentStatus(services, repository.hasProcedureWithoutService(encounterId));
+	}
+
+	private static boolean applies(ResolvedRule rule, boolean minor, String systemicState) {
+		return switch (rule.condition()) {
+			case "MINOR" -> minor;
+			case "SYSTEMIC_CONDITION" -> !"NO".equals(systemicState);
+			default -> true;
+		};
 	}
 
 	/** A procedure consent is used only for its own service (owner decision of 2026-12-28). */
