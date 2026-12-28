@@ -43,9 +43,17 @@ class DashboardFiguresIntegrationTest extends DocumentTestSupport {
 		assertThat(full.get("activeTreatments").asLong()).isEqualTo(1);
 		assertThat(full.get("outstandingBalance").asString()).startsWith("150000");
 
-		// The assistant reads finance, but neither documents nor the clinical record.
-		JsonNode assistant = panel(actor("ASSISTANT"));
-		assertThat(assistant.get("outstandingBalance").asString()).startsWith("150000");
+		assertThat(panel(actor("ADMIN")).get("outstandingBalance").asString()).startsWith("150000");
+
+		// The assistant works with one patient's account, but never sees the figure of the whole clinic.
+		Actor helper = actor("ASSISTANT");
+		JsonNode assistant = panel(helper);
+		assertThat(assistant.get("outstandingBalance").isNull()).isTrue();
+		helper.client().get("/api/finance/orders").andExpect(status().isForbidden());
+		helper.client().get("/api/finance/reports/receivables").andExpect(status().isForbidden());
+		helper.client().get("/api/finance/orders?patientId=" + patient).andExpect(status().isOk());
+		helper.client().get("/api/finance/patients/" + patient + "/account").andExpect(status().isOk());
+		dentist.client().get("/api/finance/orders").andExpect(status().isOk());
 		assertThat(assistant.get("documentsAwaitingSignature").isNull()).isTrue();
 		assertThat(assistant.get("activeTreatments").isNull()).isTrue();
 	}

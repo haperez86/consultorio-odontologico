@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,7 +66,12 @@ class OrderController {
 
 	@GetMapping
 	@PreAuthorize("hasAuthority('finance:read')")
-	List<OrderView> list(@RequestParam(required = false) UUID patientId, @RequestParam(required = false) String status) {
+	List<OrderView> list(@AuthenticationPrincipal SonrisaUserDetails actor, @RequestParam(required = false) UUID patientId,
+			@RequestParam(required = false) String status) {
+		// Every order of the clinic adds up to the clinic-wide balance: without a patient it needs the receivables permission.
+		if (patientId == null && !actor.permissions().contains("finance:report:receivables")) {
+			throw new AccessDeniedException("Listing the orders of the whole clinic needs the receivables permission");
+		}
 		return orders.list(patientId, status);
 	}
 

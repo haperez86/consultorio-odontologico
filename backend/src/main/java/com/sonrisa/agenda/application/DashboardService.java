@@ -87,6 +87,7 @@ public class DashboardService {
 				// Each figure only for who may read its module; null hides it.
 				actor.permissions().contains("document:read") ? documents.countAwaitingSignature() : null,
 				actor.permissions().contains("clinical:read") ? treatments.count() : null,
-				actor.permissions().contains("finance:read") ? finance.outstandingTotal() : null);
+				// The clinic-wide balance is a receivables report, not the day-to-day reading of one patient's account.
+				actor.permissions().contains("finance:report:receivables") ? finance.outstandingTotal() : null);
 	}
 }
