@@ -21,6 +21,7 @@ describe('Historia clínica: conservar la sección y la atención', () => {
       '/api/patients/p1': PATIENT, '/api/patients/p2': { ...PATIENT, id: 'p2', firstName: 'Carlos' },
       [BASE]: summary({ openEncounter: OPEN_ENCOUNTER }), '/api/patients/p2/clinical-record': summary({ recordId: 'r2' }),
       [`${BASE}/encounters`]: { items: [OPEN_ENCOUNTER, { ...OPEN_ENCOUNTER, id: 'e0', status: 'CLOSED', reason: 'Control' }], page: 0, size: 10, totalElements: 2, totalPages: 1 },
+      [`${BASE}/encounters/appointment-options`]: [],
       [`${BASE}/encounters/e1`]: encounterDetail(),
       [`${BASE}/encounters/e0`]: encounterDetail({ id: 'e0', status: 'CLOSED', reason: 'Control ficticio' }),
       '/api/patients/p2/clinical-record/encounters': { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 },

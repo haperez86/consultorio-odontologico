@@ -66,6 +66,43 @@ class ConsentStatusIntegrationTest extends DocumentTestSupport {
 				.andExpect(status().isNotFound());
 	}
 
+	@Test
+	void offersTheAppointmentInAttentionAndCountsItsServiceForTheConsentNotice() throws Exception {
+		Actor dentist = actor("DENTIST");
+		UUID patient = patient(LocalDate.now().minusYears(30));
+		UUID other = patient(LocalDate.now().minusYears(40));
+		UUID booked = service("Servicio de la cita");
+		UUID attending = appointment(dentist, patient, booked, "EN_ATENCION", "2031-01-10T14:00:00Z");
+		appointment(dentist, patient, booked, "CONFIRMADA", "2031-01-10T16:00:00Z");
+		UUID foreign = appointment(dentist, other, booked, "EN_ATENCION", "2031-01-10T18:00:00Z");
+		String record = "/api/patients/" + patient + "/clinical-record";
+		dentist.client().post(record, "{}").andExpect(status().is2xxSuccessful());
+
+		JsonNode options = get(dentist, record + "/encounters/appointment-options");
+		assertThat(options.size()).isEqualTo(1);
+		assertThat(options.get(0).get("id").asString()).isEqualTo(attending.toString());
+		assertThat(options.get(0).get("serviceName").asString()).isEqualTo("Servicio de la cita");
+		actor("ASSISTANT").client().get(record + "/encounters/appointment-options").andExpect(status().isForbidden());
+
+		dentist.client().post(record + "/encounters", "{\"reason\":\"Control\",\"appointmentId\":\"" + foreign + "\"}")
+				.andExpect(status().isNotFound());
+		String encounter = post(dentist, record + "/encounters",
+				"{\"reason\":\"Control\",\"appointmentId\":\"" + attending + "\"}").get("id").asString();
+		assertThat(state(get(dentist, "/api/patients/" + patient + "/encounters/" + encounter + "/consent-status"), booked))
+				.isEqualTo("NO_FORMAT");
+		assertThat(get(dentist, record + "/encounters/appointment-options").size()).isZero();
+	}
+
+	private UUID appointment(Actor who, UUID patient, UUID service, String state, String start) {
+		UUID id = UUID.randomUUID();
+		jdbc.sql("""
+				INSERT INTO appointment (id, patient_id, service_id, starts_at, ends_at, status, created_by)
+				VALUES (:id, :p, :s, CAST(:t AS timestamptz), CAST(:t AS timestamptz) + interval '30 minutes', :st,
+				        (SELECT id FROM app_user ORDER BY created_at LIMIT 1))""")
+				.param("id", id).param("p", patient).param("s", service).param("t", start).param("st", state).update();
+		return id;
+	}
+
 	private UUID service(String name) {
 		UUID id = UUID.randomUUID();
 		jdbc.sql("INSERT INTO service (id, name, name_key) VALUES (:id, :n, :k)").param("id", id).param("n", name)

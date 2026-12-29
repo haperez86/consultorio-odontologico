@@ -12,6 +12,7 @@ import com.sonrisa.clinical.core.domain.ClinicalCommands.EncounterEdit;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.ExamInput;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.ProcedureInput;
 import com.sonrisa.clinical.core.domain.ClinicalViews.Addendum;
+import com.sonrisa.clinical.core.domain.ClinicalViews.AppointmentOption;
 import com.sonrisa.clinical.core.domain.ClinicalViews.DiagnosisEntry;
 import com.sonrisa.clinical.core.domain.ClinicalViews.EncounterDetail;
 import com.sonrisa.clinical.core.domain.ClinicalViews.EncounterSummary;
@@ -63,6 +64,18 @@ public class EncounterRepository {
 	public Optional<String> appointmentStatus(UUID patientId, UUID appointmentId) {
 		return jdbc.sql("SELECT status FROM appointment WHERE id = :a AND patient_id = :p").param("a", appointmentId)
 				.param("p", patientId).query(String.class).optional();
+	}
+
+	/** Appointments of this patient that are in attention and have no encounter yet, oldest first. */
+	public List<AppointmentOption> appointmentOptions(UUID patientId) {
+		return jdbc.sql("""
+				SELECT a.id, a.starts_at, s.name FROM appointment a LEFT JOIN service s ON s.id = a.service_id
+				WHERE a.patient_id = :p AND a.status = 'EN_ATENCION'
+				  AND NOT EXISTS (SELECT 1 FROM clinical_encounter e WHERE e.appointment_id = a.id)
+				ORDER BY a.starts_at""").param("p", patientId)
+				.query((rs, n) -> new AppointmentOption(rs.getObject("id", UUID.class),
+						rs.getObject("starts_at", java.time.OffsetDateTime.class).toInstant(), rs.getString("name")))
+				.list();
 	}
 
 	public boolean appointmentHasEncounter(UUID appointmentId) {

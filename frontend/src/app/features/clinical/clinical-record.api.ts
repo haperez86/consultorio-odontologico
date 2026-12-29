@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import {
+import { AppointmentOption,
   Addendum,
   AddendumRequest,
   Allergy,
@@ -80,8 +80,14 @@ export class ClinicalRecordApi {
     return this.http.get<PageResponse<EncounterSummary>>(`${this.base(patientId)}/encounters`, { params });
   }
 
-  openEncounter(patientId: string, reason: string): Observable<EncounterSummary> {
-    return this.http.post<EncounterSummary>(`${this.base(patientId)}/encounters`, { reason });
+  /** Appointments in attention that a new encounter can be linked to. */
+  appointmentOptions(patientId: string): Observable<AppointmentOption[]> {
+    return this.http.get<AppointmentOption[]>(`${this.base(patientId)}/encounters/appointment-options`);
+  }
+
+  openEncounter(patientId: string, reason: string, appointmentId: string | null = null): Observable<EncounterSummary> {
+    const body = appointmentId ? { reason, appointmentId } : { reason };
+    return this.http.post<EncounterSummary>(`${this.base(patientId)}/encounters`, body);
   }
 
   encounter(patientId: string, id: string): Observable<EncounterDetail> {

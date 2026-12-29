@@ -1,5 +1,6 @@
 package com.sonrisa.clinical.core.application;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,6 +16,7 @@ import com.sonrisa.clinical.core.domain.ClinicalCommands.EncounterEdit;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.EncounterOpen;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.ExamInput;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.ProcedureInput;
+import com.sonrisa.clinical.core.domain.ClinicalViews.AppointmentOption;
 import com.sonrisa.clinical.core.domain.ClinicalViews.EncounterDetail;
 import com.sonrisa.clinical.core.domain.ClinicalViews.EncounterSummary;
 import com.sonrisa.clinical.core.domain.ClinicalViews.Exam;
@@ -47,6 +49,12 @@ public class EncounterService {
 		int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
 		return PageResponse.of(encounters.page(ref.id(), safeSize, (long) safePage * safeSize), safePage, safeSize,
 				encounters.count(ref.id()));
+	}
+
+	@Transactional(readOnly = true)
+	public List<AppointmentOption> appointmentOptions(UUID patientId) {
+		gateway.requireRecord(patientId);
+		return encounters.appointmentOptions(patientId);
 	}
 
 	@Transactional

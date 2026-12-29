@@ -33,6 +33,10 @@ public final class ClinicalViews {
 			Instant closedAt, UUID appointmentId) {
 	}
 
+	/** An appointment a new encounter can be linked to. */
+	public record AppointmentOption(UUID id, Instant startsAt, String serviceName) {
+	}
+
 	public record Exam(UUID id, String extraoral, String intraoral, String tmj, String softTissue, String periodontium,
 			String observations, Instant updatedAt, Author author) {
 	}

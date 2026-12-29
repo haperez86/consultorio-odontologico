@@ -276,3 +276,9 @@ export interface LinkableItem {
   id: string;
   label: string;
 }
+
+export interface AppointmentOption {
+  id: string;
+  startsAt: string;
+  serviceName: string | null;
+}

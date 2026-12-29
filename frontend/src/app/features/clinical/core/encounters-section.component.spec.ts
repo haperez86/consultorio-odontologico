@@ -22,6 +22,8 @@ describe('EncountersSectionComponent', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
+  const appointments = (list: object[] = []) => http.expectOne(`${BASE}/encounters/appointment-options`).flush(list);
+
   afterEach(() => {
     http.match((r) => r.url.endsWith('/consent-status'));
     http.verify();
@@ -47,6 +49,7 @@ describe('EncountersSectionComponent', () => {
     http.expectOne((r) => r.url === `${BASE}/encounters`).flush(PAGE([]));
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('.sn-btn--gold')!.click();
+    appointments();
     fixture.detectChanges();
     const textarea = el.querySelector<HTMLTextAreaElement>('#new-enc-reason')!;
     textarea.value = 'Dolor en molar';
@@ -61,11 +64,40 @@ describe('EncountersSectionComponent', () => {
     expect(el.textContent).toContain('Atención en curso');
   });
 
+  it.each([
+    ['una sola cita se liga sola', [{ id: 'a1', startsAt: '2026-12-28T14:00:00Z', serviceName: 'Resina' }], null, 'a1'],
+    ['con varias hay que elegir', [{ id: 'a1', startsAt: '2026-12-28T14:00:00Z', serviceName: null }, { id: 'a2', startsAt: '2026-12-28T15:00:00Z', serviceName: null }], 'a2', 'a2'],
+  ])('%s', (_name, list, choose, sent) => {
+    const { fixture, el } = setup();
+    http.expectOne((r) => r.url === `${BASE}/encounters`).flush(PAGE([]));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.sn-btn--gold')!.click();
+    appointments(list);
+    fixture.detectChanges();
+    const textarea = el.querySelector<HTMLTextAreaElement>('#new-enc-reason')!;
+    textarea.value = 'Control';
+    textarea.dispatchEvent(new Event('input'));
+    const submit = () => el.querySelector<HTMLFormElement>('sn-sheet form')!.dispatchEvent(new Event('submit'));
+    if (choose) {
+      submit();
+      http.expectNone((r) => r.method === 'POST');
+      const select = el.querySelector<HTMLSelectElement>('#new-enc-appointment')!;
+      select.value = choose;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+    submit();
+    const post = http.expectOne((r) => r.method === 'POST');
+    expect(post.request.body).toEqual({ reason: 'Control', appointmentId: sent });
+    post.flush({ detail: 'x' }, { status: 409, statusText: 'Conflict' });
+  });
+
   it('409 por atención ya abierta muestra el mensaje del backend', () => {
     const { fixture, el } = setup();
     http.expectOne((r) => r.url === `${BASE}/encounters`).flush(PAGE([]));
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('.sn-btn--gold')!.click();
+    appointments();
     fixture.detectChanges();
     const textarea = el.querySelector<HTMLTextAreaElement>('#new-enc-reason')!;
     textarea.value = 'Control';

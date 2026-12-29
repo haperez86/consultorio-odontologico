@@ -1,5 +1,6 @@
 package com.sonrisa.clinical.core.web;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -26,6 +27,7 @@ import com.sonrisa.clinical.core.domain.ClinicalCommands.EncounterEdit;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.EncounterOpen;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.ExamInput;
 import com.sonrisa.clinical.core.domain.ClinicalCommands.ProcedureInput;
+import com.sonrisa.clinical.core.domain.ClinicalViews.AppointmentOption;
 import com.sonrisa.clinical.core.domain.ClinicalViews.EncounterDetail;
 import com.sonrisa.clinical.core.domain.ClinicalViews.EncounterSummary;
 import com.sonrisa.clinical.core.domain.ClinicalViews.Exam;
@@ -93,6 +95,12 @@ class EncounterController {
 	PageResponse<EncounterSummary> list(@PathVariable UUID patientId,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
 		return service.list(patientId, page, size);
+	}
+
+	@GetMapping("/appointment-options")
+	@PreAuthorize("hasAuthority('clinical:write')")
+	List<AppointmentOption> appointmentOptions(@PathVariable UUID patientId) {
+		return service.appointmentOptions(patientId);
 	}
 
 	@PostMapping

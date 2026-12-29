@@ -39,6 +39,7 @@ function replies(id: string, openEncounter: boolean): Record<string, unknown> {
     [`${base}/allergies`]: [{ id: 'al1', substance: 'Sustancia ficticia', reaction: null, notes: null, createdAt: '2026-12-01T10:00:00Z', author: AUTHOR, endedAt: null, endReason: null }],
     [`${base}/medications`]: [],
     [`${base}/encounters`]: pageOf(openEncounter ? [OPEN_ENCOUNTER] : []),
+    [`${base}/encounters/appointment-options`]: [],
     [`${base}/encounters/e1`]: encounterDetail(),
     [`${base}/odontogram`]: (r: TestRequest) => r.flush(fakeOdontogram(r.request.params.get('dentition') === 'TEMPORARY' ? 'TEMPORARY' : 'ADULT')),
     [`${base}/odontogram/teeth/16/history`]: [],

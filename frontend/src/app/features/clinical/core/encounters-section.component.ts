@@ -10,7 +10,7 @@ import { StickyActionsComponent } from '../../../shared/ui/sticky-actions.compon
 import { UnsavedChangesComponent } from '../../../shared/ui/unsaved-changes.component';
 import { formatDateTime } from '../../../shared/util/format';
 import { ClinicalRecordApi } from '../clinical-record.api';
-import { EncounterSummary, PageResponse } from '../clinical-record.models';
+import { AppointmentOption, EncounterSummary, PageResponse } from '../clinical-record.models';
 import { clinicalError, isUncertain, writeFailure } from './clinical-errors';
 import { ClinicalWrite, ClinicalWrites } from './clinical-writes.service';
 import { EncounterPanelComponent } from './encounter-panel.component';
@@ -102,9 +102,25 @@ const PAGE_SIZE = 10;
               [attr.aria-invalid]="reason.touched && reason.invalid ? 'true' : null"></textarea>
             @if (reason.touched && reason.invalid) { <p class="sn-error">Indica el motivo (hasta 500 caracteres).</p> }
           </div>
+          @if (appointments(); as list) {
+            @if (list.length === 1) {
+              <p class="sn-hint">Se ligará a la cita en atención: {{ appointmentLabel(list[0]) }}.</p>
+            } @else if (list.length > 1) {
+              <div class="sn-field">
+                <label for="new-enc-appointment">Cita que se está atendiendo (obligatorio)</label>
+                <select id="new-enc-appointment" [value]="appointmentId() ?? ''" (change)="appointmentId.set($any($event.target).value || null)">
+                  <option value="">Elige la cita</option>
+                  @for (a of list; track a.id) { <option [value]="a.id">{{ appointmentLabel(a) }}</option> }
+                </select>
+              </div>
+            }
+          }
+          @if (appointmentsFailed()) {
+            <p class="sn-hint">No se pudieron consultar las citas. La atención se abrirá sin ligarla a una cita.</p>
+          }
           <sn-sticky-actions>
             <button type="button" class="sn-btn sn-btn--ghost" (click)="closeForm()">Cancelar</button>
-            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy()">{{ busy() ? 'Guardando…' : 'Abrir atención' }}</button>
+            <button type="submit" class="sn-btn sn-btn--gold" [disabled]="busy() || missingAppointment()">{{ busy() ? 'Guardando…' : 'Abrir atención' }}</button>
           </sn-sticky-actions>
         </form>
       </sn-sheet>
@@ -146,6 +162,15 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
   protected readonly busy = signal(false);
   protected readonly reason = this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(500)]);
   protected readonly hasChanges = () => this.busy() || (this.formOpen() && this.reason.value.trim() !== '');
+  /** Null while they are being read. */
+  protected readonly appointments = signal<AppointmentOption[] | null>(null);
+  protected readonly appointmentsFailed = signal(false);
+  protected readonly appointmentId = signal<string | null>(null);
+  /** Still reading them, or several to choose from and none chosen. */
+  protected readonly missingAppointment = computed(() => {
+    const list = this.appointments();
+    return list === null || (list.length > 1 && this.appointmentId() === null);
+  });
   private sent: ClinicalWrite<string> | null = null;
   private current = 0;
   private loaded = false;
@@ -220,6 +245,27 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
     this.reason.reset('');
     this.formError.set(null);
     this.formOpen.set(true);
+    this.loadAppointments();
+  }
+
+  protected appointmentLabel(a: AppointmentOption): string {
+    return `${formatDateTime(a.startsAt)}${a.serviceName ? ' · ' + a.serviceName : ''}`;
+  }
+
+  private loadAppointments(): void {
+    this.appointments.set(null);
+    this.appointmentsFailed.set(false);
+    this.appointmentId.set(null);
+    this.api.appointmentOptions(this.patientId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (list) => {
+        this.appointments.set(list);
+        this.appointmentId.set(list.length === 1 ? list[0].id : null);
+      },
+      error: () => {
+        this.appointments.set([]);
+        this.appointmentsFailed.set(true);
+      },
+    });
   }
 
   protected closeForm(): void {
@@ -233,7 +279,7 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
 
   protected create(): void {
     this.reason.markAsTouched();
-    if (this.reason.invalid || this.busy()) {
+    if (this.reason.invalid || this.busy() || this.missingAppointment()) {
       return;
     }
     this.busy.set(true);
@@ -241,7 +287,7 @@ export class EncountersSectionComponent implements OnInit, OnChanges {
     this.sent = {
       patientId: this.patientId(), section: 'atenciones', form: 'encounter', what: 'apertura de una atención', context: this.reason.value,
     };
-    this.api.openEncounter(this.patientId(), this.reason.value.trim()).pipe(this.writes.track(this.sent, this.destroyRef)).subscribe({
+    this.api.openEncounter(this.patientId(), this.reason.value.trim(), this.appointmentId()).pipe(this.writes.track(this.sent, this.destroyRef)).subscribe({
       next: (e) => {
         this.busy.set(false);
         this.formOpen.set(false);
