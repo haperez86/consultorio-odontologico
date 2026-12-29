@@ -400,6 +400,10 @@ public class SigningService {
 		UUID strokeFile = null;
 		String strokeSha = null;
 		byte[] stroke = decodeStroke(req.strokePng());
+		// Only the professional, who signs with their own session, may leave no drawing: everyone else signs by drawing.
+		if (!isProfessional(p) && (stroke == null || isBlankImage(stroke))) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Dibuje la firma antes de registrarla.");
+		}
 		if (stroke != null) {
 			StoredFile stored = files.store(fileActor, "firma-" + p.id() + ".png", "image/png", FileCategory.DOCUMENT,
 					new ByteArrayInputStream(stroke), DocumentPdfService.INTERNAL);
@@ -663,6 +667,35 @@ public class SigningService {
 		catch (IllegalArgumentException ex) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La imagen de la firma no es válida.");
 		}
+	}
+
+	/** Whether every pixel looks the same once laid over white paper, so nothing would be seen printed. Expects a decodable PNG. */
+	private static boolean isBlankImage(byte[] png) {
+		try {
+			var image = javax.imageio.ImageIO.read(new ByteArrayInputStream(png));
+			int first = overWhite(image.getRGB(0, 0));
+			for (int y = 0; y < image.getHeight(); y++) {
+				for (int x = 0; x < image.getWidth(); x++) {
+					if (overWhite(image.getRGB(x, y)) != first) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+		catch (java.io.IOException ex) {
+			throw new java.io.UncheckedIOException(ex);
+		}
+	}
+
+	private static int overWhite(int argb) {
+		int alpha = argb >>> 24;
+		int rgb = 0;
+		for (int shift = 16; shift >= 0; shift -= 8) {
+			int channel = (argb >> shift) & 0xFF;
+			rgb |= ((channel * alpha + 255 * (255 - alpha)) / 255) << shift;
+		}
+		return rgb;
 	}
 
 	private static final byte[] PNG_MAGIC = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };

@@ -190,6 +190,13 @@ abstract class DocumentTestSupport extends AbstractIntegrationTest {
 		return Base64.getEncoder().encodeToString(out.toByteArray());
 	}
 
+	/** A valid PNG with nothing drawn on it: fully transparent, like an untouched signature pad. */
+	static String blankStroke() throws Exception {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(40, 16, BufferedImage.TYPE_INT_ARGB), "png", out);
+		return Base64.getEncoder().encodeToString(out.toByteArray());
+	}
+
 	List<String> statuses(UUID documentId) {
 		return jdbc.sql("SELECT status FROM patient_document WHERE id = :id").param("id", documentId).query(String.class).list();
 	}

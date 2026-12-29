@@ -93,6 +93,18 @@ class RemoteSigningIntegrationTest extends DocumentTestSupport {
 	}
 
 	@Test
+	void aRemoteSignatureWithoutADrawingIsRefusedAndTheLinkStaysUsable() throws Exception {
+		Fixture f = fixture("REM_NOSTROKE");
+		Link link = link(f);
+		for (String empty : new String[] { "", blankStroke() }) {
+			pub("sign", link.signWith(signBodyInner(empty))).andExpect(status().isUnprocessableContent())
+					.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Dibuje la firma")));
+		}
+		assertThat(jdbc.sql("SELECT count(*) FROM signature_evidence WHERE document_id = CAST(:d AS uuid)").param("d", f.id()).query(Long.class).single()).isZero();
+		pub("sign", link.signWith(signBodyInner(stroke()))).andExpect(status().isOk());
+	}
+
+	@Test
 	void wrongCodesAreCountedAndTheLinkDiesAfterTheLimit() throws Exception {
 		Fixture f = fixture("REM_OTP");
 		Link link = link(f);
@@ -182,7 +194,7 @@ class RemoteSigningIntegrationTest extends DocumentTestSupport {
 		// Not before the document is signed.
 		dentist.client().post("/api/patient-documents/" + tid + "/session-controls", "{\"sessionDate\":\"" + today + "\",\"procedureText\":\"Control\",\"toothCode\":11}")
 				.andExpect(status().isConflict());
-		dentist.client().post("/api/patient-documents/" + tid + "/participants/" + participantId(toothDoc, "PATIENT") + "/sign", signBody(true, null, AUTHORIZE_PHOTOS))
+		dentist.client().post("/api/patient-documents/" + tid + "/participants/" + participantId(toothDoc, "PATIENT") + "/sign", signBody(true, stroke(), AUTHORIZE_PHOTOS))
 				.andExpect(status().isOk());
 
 		String base = "/api/patient-documents/" + tid + "/session-controls";
@@ -203,7 +215,7 @@ class RemoteSigningIntegrationTest extends DocumentTestSupport {
 
 		JsonNode wireDoc = issued(dentist, patient, wire, participants(patientParticipant()));
 		String wid = wireDoc.get("id").asString();
-		dentist.client().post("/api/patient-documents/" + wid + "/participants/" + participantId(wireDoc, "PATIENT") + "/sign", signBody(true, null, AUTHORIZE_PHOTOS))
+		dentist.client().post("/api/patient-documents/" + wid + "/participants/" + participantId(wireDoc, "PATIENT") + "/sign", signBody(true, stroke(), AUTHORIZE_PHOTOS))
 				.andExpect(status().isOk());
 		dentist.client().post("/api/patient-documents/" + wid + "/session-controls", "{\"sessionDate\":\"" + today + "\",\"procedureText\":\"Control\",\"toothCode\":11}")
 				.andExpect(status().isUnprocessableEntity());

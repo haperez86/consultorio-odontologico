@@ -36,7 +36,17 @@ import com.sonrisa.support.WebSecurityImports;
 @EnableConfigurationProperties(SonrisaProperties.class)
 abstract class SigningWebSupport {
 
-	static final String SIGNATURE = "{\"readComplete\":true,\"acceptedStatements\":[\"READ_COMPLETE\",\"EXPRESS_ACCEPTANCE\"]}";
+	static final String SIGNATURE = "{\"readComplete\":true,\"acceptedStatements\":[\"READ_COMPLETE\",\"EXPRESS_ACCEPTANCE\"],\"strokePng\":\""
+			+ drawnStroke() + "\"}";
+
+	private static String drawnStroke() {
+		try {
+			return DocumentTestSupport.stroke();
+		}
+		catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
 
 	@Autowired
 	MockMvc mvc;

@@ -68,7 +68,7 @@ class RepresentationValidityV21Test extends DocumentTestSupport {
 
 	private String sign(Actor who, String documentId, String participantId, int expected) throws Exception {
 		return who.client().post("/api/patient-documents/" + documentId + "/participants/" + participantId + "/sign",
-				signBody(true, null, "[{\"key\":\"authorize_photos\",\"decision\":\"AUTHORIZE\"}]"))
+				signBody(true, stroke(), "[{\"key\":\"authorize_photos\",\"decision\":\"AUTHORIZE\"}]"))
 				.andExpect(status().is(expected)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 	}
 
