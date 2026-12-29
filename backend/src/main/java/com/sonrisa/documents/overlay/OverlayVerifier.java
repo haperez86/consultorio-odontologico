@@ -28,6 +28,15 @@ public final class OverlayVerifier {
 			}
 			List<PageGeometry> before = GeometryExtractor.extract(base);
 			List<PageGeometry> after = GeometryExtractor.extract(filled);
+			for (int i = 0; i < drawn.size(); i++) {
+				DrawnValue a = drawn.get(i);
+				for (DrawnValue b : drawn.subList(i + 1, drawn.size())) {
+					if (a.page() == b.page() && Math.abs(a.baseline() - b.baseline()) < Math.min(a.size(), b.size()) * 0.8f
+							&& Math.min(a.x1(), b.x1()) - Math.max(a.x0(), b.x0()) > 0.5f) {
+						problems.add(b.key() + ": overlaps another value (" + a.key() + ")");
+					}
+				}
+			}
 			for (DrawnValue d : drawn) {
 				String expected = values.get(d.key()).replaceAll("[\\r\\n\\t]+", " ").trim();
 				if (d.parts() != null) {

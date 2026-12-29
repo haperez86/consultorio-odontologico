@@ -109,7 +109,7 @@ public final class SyntheticFormPdf {
 						new FieldMapConfig.OptionSpec("INFERIOR", "Inferior", 1, false, false)))));
 	}
 
-	private static void text(PDPageContentStream cs, PDType1Font font, float size, float x, float yFromTop, String t) throws IOException {
+	static void text(PDPageContentStream cs, PDType1Font font, float size, float x, float yFromTop, String t) throws IOException {
 		cs.beginText();
 		cs.setFont(font, size);
 		cs.newLineAtOffset(x, PDRectangle.LETTER.getHeight() - yFromTop);
@@ -117,7 +117,7 @@ public final class SyntheticFormPdf {
 		cs.endText();
 	}
 
-	private static void hline(PDPageContentStream cs, float x0, float x1, float yFromTop) throws IOException {
+	static void hline(PDPageContentStream cs, float x0, float x1, float yFromTop) throws IOException {
 		cs.setLineWidth(0.5f);
 		cs.moveTo(x0, PDRectangle.LETTER.getHeight() - yFromTop);
 		cs.lineTo(x1, PDRectangle.LETTER.getHeight() - yFromTop);

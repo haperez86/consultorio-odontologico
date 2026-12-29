@@ -37,6 +37,44 @@ class FieldFillerTest {
 		return v;
 	}
 
+	/** A rule drawn for the first label, close enough above the second one to look like its blank too. */
+	private static byte[] stackedLabels(String secondLine) throws IOException {
+		try (PDDocument doc = new PDDocument(); var out = new java.io.ByteArrayOutputStream()) {
+			var page = new org.apache.pdfbox.pdmodel.PDPage(org.apache.pdfbox.pdmodel.common.PDRectangle.LETTER);
+			doc.addPage(page);
+			try (var cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(doc, page)) {
+				SyntheticFormPdf.text(cs, SyntheticFormPdf.F, 9, 60, 130, "Nombre completo:");
+				SyntheticFormPdf.hline(cs, 250, 500, 141);
+				SyntheticFormPdf.text(cs, SyntheticFormPdf.F, 9, 60, 150, secondLine);
+			}
+			doc.save(out);
+			return out.toByteArray();
+		}
+	}
+
+	private static FieldMapConfig stackedConfig() {
+		var name = new FieldMapConfig.FieldSpec("patient.name", "Nombre completo:", null, null, 1,
+				FieldMapConfig.Participant.PATIENT, FieldMapConfig.Source.PATIENT, true);
+		var document = new FieldMapConfig.FieldSpec("patient.document", "Documento:", null, null, 1,
+				FieldMapConfig.Participant.PATIENT, FieldMapConfig.Source.PATIENT, true);
+		return new FieldMapConfig(List.of(), List.of(), List.of(name, document), List.of());
+	}
+
+	@Test
+	void theFieldsOwnUnderscoresWinOverAFartherRuleOfTheRowAbove() throws IOException {
+		List<FieldPlacement> p = filler.locate(stackedLabels("Documento: ______________________________"), stackedConfig());
+		assertThat(p.get(0).kind()).isEqualTo(FieldPlacement.Kind.LINE);
+		assertThat(p.get(0).lineY()).isEqualTo(141f);
+		assertThat(p.get(1).kind()).isEqualTo(FieldPlacement.Kind.UNDERSCORES);
+	}
+
+	@Test
+	void twoValuesOnTheSameBlankAreRejectedInsteadOfPrintedOnTopOfEachOther() throws IOException {
+		byte[] form = stackedLabels("Documento:");
+		assertThatThrownBy(() -> filler.fill(form, stackedConfig(), Map.of("patient.name", "Paciente Ficticio", "patient.document", "CC 1")))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("overlaps another value");
+	}
+
 	@Test
 	void locatesEveryBlankByContextEvenWhenLabelsRepeat() {
 		List<FieldPlacement> p = filler.locate(base, config);

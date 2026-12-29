@@ -17,6 +17,8 @@ public final class FieldLocator {
 
 	private static final float ROW_ABOVE = 9f;
 	private static final float ROW_BELOW = 12f;
+	/** A rule this close to the label's baseline is the underline of that row. */
+	private static final float OWN_ROW = 4f;
 	private static final float MIN_WIDTH = 24f;
 	private static final float BELOW_REACH = 36f;
 	/** A rule shorter than this is too short for a name: the value may run past its end into free space. */
@@ -397,13 +399,24 @@ public final class FieldLocator {
 				best = l;
 			}
 		}
-		if (best != null) {
+		// The label's own underscores win over a rule that is not on its row: that one belongs to the line above or below.
+		FieldPlacement underscores = underscores(pg, spec, run, labelEndIdx, labelX1, limit, colMax);
+		if (best != null && (underscores == null || Math.abs(best.y() - run.baseline()) <= OWN_ROW)) {
 			float x0 = Math.max(best.x0(), labelX1 + 2);
 			float x1 = Math.min(best.x1(), limit);
 			float room = Math.min(limit, pg.width() - 40);
 			boolean extended = x1 - x0 < USABLE && room > x1 + 1;
 			return new FieldPlacement(spec, pg.page(), x0, extended ? room : x1, best.y(), Kind.LINE, extended);
 		}
+		if (underscores != null) {
+			return underscores;
+		}
+		return below(pg, spec, run, labelEndIdx, labelX1, limit, colMax);
+	}
+
+	/** A blank written as "_" characters after the label, in its own run of text or in the label's. */
+	private static FieldPlacement underscores(PageGeometry pg, FieldSpec spec, Run run, int labelEndIdx, float labelX1, float limit,
+			float colMax) {
 		// 2) underscores written as text right after the label
 		int u = -1;
 		for (int i = labelEndIdx; i < run.text().length(); i++) {
@@ -434,6 +447,11 @@ public final class FieldLocator {
 				return new FieldPlacement(spec, pg.page(), other.x0(), Math.min(other.x1(), colMax - 4), other.baseline() + 1.5f, Kind.UNDERSCORES);
 			}
 		}
+		return null;
+	}
+
+	private static FieldPlacement below(PageGeometry pg, FieldSpec spec, Run run, int labelEndIdx, float labelX1, float limit,
+			float colMax) {
 		// 3) a rule right under the label (signature tables): the value sits between the label and the rule
 		HLine below = null;
 		for (HLine l : pg.lines()) {
