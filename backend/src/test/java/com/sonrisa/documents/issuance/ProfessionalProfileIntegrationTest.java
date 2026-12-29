@@ -43,7 +43,8 @@ class ProfessionalProfileIntegrationTest extends DocumentTestSupport {
 	void professionalFieldsComeFromTheVerifiedProfileNeverFromTheAccount() throws Exception {
 		Actor dentist = actor("DENTIST");
 		String template = approvedTemplate(dentist, "PRO_OK", FIELDS_WITH_PROFESSIONAL, SIGNERS_PATIENT_DENTIST, "DIENTE");
-		UUID patient = patient(LocalDate.now().minusYears(30));
+		// Away from the birthday: the age follows the clinic's day, which can trail the JVM's UTC day.
+		UUID patient = patient(LocalDate.now().minusYears(30).minusMonths(1));
 		ProfessionalLookup profile = resolver.lookup(dentist.id());
 
 		JsonNode draft = createDocument(dentist, patient, template, participants(patientParticipant(), dentistParticipant(dentist.id())), 201);

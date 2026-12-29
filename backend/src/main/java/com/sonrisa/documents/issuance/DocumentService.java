@@ -285,7 +285,7 @@ public class DocumentService {
 		if (input == null || input.isEmpty()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique los participantes del documento.");
 		}
-		boolean minor = Period.between(patient.birthDate(), LocalDate.now()).getYears() < minorAgeYears;
+		boolean minor = Period.between(patient.birthDate(), representation.today()).getYears() < minorAgeYears;
 		Map<String, RoleDef> defined = new LinkedHashMap<>();
 		templateRoles.forEach(r -> defined.put(r.role(), r));
 		Map<String, Integer> counters = new LinkedHashMap<>();
@@ -365,11 +365,11 @@ public class DocumentService {
 		known.put("patient_name", patient.firstName() + " " + patient.lastName());
 		known.put("patient_document", (patient.documentType() == null ? "" : patient.documentType() + " ") + patient.documentNumber());
 		known.put("patient_birth_date", patient.birthDate().toString());
-		known.put("patient_age", String.valueOf(Period.between(patient.birthDate(), LocalDate.now()).getYears()));
+		known.put("patient_age", String.valueOf(Period.between(patient.birthDate(), representation.today()).getYears()));
 		if (patient.phone() != null) {
 			known.put("patient_phone", patient.phone());
 		}
-		known.put("document_date", LocalDate.now().toString());
+		known.put("document_date", representation.today().toString());
 		if (patient.address() != null) {
 			known.put("patient_address", patient.address());
 		}
@@ -1023,8 +1023,8 @@ public class DocumentService {
 		}
 	}
 
-	private static void requireIssuable(VersionInfo version) {
-		LocalDate today = LocalDate.now();
+	private void requireIssuable(VersionInfo version) {
+		LocalDate today = representation.today();
 		if (!version.templateActive()) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "La plantilla está desactivada.");
 		}

@@ -7,6 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -131,6 +134,29 @@ class DocumentIssuanceIntegrationTest extends DocumentTestSupport {
 				+ "\"participants\":" + participants(patientParticipant()) + declared + "}").andExpect(status().isCreated());
 		// Without declared services the dentist can still issue an ad-hoc document.
 		createDocument(dentist, patient, outside, participants(patientParticipant()), 201);
+	}
+
+	@Test
+	void theOfferedDocumentDateIsTheClinicsDayNotTheServers() throws Exception {
+		Actor dentist = actor("DENTIST");
+		String fields = """
+				{"fields":[
+				 {"key":"document_date","label":"Fecha","type":"DATE","required":false,"source":"MANUAL"}
+				]}""";
+		String template = approvedTemplate(dentist, "ISS_DATE", fields, SIGNERS_PATIENT_ONLY, "DIENTE");
+		UUID patient = patient(LocalDate.now().minusYears(35));
+		String original = jdbc.sql("select timezone from clinic").query(String.class).single();
+		// The server runs in UTC: pick a zone whose calendar day differs from the UTC one right now.
+		ZoneId zone = ZoneId.of(OffsetDateTime.now(ZoneOffset.UTC).getHour() < 12 ? "Etc/GMT+12" : "Pacific/Kiritimati");
+		jdbc.sql("update clinic set timezone = :zone").param("zone", zone.getId()).update();
+		try {
+			LocalDate before = LocalDate.now(zone);
+			JsonNode draft = createDocument(dentist, patient, template, participants(patientParticipant()), 201);
+			assertThat(LocalDate.parse(draft.get("fieldValues").get("document_date").asString()))
+					.isBetween(before, LocalDate.now(zone));
+		} finally {
+			jdbc.sql("update clinic set timezone = :zone").param("zone", original).update();
+		}
 	}
 
 	@Test
