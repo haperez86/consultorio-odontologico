@@ -575,7 +575,7 @@ public class SigningService {
 				|| in.procedureText().length() > 300) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Indique la fecha y el procedimiento de la sesión.");
 		}
-		if (in.sessionDate().isAfter(LocalDate.now().plusDays(1))) {
+		if (in.sessionDate().isAfter(representation.today().plusDays(1))) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "La fecha de la sesión no puede ser futura.");
 		}
 		tx.executeWithoutResult(status -> {

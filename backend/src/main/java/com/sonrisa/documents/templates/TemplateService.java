@@ -117,9 +117,12 @@ public class TemplateService {
 	private final TransactionTemplate tx;
 	private final TransactionTemplate independentTx;
 	private final TemplateFidelityService fidelity;
+	private final com.sonrisa.clinic.application.ClinicService clinic;
 
 	TemplateService(TemplateRepository repository, FileService files, AuditService audit, FieldManifest manifest,
-			JsonMapper json, PlatformTransactionManager transactionManager, TemplateFidelityService fidelity) {
+			JsonMapper json, PlatformTransactionManager transactionManager, TemplateFidelityService fidelity,
+			com.sonrisa.clinic.application.ClinicService clinic) {
+		this.clinic = clinic;
 		this.fidelity = fidelity;
 		this.repository = repository;
 		this.files = files;
@@ -466,11 +469,11 @@ public class TemplateService {
 		return template(actor, templateId);
 	}
 
-	private static void checkValidity(java.time.LocalDate from, java.time.LocalDate until) {
+	private void checkValidity(java.time.LocalDate from, java.time.LocalDate until) {
 		if (from != null && until != null && until.isBefore(from)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "La vigencia termina antes de empezar.");
 		}
-		if (until != null && until.isBefore(java.time.LocalDate.now())) {
+		if (until != null && until.isBefore(clinic.today())) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "La vigencia ya terminó; indique una fecha futura.");
 		}
 	}

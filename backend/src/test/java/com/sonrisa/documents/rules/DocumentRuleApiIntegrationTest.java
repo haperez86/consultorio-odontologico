@@ -283,7 +283,7 @@ class DocumentRuleApiIntegrationTest extends AbstractIntegrationTest {
 		UUID adult = patient(LocalDate.now().minusYears(30));
 		assertThat(item(resolve(dentist, adult, serviceA), consent).get("issuable").asBoolean()).isTrue();
 
-		jdbc.sql("UPDATE document_template_version SET valid_until = CURRENT_DATE - 1 WHERE template_id = :t AND status = 'CURRENT'")
+		jdbc.sql("UPDATE document_template_version SET valid_until = CURRENT_DATE - 2 WHERE template_id = :t AND status = 'CURRENT'")
 				.param("t", consent).update();
 		jdbc.sql("UPDATE document_template_version SET valid_from = CURRENT_DATE + 30 WHERE template_id = :t AND status = 'CURRENT'")
 				.param("t", anesthesia).update();

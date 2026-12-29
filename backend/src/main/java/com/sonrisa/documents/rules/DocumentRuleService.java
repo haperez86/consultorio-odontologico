@@ -70,8 +70,12 @@ public class DocumentRuleService {
 	private final int minorAgeYears;
 	private final ClinicalGateway clinical;
 
+	private final com.sonrisa.clinic.application.ClinicService clinic;
+
 	DocumentRuleService(DocumentRuleRepository repository, AuditService audit, PlatformTransactionManager transactionManager,
-			ClinicalGateway clinical, @Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
+			ClinicalGateway clinical, com.sonrisa.clinic.application.ClinicService clinic,
+			@Value("${sonrisa.documents.minor-age-years:18}") int minorAgeYears) {
+		this.clinic = clinic;
 		this.repository = repository;
 		this.clinical = clinical;
 		this.audit = audit;
@@ -175,7 +179,7 @@ public class DocumentRuleService {
 		}
 		LocalDate birth = repository.birthDate(patientId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "El paciente no existe."));
-		boolean minor = Period.between(birth, LocalDate.now()).getYears() < minorAgeYears;
+		boolean minor = Period.between(birth, clinic.today()).getYears() < minorAgeYears;
 		var systemic = repository.hasSystemicCondition(patientId);
 		String systemicState = systemic.map(v -> v ? "YES" : "NO").orElse("UNKNOWN");
 
@@ -191,7 +195,7 @@ public class DocumentRuleService {
 			String level = rules.stream().map(ResolvedRule::level).min((a, b) -> LEVEL_ORDER.indexOf(a) - LEVEL_ORDER.indexOf(b))
 					.orElse(first.level());
 			boolean unconfirmed = "UNKNOWN".equals(systemicState) && rules.stream().allMatch(r -> "SYSTEMIC_CONDITION".equals(r.condition()));
-			LocalDate today = LocalDate.now();
+			LocalDate today = clinic.today();
 			String blocked = first.currentVersionId() == null ? "La plantilla no tiene una versión vigente aprobada."
 					: first.validFrom() != null && today.isBefore(first.validFrom()) ? "La versión vigente aún no entra en vigencia."
 					: first.validUntil() != null && today.isAfter(first.validUntil()) ? "La vigencia de la versión terminó."
@@ -229,7 +233,7 @@ public class DocumentRuleService {
 		List<ServiceConsent> services = new ArrayList<>();
 		if (!attended.isEmpty()) {
 			LocalDate birth = repository.birthDate(patientId).orElseThrow();
-			boolean minor = Period.between(birth, LocalDate.now()).getYears() < minorAgeYears;
+			boolean minor = Period.between(birth, clinic.today()).getYears() < minorAgeYears;
 			String systemicState = repository.hasSystemicCondition(patientId).map(v -> v ? "YES" : "NO").orElse("UNKNOWN");
 			List<ResolvedRule> consents = repository.activeRulesFor(attended.stream().map(s -> s.id()).toList()).stream()
 					.filter(r -> "PROCEDURE_CONSENT".equals(r.docClass())).toList();

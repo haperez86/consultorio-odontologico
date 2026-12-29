@@ -304,7 +304,8 @@ public class TemplateApiIntegrationTest extends AbstractIntegrationTest {
 		client.post(base + "/submit", null).andExpect(status().isOk());
 
 		// Validity must make sense; nothing is approved by a rejected request.
-		String past = java.time.LocalDate.now().minusDays(1).toString();
+		// Two days back: the clinic's day can trail the JVM's UTC day by one.
+		String past = java.time.LocalDate.now().minusDays(2).toString();
 		String from = java.time.LocalDate.now().toString();
 		String until = java.time.LocalDate.now().plusYears(1).toString();
 		client.post(base + "/approve", "{\"signersConfirmed\":true,\"validUntil\":\"" + past + "\"}").andExpect(status().isBadRequest());

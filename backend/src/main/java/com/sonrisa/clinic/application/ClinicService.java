@@ -1,5 +1,6 @@
 package com.sonrisa.clinic.application;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,10 +34,18 @@ public class ClinicService {
 
 	private final ClinicRepository repository;
 	private final AuditService audit;
+	private final Clock clock;
 
-	ClinicService(ClinicRepository repository, AuditService audit) {
+	ClinicService(ClinicRepository repository, AuditService audit, Clock clock) {
 		this.repository = repository;
 		this.audit = audit;
+		this.clock = clock;
+	}
+
+	/** The calendar day at the clinic. The server runs in UTC, so {@code LocalDate.now()} is wrong in the evening. */
+	@Transactional(readOnly = true)
+	public java.time.LocalDate today() {
+		return java.time.LocalDate.now(clock.withZone(zone()));
 	}
 
 	@Transactional(readOnly = true)
