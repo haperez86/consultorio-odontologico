@@ -185,10 +185,21 @@ export class DocumentDetailPage implements OnDestroy {
   );
   /** Labels of fields holding data that the format has no place to print. */
   protected readonly unprinted = computed(() =>
-    (this.doc()?.fields ?? [])
-      .filter((f) => f.printed === false && !this.isEmpty(this.values()[f.key]))
-      // The witness blanks are labelled just «Nombre» and «Documento» in the formats.
-      .map((f) => (f.key.startsWith('witness_') ? `${f.label} del testigo` : f.label)),
+    this.unprintedFields()
+      .filter((f) => !f.key.startsWith('witness_'))
+      .map((f) => f.label),
+  );
+  /** The witness blanks are filled from the registered signer, never from what is typed in the draft. */
+  protected readonly witnessNote = computed(() => {
+    if (!this.unprintedFields().some((f) => f.key.startsWith('witness_'))) {
+      return null;
+    }
+    return (this.doc()?.participants ?? []).some((p) => p.role === 'WITNESS')
+      ? 'En el PDF, los datos del testigo salen del firmante registrado, no de lo escrito aquí.'
+      : 'El testigo escrito aquí no saldrá en el PDF. Para imprimirlo, crea el documento marcando «Incluir testigo».';
+  });
+  private readonly unprintedFields = computed(() =>
+    (this.doc()?.fields ?? []).filter((f) => f.printed === false && !this.isEmpty(this.values()[f.key])),
   );
   protected readonly selections = computed(() => this.doc()?.selections ?? []);
   protected readonly selectionsPending = computed(() => this.selections().some((g) => g.required && g.confirmed.length === 0));

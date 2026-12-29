@@ -30,4 +30,20 @@ describe('Datos capturados que el formato no imprime', () => {
     await app.press('Emitir documento');
     expect(app.el.querySelector('[data-testid="unprinted-confirm"]')?.textContent).toContain('Diagnóstico ficticio');
   });
+
+  it('dice cómo imprimir el testigo, que sale del firmante y no de lo escrito', async () => {
+    const app = new FullApp({
+      [DOC]: { ...draft, fieldValues: { witness_name: 'Testigo ficticio' }, fields: [field('witness_name', 'Nombre', false)] },
+      [`${DOC}/clinical-values`]: { applies: false, ready: false, missing: [], values: [], snapshot: null },
+      '/api/patient-documents': [],
+    });
+    await app.open(['patient:read', 'document:read', 'document:issue'], '/pacientes/p1/documentos', '/pacientes/p1/documentos/d1');
+    const notice = () => app.el.querySelector('[data-testid="witness-note"]')?.textContent ?? '';
+
+    expect(notice()).toContain('Incluir testigo');
+    expect(app.el.querySelector('[data-testid="unprinted"]')).toBeNull();
+
+    await app.press('Emitir documento');
+    expect(app.el.querySelector('[data-testid="witness-note-confirm"]')?.textContent).toContain('Incluir testigo');
+  });
 });

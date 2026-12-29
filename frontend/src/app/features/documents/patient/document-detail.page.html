@@ -285,6 +285,9 @@
                   Estos datos no saldrán en el PDF, porque el formato no tiene dónde imprimirlos: {{ unprinted().join(', ') }}.
                 </p>
               }
+              @if (witnessNote(); as note) {
+                <p class="sn-alert" role="alert" data-testid="witness-note">{{ note }}</p>
+              }
               @if (selectionsPending()) {
                 <p class="sn-alert" role="alert">Faltan selecciones clínicas por confirmar para poder emitir.</p>
               }
@@ -432,6 +435,9 @@
               <p class="sn-alert" data-testid="unprinted-confirm">
                 No saldrán en el PDF: {{ unprinted().join(', ') }}. Si deben constar en el consentimiento, escríbelos a mano antes de firmar.
               </p>
+            }
+            @if (witnessNote(); as note) {
+              <p class="sn-alert" data-testid="witness-note-confirm">{{ note }}</p>
             }
             <sn-sticky-actions>
               <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
