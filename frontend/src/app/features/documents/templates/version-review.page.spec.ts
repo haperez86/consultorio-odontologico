@@ -155,6 +155,38 @@ describe('VersionReviewPage', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Firmantes guardados.');
   });
 
+  it('permite agregar y quitar firmantes cuando el importador no detecta lugares de firma', () => {
+    const { el, fixture, button } = setup(['template:manage'], { ...detail(), suggestedSigners: [] });
+    const pick = (role: string) => {
+      const select = el.querySelector<HTMLSelectElement>('#s-add')!;
+      select.value = role;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      button('Agregar firmante')!.click();
+      fixture.detectChanges();
+    };
+
+    pick('PATIENT');
+    pick('WITNESS');
+    button('Quitar Testigo')!.click();
+    fixture.detectChanges();
+    const decision = el.querySelector<HTMLSelectElement>('#s-dec-0')!;
+    expect(decision.value).toBe('');
+    decision.value = 'required';
+    decision.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    button('Guardar firmantes')!.click();
+
+    const req = http.expectOne(`${URL}/signers`);
+    expect(req.request.body).toEqual({ signers: [{ role: 'PATIENT', required: true }] });
+    req.flush(detail({ signers: [{ role: 'PATIENT', required: true, position: 1 }] }));
+  });
+
+  it('no deja enviar a revisión una versión sin firmantes', () => {
+    const { button } = setup(['template:manage'], { ...detail(), suggestedSigners: [] });
+    expect(button('Enviar a revisión')!.disabled).toBe(true);
+  });
+
   it('guarda campos editados con opciones y conserva anchor y clave', () => {
     const { el, fixture, button } = setup(['template:manage']);
     const label = el.querySelector<HTMLInputElement>('#f-label-0')!;

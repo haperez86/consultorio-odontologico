@@ -407,6 +407,10 @@ public class TemplateService {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
 					"Hay lugares de firma sin rol definido: " + String.join(", ", undecided) + ".");
 		}
+		if (decided.isEmpty()) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+					"La versión no tiene firmantes: devuélvela a borrador y agrega quién firma.");
+		}
 		requireAreasForRequiredSigners(templateId, version);
 		fidelity.requireIntact(versionId, id -> readStored(actor, id));
 		tx.executeWithoutResult(status -> {

@@ -230,6 +230,9 @@
                     <option value="optional" [selected]="s.decision === 'optional'">Opcional</option>
                   </select>
                 </div>
+                @if (editable() && !s.caption) {
+                  <button type="button" class="sn-btn sn-btn--ghost sn-btn--sm" (click)="removeSigner(i)">Quitar {{ roleLabel[s.role] }}</button>
+                }
               </li>
             }
           </ul>
@@ -241,6 +244,20 @@
               <button type="button" class="sn-btn sn-btn--ghost" [disabled]="busy()" (click)="saveSigners()">Guardar firmantes</button>
             </div>
           }
+        }
+        @if (editable() && missingRoles().length > 0) {
+          <div class="sn-field">
+            <label for="s-add">Agregar un firmante que no se detectó</label>
+            <select id="s-add" [value]="newSignerRole()" (change)="newSignerRole.set($any($event.target).value)">
+              <option value="">Selecciona un rol…</option>
+              @for (role of missingRoles(); track role) {
+                <option [value]="role">{{ roleLabel[role] }}</option>
+              }
+            </select>
+          </div>
+          <div class="section-actions">
+            <button type="button" class="sn-btn sn-btn--ghost" [disabled]="!newSignerRole()" (click)="addSigner()">Agregar firmante</button>
+          </div>
         }
       </section>
 

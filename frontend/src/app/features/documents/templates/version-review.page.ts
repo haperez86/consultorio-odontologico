@@ -105,6 +105,10 @@ export class VersionReviewPage implements OnInit {
   protected readonly fieldRows = signal<FieldRow[]>([]);
   protected readonly signerRows = signal<SignerRow[]>([]);
   protected readonly dirty = signal(false);
+  protected readonly newSignerRole = signal('');
+  protected readonly missingRoles = computed(() =>
+    (Object.keys(ROLE_LABEL) as SignerRole[]).filter((role) => !this.signerRows().some((r) => r.role === role)),
+  );
 
   protected readonly message = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
@@ -304,6 +308,22 @@ export class VersionReviewPage implements OnInit {
     this.message.set('Campo descartado del borrador. Pulsa «Guardar campos» para conservar el cambio.');
   }
 
+  /** For formats where the importer found no signing place: the dentist adds who signs; nothing is preselected. */
+  protected addSigner(): void {
+    const role = this.newSignerRole() as SignerRole;
+    if (!this.missingRoles().includes(role)) {
+      return;
+    }
+    this.signerRows.update((rows) => [...rows, { role, caption: null, places: null, decision: '' }]);
+    this.newSignerRole.set('');
+    this.dirty.set(true);
+  }
+
+  protected removeSigner(index: number): void {
+    this.signerRows.update((rows) => rows.filter((_, i) => i !== index));
+    this.dirty.set(true);
+  }
+
   protected updateSigner(index: number, decision: string): void {
     this.signerRows.update((rows) => rows.map((r, i) => (i === index ? { ...r, decision: decision as SignerDecision } : r)));
     this.dirty.set(true);
@@ -375,7 +395,7 @@ export class VersionReviewPage implements OnInit {
     this.dialog.set(null);
   }
 
-  protected readonly canSubmitReview = computed(() => !this.dirty() && this.undecided() === 0);
+  protected readonly canSubmitReview = computed(() => !this.dirty() && this.signerRows().length > 0 && this.undecided() === 0);
   protected readonly canConfirmApprove = computed(() => this.signersConfirmed() && this.detail()?.contentIntact === true);
   protected readonly canConfirmReturn = computed(() => this.returnReason().trim().length > 0);
 

@@ -213,6 +213,38 @@ public class TemplateApiIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
+	void aFormatWithoutDetectedSigningPlacesIsNotApprovedUntilSomeoneIsAddedToSign() throws Exception {
+		ApiClient client = dentist();
+		JsonNode version = upload(client, "SYNTH_UNSIGNED", docxWithoutSigningPlace(), 201);
+		String base = path(version);
+		client.post(base + "/submit", null).andExpect(status().isOk());
+
+		client.post(base + "/approve", "{\"signersConfirmed\":true}").andExpect(status().isUnprocessableEntity());
+
+		client.post(base + "/return", "{\"reason\":\"Sin firmantes\"}").andExpect(status().isOk());
+		// Optional here: a required signer also needs a signature area in the field map, which this format lacks.
+		client.put(base + "/signers", "{\"signers\":[{\"role\":\"PATIENT\",\"required\":false}]}").andExpect(status().isOk());
+		client.post(base + "/submit", null).andExpect(status().isOk());
+		client.post(base + "/approve", "{\"signersConfirmed\":true}").andExpect(status().isOk());
+	}
+
+	private static byte[] docxWithoutSigningPlace() throws Exception {
+		String document = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document " + NS + "><w:body>"
+				+ paragraph("Documento sintetico sin lugar de firma") + "</w:body></w:document>";
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(out)) {
+			zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
+			zip.write("<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"
+					.getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+			zip.putNextEntry(new ZipEntry("word/document.xml"));
+			zip.write(document.getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		return out.toByteArray();
+	}
+
+	@Test
 	void reviewWorkflowRequiresDecidedSignersAndFreezesTheApprovedVersion() throws Exception {
 		ApiClient client = dentist();
 		JsonNode v1 = upload(client, "SYNTH_FLOW", syntheticDocx(""), 201);
