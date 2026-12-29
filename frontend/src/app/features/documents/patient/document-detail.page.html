@@ -280,6 +280,11 @@
 
           @if (isDraft() && perms().issue) {
             <div class="sn-row-actions bar">
+              @if (unprinted().length > 0) {
+                <p class="sn-alert" role="alert" data-testid="unprinted">
+                  Estos datos no saldrán en el PDF, porque el formato no tiene dónde imprimirlos: {{ unprinted().join(', ') }}.
+                </p>
+              }
               @if (selectionsPending()) {
                 <p class="sn-alert" role="alert">Faltan selecciones clínicas por confirmar para poder emitir.</p>
               }
@@ -423,6 +428,11 @@
         @case ('issue') {
           <sn-sheet heading="Emitir documento" (closed)="dialog.set(null)">
             <p>Se generará el PDF con los datos actuales y el documento <strong>no podrá modificarse</strong>. Quedará pendiente de firma.</p>
+            @if (unprinted().length > 0) {
+              <p class="sn-alert" data-testid="unprinted-confirm">
+                No saldrán en el PDF: {{ unprinted().join(', ') }}. Si deben constar en el consentimiento, escríbelos a mano antes de firmar.
+              </p>
+            }
             <sn-sticky-actions>
               <button type="button" class="sn-btn sn-btn--ghost" (click)="dialog.set(null)">Cancelar</button>
               <button type="button" class="sn-btn sn-btn--gold" (click)="issue()">Emitir</button>

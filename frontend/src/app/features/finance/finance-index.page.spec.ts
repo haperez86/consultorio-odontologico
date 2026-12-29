@@ -38,6 +38,15 @@ describe('FinanceIndexPage', () => {
     expect(el.querySelector('a[href="/finanzas/laboratorios"]')).toBeNull();
   });
 
+  it('el subtítulo no menciona lo que la persona no puede ver', () => {
+    const sub = () => document.querySelector('.sn-page-head__sub')!.textContent!.trim();
+    render(['finance:read']);
+    expect(sub()).toBe('Cuentas de pacientes del consultorio.');
+    TestBed.resetTestingModule();
+    const el = render(['finance:read', 'finance:expense:read', 'finance:lab:read', 'finance:report:read']);
+    expect(el.querySelector('.sn-page-head__sub')!.textContent!.trim()).toBe('Cuentas de pacientes, gastos, laboratorios y reportes del consultorio.');
+  });
+
   it('enlaza a reportes solo con finance:report:read', () => {
     expect(render(['finance:read', 'finance:report:read']).querySelector('a[href="/finanzas/reportes"]')).not.toBeNull();
     TestBed.resetTestingModule();

@@ -208,6 +208,7 @@ class FidelityPdfService {
 				case "sign.witness.document" -> witness == null ? null : documentOf(witness);
 				// the free text of an "other" option is what the dentist typed and confirmed (stored under its dotted key)
 				case "record.number" -> snapshot.get("record_number");
+				case "document.date" -> dayMonthYear(snapshot.get("document_date"));
 				// V20: printed from the snapshot frozen with the document (the caller merges it into the values), never from the record
 				case "orthodontic_diagnosis", "skeletal_class", "molar_class", "involved_teeth", "estimated_treatment_time" -> snapshot.get(key);
 				default -> key.startsWith(SelectionRules.PREFIX) ? snapshot.get(key)
@@ -218,6 +219,33 @@ class FidelityPdfService {
 			}
 		}
 		return out;
+	}
+
+	private static String dayMonthYear(String isoDate) {
+		return isoDate == null || isoDate.isBlank() ? null : DATE.format(java.time.LocalDate.parse(isoDate));
+	}
+
+	/**
+	 * Draft keys whose captured value reaches the paper through this map. Anything else is stored but never printed. Signature
+	 * column and declarant data come from the registered participants, not from the draft.
+	 */
+	static java.util.Set<String> printedDraftKeys(FieldMapConfig config) {
+		java.util.Set<String> printed = new java.util.HashSet<>();
+		for (FieldSpec f : config.fields()) {
+			String key = f.key();
+			switch (key) {
+				case "professional.name", "sign.professional.name" -> printed.add("dentist_name");
+				case "professional.registry", "sign.professional.registry" -> printed.add("dentist_license");
+				case "professional.specialty" -> printed.add("professional_specialty");
+				case "professional.title" -> printed.add("professional_title");
+				default -> {
+					if (!key.startsWith("sign.") && !key.startsWith("declarant.")) {
+						printed.add(key.replace('.', '_'));
+					}
+				}
+			}
+		}
+		return printed;
 	}
 
 	private static String documentOf(ParticipantRow p) {

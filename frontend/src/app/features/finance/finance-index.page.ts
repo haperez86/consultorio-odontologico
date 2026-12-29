@@ -12,7 +12,7 @@ import { IconComponent } from '../../shared/ui/icon.component';
     <div class="sn-page-head">
       <div class="sn-page-head__title">
         <h1>Finanzas</h1>
-        <p class="sn-page-head__sub">Cuentas de pacientes, gastos, laboratorios y reportes del consultorio.</p>
+        <p class="sn-page-head__sub">{{ subtitle() }}</p>
       </div>
     </div>
 
@@ -110,5 +110,12 @@ export class FinanceIndexPage {
       labs: this.session.hasPermission('finance:lab:read'),
       reports: this.session.hasPermission('finance:report:read'),
     };
+  });
+  /** Names only the areas this session can open. */
+  protected readonly subtitle = computed(() => {
+    const p = this.perms();
+    const areas = ['Cuentas de pacientes', ...(p.expenses ? ['gastos'] : []), ...(p.labs ? ['laboratorios'] : []), ...(p.reports ? ['reportes'] : [])];
+    const list = areas.length > 1 ? `${areas.slice(0, -1).join(', ')} y ${areas.at(-1)}` : areas[0];
+    return `${list} del consultorio.`;
   });
 }

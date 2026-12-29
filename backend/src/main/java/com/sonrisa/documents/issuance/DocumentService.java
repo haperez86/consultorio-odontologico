@@ -115,7 +115,8 @@ public class DocumentService {
 	}
 
 	/** A field of the template version the document was issued from, so a form can be drawn without reading the template. */
-	public record FieldView(String key, String label, String type, boolean required, String source, JsonNode options) {
+	/** {@code printed} is false when the reviewed map of the format has no place for this field: its value never reaches the PDF. */
+	public record FieldView(String key, String label, String type, boolean required, String source, JsonNode options, boolean printed) {
 	}
 
 	public record SummaryView(UUID id, String status, String templateCode, String templateName, int versionNo,
@@ -754,6 +755,9 @@ public class DocumentService {
 				replaced.add(d.replacesId());
 			}
 		});
+		// Formats without a reviewed map are rendered from the structured content, which prints every field.
+		var printed = version.originalFileId() == null ? Optional.<java.util.Set<String>>empty()
+				: pdf.mapOf(version).map(FidelityPdfService::printedDraftKeys);
 		return new DocumentView(doc.id(), doc.patientId(), doc.status(), version.templateId(), version.templateCode(),
 				version.templateName(), version.versionNo(), doc.documentSetId(), doc.encounterId(), doc.treatmentItemId(),
 				doc.createdAt().toInstant(), instant(doc.issuedAt()), doc.unsignedSha(), doc.finalSha(), instant(doc.completedAt()),
@@ -767,7 +771,8 @@ public class DocumentService {
 				repository.sessionEntries(id).stream().map(s -> new SessionEntryView(s.id(), s.sessionDate(), s.procedure(),
 						s.toothCode(), s.wireText(), s.correctsId(), s.signatureFileId() != null)).toList(),
 				repository.fields(doc.templateVersionId()).stream().map(f -> new FieldView(f.key(), f.label(), f.type(), f.required(),
-						f.source(), f.optionsJson() == null ? null : json.readTree(f.optionsJson()))).toList(),
+						f.source(), f.optionsJson() == null ? null : json.readTree(f.optionsJson()),
+						printed.map(keys -> keys.contains(f.key())).orElse(true))).toList(),
 				selectionViews(doc, version), repository.filledCopy(id).map(c -> c.sha256()).orElse(null));
 	}
 

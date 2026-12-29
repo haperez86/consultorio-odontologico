@@ -183,6 +183,10 @@ export class DocumentDetailPage implements OnDestroy {
   protected readonly requiredMissing = computed(() =>
     this.editableFields().some((f) => f.required && this.isEmpty(this.values()[f.key])),
   );
+  /** Labels of fields holding data that the format has no place to print. */
+  protected readonly unprinted = computed(() =>
+    (this.doc()?.fields ?? []).filter((f) => f.printed === false && !this.isEmpty(this.values()[f.key])).map((f) => f.label),
+  );
   protected readonly selections = computed(() => this.doc()?.selections ?? []);
   protected readonly selectionsPending = computed(() => this.selections().some((g) => g.required && g.confirmed.length === 0));
 

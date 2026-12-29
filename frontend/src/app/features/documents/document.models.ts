@@ -301,6 +301,8 @@ export interface DocumentFieldView {
   required: boolean;
   source: string;
   options: string[] | null;
+  /** False when the format has no place for this field, so its value never reaches the PDF. */
+  printed?: boolean;
 }
 
 export interface SelectionOptionView {
