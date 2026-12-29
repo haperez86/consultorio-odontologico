@@ -185,7 +185,10 @@ export class DocumentDetailPage implements OnDestroy {
   );
   /** Labels of fields holding data that the format has no place to print. */
   protected readonly unprinted = computed(() =>
-    (this.doc()?.fields ?? []).filter((f) => f.printed === false && !this.isEmpty(this.values()[f.key])).map((f) => f.label),
+    (this.doc()?.fields ?? [])
+      .filter((f) => f.printed === false && !this.isEmpty(this.values()[f.key]))
+      // The witness blanks are labelled just «Nombre» and «Documento» in the formats.
+      .map((f) => (f.key.startsWith('witness_') ? `${f.label} del testigo` : f.label)),
   );
   protected readonly selections = computed(() => this.doc()?.selections ?? []);
   protected readonly selectionsPending = computed(() => this.selections().some((g) => g.required && g.confirmed.length === 0));
