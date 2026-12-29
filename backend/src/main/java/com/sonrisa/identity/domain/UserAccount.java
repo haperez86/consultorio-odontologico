@@ -6,6 +6,8 @@ import java.util.UUID;
 /** Persisted user without roles. {@code passwordHash} must never leave the identity module. */
 public record UserAccount(
 		UUID id,
+		String username,
+		/** Contact data only; may be null. */
 		String email,
 		String displayName,
 		String passwordHash,
@@ -22,6 +24,6 @@ public record UserAccount(
 
 	@Override
 	public String toString() {
-		return "UserAccount[id=" + id + ", email=" + email + "]";
+		return "UserAccount[id=" + id + ", username=" + username + "]";
 	}
 }

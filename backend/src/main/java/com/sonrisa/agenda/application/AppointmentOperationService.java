@@ -124,7 +124,7 @@ public class AppointmentOperationService {
 	/** Called once the refused request has rolled back. Identifiers only, never the content. */
 	@Transactional
 	public void auditMismatch(SonrisaUserDetails actor, UUID key) {
-		audit.record(AuditEventType.APPOINTMENT_CREATED, AuditOutcome.FAILURE, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.APPOINTMENT_CREATED, AuditOutcome.FAILURE, actor.id(), actor.username(), null,
 				Map.of("code", MISMATCH, "key", key.toString()));
 	}
 

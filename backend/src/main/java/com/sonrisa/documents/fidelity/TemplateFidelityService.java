@@ -224,7 +224,7 @@ public class TemplateFidelityService {
 			details.put("basePdfSha256", baseSha);
 			details.put("replaced", previous.isPresent());
 			previous.ifPresent(p -> details.put("previousFieldmapSha256", p.fieldmapSha256()));
-			audit.record(AuditEventType.TEMPLATE_FIDELITY_ATTACHED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+			audit.record(AuditEventType.TEMPLATE_FIDELITY_ATTACHED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 		});
 	}
 
@@ -272,7 +272,7 @@ public class TemplateFidelityService {
 
 	public void auditVerified(SonrisaUserDetails actor, UUID templateId, UUID versionId, boolean ok) {
 		tx.executeWithoutResult(status -> audit.record(AuditEventType.TEMPLATE_FIDELITY_VERIFIED, ok ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE,
-				actor.id(), actor.email(), null, Map.of("templateId", templateId, "versionId", versionId)));
+				actor.id(), actor.username(), null, Map.of("templateId", templateId, "versionId", versionId)));
 	}
 
 	// ---- helpers ---------------------------------------------------------------------------------------------------
@@ -340,7 +340,7 @@ public class TemplateFidelityService {
 
 	private void rejected(SonrisaUserDetails actor, UUID templateId, UUID versionId, String reason) {
 		tx.executeWithoutResult(status -> audit.record(AuditEventType.TEMPLATE_FIDELITY_REJECTED, AuditOutcome.FAILURE, actor.id(),
-				actor.email(), null, Map.of("templateId", templateId, "versionId", versionId, "reason", reason)));
+				actor.username(), null, Map.of("templateId", templateId, "versionId", versionId, "reason", reason)));
 	}
 
 	private static ApiException integrity(String message) {

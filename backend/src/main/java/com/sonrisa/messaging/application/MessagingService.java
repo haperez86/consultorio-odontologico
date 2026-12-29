@@ -188,7 +188,7 @@ public class MessagingService {
 			repository.updateConnectionCheck(status, null, null, null, now);
 		}
 		audit.record(AuditEventType.MESSAGING_CONNECTION_CHANGED, error == null ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE,
-				actor.id(), actor.email(), null, Map.of("provider", ProviderKind.WHATSAPP_CLOUD.name(), "status", status));
+				actor.id(), actor.username(), null, Map.of("provider", ProviderKind.WHATSAPP_CLOUD.name(), "status", status));
 		return view(repository.connection(), error);
 	}
 
@@ -221,7 +221,7 @@ public class MessagingService {
 		catch (MetaGraphClient.MetaApiException ex) {
 			throw new ApiException(HttpStatus.BAD_GATEWAY, "No se pudo consultar las plantillas en Meta (" + ex.internalCode() + ").");
 		}
-		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				Map.of("templatesSynced", updated));
 		return updated;
 	}
@@ -242,7 +242,7 @@ public class MessagingService {
 		repository.updateConnection(command.provider(), status, phone, blankToNull(command.displayName()), waba,
 				phoneNumberId, actor.id());
 		// Never audit values that could identify the account: only what changed in kind.
-		audit.record(AuditEventType.MESSAGING_CONNECTION_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.MESSAGING_CONNECTION_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				Map.of("provider", command.provider().name(), "status", status));
 		return connection();
 	}
@@ -294,7 +294,7 @@ public class MessagingService {
 		details.put("reminderFollowupLeadMinutes", next.reminderFollowupLeadMinutes());
 		details.put("confirmationWindowMinutes", next.confirmationWindowMinutes());
 		details.put("noResponseAction", next.noResponseAction().name());
-		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.MESSAGING_SETTINGS_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				details);
 		return next;
 	}
@@ -483,7 +483,7 @@ public class MessagingService {
 		boolean uncertain = m.status() == MessageStatus.FAILED && SendResult.OUTCOME_UNKNOWN.equals(m.errorCode());
 		if (uncertain && !confirmUncertain) {
 			// The warning itself is audited (this transaction is kept despite the 409, see noRollbackFor).
-			audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.FAILURE, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.FAILURE, actor.id(), actor.username(), null,
 					retryDetails(id, m, true, false));
 			throw new ApiException(HttpStatus.CONFLICT, UNCERTAIN_RETRY_WARNING);
 		}
@@ -494,7 +494,7 @@ public class MessagingService {
 		repository.addHistory(id, MessageStatus.PENDING.name(), uncertain
 				? "Reintento manual confirmado por la persona administradora: Meta pudo haber recibido el mensaje y el reenvío puede generar un duplicado"
 				: "Reintento manual", now);
-		audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.MESSAGE_RETRY_REQUESTED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				retryDetails(id, m, uncertain, uncertain));
 		return message(id);
 	}
@@ -523,7 +523,7 @@ public class MessagingService {
 			throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden cancelar mensajes pendientes.");
 		}
 		repository.addHistory(id, MessageStatus.CANCELLED.name(), "Cancelado manualmente", now);
-		audit.record(AuditEventType.MESSAGE_CANCELLED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.MESSAGE_CANCELLED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				Map.of("messageId", id.toString(), "reason", "MANUAL"));
 		return message(id);
 	}

@@ -98,7 +98,7 @@ public class DocumentDeliveryService {
 		if (fileId == null) {
 			throw new ApiException(HttpStatus.CONFLICT, wantsFinal ? "El documento aún no tiene PDF firmado." : "El documento aún no fue emitido.");
 		}
-		VerifiedDownload stream = files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL);
+		VerifiedDownload stream = files.open(DocumentPdfService.internalActor(actor.id(), actor.username()), fileId, DocumentPdfService.INTERNAL);
 		return new Delivery(stream, wantsFinal ? FINAL : ISSUED, documentId);
 	}
 
@@ -114,7 +114,7 @@ public class DocumentDeliveryService {
 				|| !copy.sha256().equals(doc.unsignedSha())) {
 			throw new ApiException(HttpStatus.CONFLICT, "La copia diligenciada no coincide con el documento emitido. No se entrega.");
 		}
-		return new Delivery(files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), copy.fileId(), DocumentPdfService.INTERNAL),
+		return new Delivery(files.open(DocumentPdfService.internalActor(actor.id(), actor.username()), copy.fileId(), DocumentPdfService.INTERNAL),
 				FILLED, documentId);
 	}
 
@@ -126,7 +126,7 @@ public class DocumentDeliveryService {
 		if (fileId == null) {
 			throw new ApiException(HttpStatus.CONFLICT, "La plantilla de este documento no conserva un original.");
 		}
-		return new Delivery(files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL),
+		return new Delivery(files.open(DocumentPdfService.internalActor(actor.id(), actor.username()), fileId, DocumentPdfService.INTERNAL),
 				ORIGINAL, documentId);
 	}
 
@@ -136,14 +136,14 @@ public class DocumentDeliveryService {
 	 */
 	public void viewed(SonrisaUserDetails actor, Delivery delivery) {
 		tx.executeWithoutResult(status -> audit.record(AuditEventType.DOCUMENT_VIEWED, AuditOutcome.SUCCESS, actor.id(),
-				actor.email(), null, Map.of("documentId", delivery.documentId(), "file", delivery.kind())));
+				actor.username(), null, Map.of("documentId", delivery.documentId(), "file", delivery.kind())));
 	}
 
 	/** Records the download after the last byte went out and the hash was confirmed. */
 	public void downloaded(SonrisaUserDetails actor, Delivery delivery) {
 		tx.executeWithoutResult(status -> {
 			repository.insertEvent(delivery.documentId(), null, "DOWNLOADED", actor.id(), "{\"file\":\"" + delivery.kind() + "\"}");
-			audit.record(AuditEventType.DOCUMENT_DOWNLOADED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_DOWNLOADED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", delivery.documentId(), "file", delivery.kind()));
 		});
 	}
@@ -166,14 +166,14 @@ public class DocumentDeliveryService {
 				: check(actor, ORIGINAL, version.originalFileId(), hashes.originalSha256(), problems, "TEMPLATE_ORIGINAL_DOCX");
 		// A PDF of the fidelity path records which original it was made from; it must be the one of this version.
 		if (issued != null && issued.valid()) {
-			String madeFrom = FidelityPdfService.provenance(pdfs.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.email())))
+			String madeFrom = FidelityPdfService.provenance(pdfs.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.username())))
 					.get(FidelityPdfService.ORIGINAL_KEY);
 			if (madeFrom != null && !madeFrom.equals(hashes.originalSha256())) {
 				problems.add("ISSUED_PDF_NOT_MADE_FROM_THIS_TEMPLATE_ORIGINAL");
 			}
 			// V18: the map and base PDF frozen with the document are the ones recorded inside its issued PDF
 			var frozen = repository.frozenAssets(documentId);
-			var made = FidelityPdfService.provenance(pdfs.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.email())));
+			var made = FidelityPdfService.provenance(pdfs.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.username())));
 			if (frozen.fieldmapSha256() != null && !frozen.fieldmapSha256().equals(made.get(FidelityPdfService.MAP_KEY))) {
 				problems.add("ISSUED_PDF_NOT_MADE_WITH_FROZEN_FIELD_MAP");
 			}
@@ -236,7 +236,7 @@ public class DocumentDeliveryService {
 			detail.put("valid", valid);
 			detail.put("problems", problems);
 			repository.insertEvent(documentId, null, "VERIFIED", actor.id(), json.writeValueAsString(detail));
-			audit.record(AuditEventType.DOCUMENT_VERIFIED, valid ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_VERIFIED, valid ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE, actor.id(), actor.username(), null,
 					Map.of("documentId", documentId, "valid", valid, "problemCount", problems.size()));
 		});
 		return result;
@@ -257,7 +257,7 @@ public class DocumentDeliveryService {
 			problems.add(code + "_HASH_DIFFERS_FROM_DOCUMENT");
 		}
 		String actual = "OK";
-		try (VerifiedDownload ignored = files.open(DocumentPdfService.internalActor(actor.id(), actor.email()), fileId, DocumentPdfService.INTERNAL)) {
+		try (VerifiedDownload ignored = files.open(DocumentPdfService.internalActor(actor.id(), actor.username()), fileId, DocumentPdfService.INTERNAL)) {
 			// Opening verifies size and SHA-256 against the registry; nothing else to do.
 		}
 		catch (ApiException | java.io.IOException ex) {

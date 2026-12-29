@@ -159,7 +159,7 @@ public class CatalogService {
 		if (changed != null) {
 			details.put("changedFields", changed);
 		}
-		audit.record(AuditEventType.SERVICE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+		audit.record(AuditEventType.SERVICE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 	}
 
 	private static void compare(List<String> changed, String field, Object before, Object after) {

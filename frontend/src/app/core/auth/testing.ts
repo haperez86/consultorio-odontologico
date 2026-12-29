@@ -7,7 +7,7 @@ import { AuthenticatedUser } from './auth.models';
 export function fakeUser(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
   return {
     id: 1,
-    email: 'usuario.prueba@example.test',
+    username: 'usuario.prueba@example.test',
     displayName: 'Usuario de Prueba',
     roles: ['ASSISTANT'],
     permissions: ['clinic:read'],
@@ -20,6 +20,6 @@ export function fakeUser(overrides: Partial<AuthenticatedUser> = {}): Authentica
 export function signInWith(permissions: string[]): void {
   const session = TestBed.inject(SessionService);
   const http = TestBed.inject(HttpTestingController);
-  session.login({ email: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
+  session.login({ username: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
   http.expectOne('/api/auth/login').flush(fakeUser({ permissions }));
 }

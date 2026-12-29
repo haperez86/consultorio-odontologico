@@ -76,7 +76,7 @@ public class ClinicService {
 		compare(changed, "accentColor", before.accentColor(), requested.accentColor());
 		compare(changed, "timezone", before.timezone(), requested.timezone());
 		if (!changed.isEmpty()) {
-			audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("area", "clinic", "changedFields", changed));
 		}
 		return get();
@@ -106,7 +106,7 @@ public class ClinicService {
 		}
 		if (!ranges.equals(repository.findOpeningHours())) {
 			repository.replaceOpeningHours(ranges);
-			audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("area", "clinic", "changedFields", List.of("openingHours")));
 		}
 		return ranges;
@@ -196,7 +196,7 @@ public class ClinicService {
 		if (changed != null) {
 			details.put("changedFields", changed);
 		}
-		audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+		audit.record(AuditEventType.CLINIC_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 	}
 
 	private static void compare(List<String> changed, String field, Object before, Object after) {

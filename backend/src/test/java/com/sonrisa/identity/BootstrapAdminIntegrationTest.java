@@ -32,7 +32,7 @@ class BootstrapAdminIntegrationTest extends AbstractIntegrationTest {
 		assertThat(jdbc.sql("SELECT role_code FROM app_user_role").query(String.class).list())
 				.containsExactly("ADMIN");
 
-		client().login("initial.admin@example.test", BOOTSTRAP_PASSWORD)
+		client().login("initial.admin", BOOTSTRAP_PASSWORD)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.roles[0]").value("ADMIN"))
 				.andExpect(jsonPath("$.mustChangePassword").value(true));

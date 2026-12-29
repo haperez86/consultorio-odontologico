@@ -43,11 +43,11 @@ public record SonrisaProperties(
 	}
 
 	/** Initial administrator. The password must never be logged or printed. */
-	public record Bootstrap(@DefaultValue("") String adminEmail, @DefaultValue("") String adminPassword) {
+	public record Bootstrap(@DefaultValue("") String adminUsername, @DefaultValue("") String adminEmail, @DefaultValue("") String adminPassword) {
 
 		@Override
 		public String toString() {
-			return "Bootstrap[adminEmail=" + adminEmail + ", adminPassword=<redacted>]";
+			return "Bootstrap[adminUsername=" + adminUsername + ", adminEmail=" + adminEmail + ", adminPassword=<redacted>]";
 		}
 	}
 }

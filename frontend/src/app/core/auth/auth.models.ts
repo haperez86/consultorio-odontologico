@@ -1,7 +1,7 @@
 /** Contrato de API F0: respuesta de login y /api/auth/me. */
 export interface AuthenticatedUser {
   id: number | string;
-  email: string;
+  username: string;
   displayName: string;
   roles: string[];
   permissions: string[];
@@ -9,7 +9,7 @@ export interface AuthenticatedUser {
 }
 
 export interface LoginRequest {
-  email: string;
+  username: string;
   password: string;
 }
 

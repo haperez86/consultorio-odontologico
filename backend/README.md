@@ -24,9 +24,11 @@ SONRISA_DB_USER=
 SONRISA_DB_PASSWORD=
 ```
 
-Optional (initial administrator; only used when the `app_user` table is empty, never logged):
+Optional (initial administrator; only used when the `app_user` table is empty, never logged). Without
+`SONRISA_BOOTSTRAP_ADMIN_USERNAME` the username is the part of the email before `@`.
 
 ```properties
+SONRISA_BOOTSTRAP_ADMIN_USERNAME=
 SONRISA_BOOTSTRAP_ADMIN_EMAIL=
 SONRISA_BOOTSTRAP_ADMIN_PASSWORD=
 ```
@@ -48,10 +50,13 @@ Time zone: instants are stored as `timestamptz` and handled in UTC.
   including login. Call any `GET` (for example `GET /api/public/branding`) first to receive the cookie.
 - Default deny: only routes declared in `SecurityConfig` are reachable; permissions (`user:read`, `user:manage`,
   `role:read`, `clinic:read`, `clinic:update`, `audit:read`) are enforced with `@PreAuthorize`.
-- Login errors are generic (`401`, "Correo o contraseña incorrectos."). Accounts lock for `lock-duration`
+- People sign in with a username: 3 to 40 characters (`a-z`, `0-9`, `.`, `-`, `_`), stored in lower case and unique.
+  The email is optional contact data and cannot be used to sign in. An administrator assigns the username and may
+  change it (audited; the account's sessions end).
+- Login errors are generic (`401`, "Usuario o contraseña incorrectos."). Accounts lock for `lock-duration`
   after `max-failed-attempts` consecutive failures.
 - Password policy: at least 12 characters (configurable), at most 72 bytes (BCrypt), at least one letter and one
-  digit, different from the email. Hashes use BCrypt.
+  digit, different from the username. Hashes use BCrypt.
 - A user with a temporary password (`mustChangePassword`) can only call `/api/auth/me`, `/api/auth/change-password`
   and `/api/auth/logout` until the password is changed.
 - Nobody changes their own roles, and no account holds ADMIN and DENTIST together (administration and clinical work use
@@ -59,35 +64,36 @@ Time zone: instants are stored as `timestamptz` and handled in UTC.
 - One clinic, one dentist: at most one enabled account holds DENTIST. The check runs under the same transaction lock that
   protects the last administrator, so concurrent requests cannot enable two. To replace the dentist, deactivate one
   account and reactivate the other; nothing is deleted. The rule lives in `UserAdminService`: direct SQL bypasses it.
-- Administrators never learn the dentist's password. There is no delivery channel they cannot read yet, so creating a
-  DENTIST account, granting DENTIST to an existing account, resetting a dentist's password and reactivating a dentist
-  who still holds a temporary password all answer `409`. See "Activación de la cuenta del odontólogo".
 - Changing roles, deactivating or resetting a user ends that user's sessions. Changing your own password ends
   your other sessions. Administrators cannot deactivate themselves.
-- Email recovery (RF-001) is pending: an administrator resets access (except the dentist's) with a temporary password
-  (`POST /api/admin/users/{id}/reset-password`), returned once in the response and never stored or audited.
-- Email addresses are limited to 100 characters (same limit as `SPRING_SESSION.PRINCIPAL_NAME`).
+- Email recovery (RF-001) is out of version one: an administrator resets access with a temporary password
+  (`POST /api/admin/users/{id}/reset-password`), returned once in the response and never stored or audited. The person
+  must change it at the next sign-in. The single-use link code exists but stays off without a delivery channel.
+- Email addresses are limited to 100 characters.
 
-### Activación de la cuenta del odontólogo (bloqueada hasta tener un canal de entrega)
+### Si el único administrador olvida su contraseña
 
-Consecuencias mientras dure el bloqueo:
+El arranque solo crea un administrador cuando no hay ninguna cuenta, así que no sirve para recuperar el acceso.
+**Conviene tener una segunda cuenta de administrador**: basta con que la otra restablezca la contraseña.
 
-- Las cuentas DENTIST existentes siguen funcionando y su titular cambia la contraseña desde su sesión.
-- Una instalación nueva no puede habilitar a su odontólogo.
-- Si el odontólogo olvida la contraseña, o si se le quita el rol, la administración no puede devolverle el acceso.
+Si no la hay, quien administra el servidor puede hacerlo en la base, con respaldo previo, desde `psql`:
 
-Alternativa recomendada, **sin implementar y pendiente de aprobación**: enlace de activación enviado al correo del
-odontólogo.
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+\prompt 'Usuario: ' who
+\prompt 'Contraseña temporal (se verá en pantalla): ' temp
+BEGIN;
+UPDATE app_user SET password_hash = crypt(:'temp', gen_salt('bf', 10)), must_change_password = true,
+       failed_attempts = 0, locked_until = NULL, updated_at = now() WHERE username = :'who';
+DELETE FROM spring_session WHERE principal_name = :'who';
+COMMIT;
+\unset temp
+```
 
-1. Requisito previo: elegir un proveedor de correo y verificar que el buzón es del odontólogo y que ADMIN no accede a él.
-   ADMIN no puede cambiar ese correo sin una nueva verificación.
-2. Al crear o restablecer la cuenta se genera un token aleatorio de 256 bits. La base guarda solo su SHA-256, con
-   vencimiento corto, fecha de uso y un único token vigente por cuenta (tabla nueva, con su migración).
-3. El token viaja solo en el correo. La respuesta administrativa indica que se envió, sin token ni enlace; tampoco
-   aparece en registros ni en la auditoría.
-4. El odontólogo abre el enlace y define su contraseña. El token se consume en la misma transacción, de forma atómica, y
-   se cierran las sesiones anteriores. Un token vencido, usado o reemplazado se rechaza con un mensaje genérico.
-5. Solo entonces se retira el bloqueo de `UserAdminService`, y se conserva la regla de una sola cuenta DENTIST activa.
+La temporal debe cumplir la política de contraseñas y usarse de inmediato: el sistema obliga a cambiarla. Este cambio
+no queda en la auditoría de la aplicación: anótalo (quién, cuándo y por qué). `psql` puede guardar lo escrito en su
+historial (ábrelo con `-n`) y el servidor puede registrar las sentencias (`log_statement`): compruébalo antes. Este
+procedimiento no se ha ensayado contra la base real.
 
 ## Audit
 

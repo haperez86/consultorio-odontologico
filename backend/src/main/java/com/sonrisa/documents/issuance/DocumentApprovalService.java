@@ -257,7 +257,7 @@ public class DocumentApprovalService {
 			details.put("fingerprint", live.sha256());
 			details.put("fingerprintParts", live.parts());
 			details.put("checklist", new LinkedHashMap<>(answers));
-			audit.record(AuditEventType.DOCUMENT_APPROVED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+			audit.record(AuditEventType.DOCUMENT_APPROVED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 		});
 		return view(actor, documentId);
 	}
@@ -294,7 +294,7 @@ public class DocumentApprovalService {
 			details.put("templateVersionId", doc.templateVersionId());
 			details.put("filledPdfSha256", doc.unsignedSha());
 			details.put("fingerprint", fingerprint(doc).sha256());
-			audit.record(AuditEventType.DOCUMENT_CORRECTION_REQUESTED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+			audit.record(AuditEventType.DOCUMENT_CORRECTION_REQUESTED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 		});
 		return view(actor, documentId);
 	}
@@ -402,7 +402,7 @@ public class DocumentApprovalService {
 		String pdfProblem = null;
 		byte[] bytes = null;
 		try {
-			bytes = pdf.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.email()));
+			bytes = pdf.read(doc.unsignedFileId(), DocumentPdfService.internalActor(actor.id(), actor.username()));
 			if (!sha256(bytes).equals(doc.unsignedSha())) {
 				pdfProblem = "El PDF almacenado no coincide con el hash registrado al emitir.";
 			}

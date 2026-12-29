@@ -31,11 +31,11 @@ public class FinanceAudit {
 
 	/** Joins the current transaction (it requires one). */
 	public void success(AuditEventType type, SonrisaUserDetails actor, Map<String, ?> details) {
-		audit.record(type, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, new LinkedHashMap<>(details));
+		audit.record(type, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, new LinkedHashMap<>(details));
 	}
 
 	public void failure(AuditEventType type, SonrisaUserDetails actor, Map<String, ?> details) {
-		independentTx.executeWithoutResult(s -> audit.record(type, AuditOutcome.FAILURE, actor.id(), actor.email(), null,
+		independentTx.executeWithoutResult(s -> audit.record(type, AuditOutcome.FAILURE, actor.id(), actor.username(), null,
 				new LinkedHashMap<>(details)));
 	}
 }

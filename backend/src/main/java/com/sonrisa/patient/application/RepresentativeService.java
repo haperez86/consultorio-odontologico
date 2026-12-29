@@ -127,7 +127,7 @@ public class RepresentativeService {
 		if (changed != null) {
 			details.put("changedFields", changed);
 		}
-		audit.record(AuditEventType.REPRESENTATIVE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.REPRESENTATIVE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				details);
 	}
 

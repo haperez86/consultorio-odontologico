@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { roleLabel } from '../../core/auth/auth.models';
 import { SessionService } from '../../core/auth/session.service';
@@ -18,6 +18,9 @@ import { AdminUser, RoleDefinition } from './admin.models';
  * (last administrator, self-lockout, own roles, single dentist, password policy); this page only calls it and explains
  * the answer.
  */
+/** Same rule as the backend; capitals are accepted and stored in lower case. */
+const USERNAME = /^\s*[A-Za-z0-9._-]{3,40}\s*$/;
+
 @Component({
   selector: 'app-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,7 +75,7 @@ import { AdminUser, RoleDefinition } from './admin.models';
               <li class="card">
                 <div class="card__main">
                   <strong>{{ u.displayName }}</strong>
-                  <span class="sn-hint">{{ u.email }}</span>
+                  <span class="sn-hint">Usuario: {{ u.username }}{{ u.email ? ' · ' + u.email : '' }}</span>
                   <span class="roles">{{ rolesText(u) }}</span>
                   @if (linkedProfessional(u.id); as name) {
                     <span class="sn-hint">Profesional asociado: {{ name }}</span>
@@ -95,6 +98,7 @@ import { AdminUser, RoleDefinition } from './admin.models';
                     @if (u.id !== selfId()) {
                       <button type="button" class="sn-btn sn-btn--ghost" (click)="openRoles(u)">Roles</button>
                     }
+                    <button type="button" class="sn-btn sn-btn--ghost" (click)="openRename(u)">Cambiar usuario</button>
                     <button type="button" class="sn-btn sn-btn--ghost" (click)="confirmReset.set(u)">Restablecer contraseña</button>
                     @if (u.id !== selfId()) {
                       <button type="button" class="sn-btn sn-btn--ghost" (click)="u.enabled ? confirmDeactivate.set(u) : activate(u)">
@@ -110,6 +114,20 @@ import { AdminUser, RoleDefinition } from './admin.models';
       }
     }
 
+    @if (renameTarget(); as u) {
+      <sn-sheet heading="Cambiar nombre de usuario" (closed)="renameTarget.set(null)">
+        @if (formError(); as text) {
+          <div class="sn-alert" role="alert">{{ text }}</div>
+        }
+        <p class="sn-hint">{{ u.displayName }} deberá iniciar sesión de nuevo con el nombre nuevo.</p>
+        <div class="sn-field">
+          <label for="usr-rename">Nombre de usuario</label>
+          <input id="usr-rename" type="text" [formControl]="renameValue" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" />
+        </div>
+        <button type="button" class="sn-btn sn-btn--gold" [disabled]="busy()" (click)="saveUsername(u)">Guardar</button>
+      </sn-sheet>
+    }
+
     @if (createOpen()) {
       <sn-sheet heading="Nuevo usuario" (closed)="createOpen.set(false)">
         @if (formError(); as text) {
@@ -122,7 +140,13 @@ import { AdminUser, RoleDefinition } from './admin.models';
             @if (touched('displayName')) { <p class="sn-error">Indica el nombre.</p> }
           </div>
           <div class="sn-field">
-            <label for="usr-email">Correo</label>
+            <label for="usr-username">Nombre de usuario</label>
+            <input id="usr-username" type="text" formControlName="username" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" />
+            <p class="sn-hint">De 3 a 40: letras sin tilde ni ñ, números, punto, guion o guion bajo.</p>
+            @if (touched('username')) { <p class="sn-error">Indica un nombre de usuario válido.</p> }
+          </div>
+          <div class="sn-field">
+            <label for="usr-email">Correo de contacto (opcional)</label>
             <input id="usr-email" type="email" formControlName="email" maxlength="100" autocomplete="off" inputmode="email" />
             @if (touched('email')) { <p class="sn-error">Indica un correo válido.</p> }
           </div>
@@ -242,6 +266,8 @@ export class UsersPage implements OnInit {
 
   protected readonly createOpen = signal(false);
   protected readonly rolesTarget = signal<AdminUser | null>(null);
+  protected readonly renameTarget = signal<AdminUser | null>(null);
+  protected readonly renameValue = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(USERNAME)] });
   protected readonly confirmDeactivate = signal<AdminUser | null>(null);
   protected readonly confirmReset = signal<AdminUser | null>(null);
   protected readonly secret = signal<{ title: string; password: string } | null>(null);
@@ -250,7 +276,8 @@ export class UsersPage implements OnInit {
 
   protected readonly createForm = this.fb.nonNullable.group({
     displayName: ['', [Validators.required, Validators.maxLength(150)]],
-    email: ['', [Validators.required, Validators.email, Validators.maxLength(100)]],
+    username: ['', [Validators.required, Validators.pattern(USERNAME)]],
+    email: ['', [Validators.email, Validators.maxLength(100)]],
   });
 
   ngOnInit(): void {
@@ -293,7 +320,7 @@ export class UsersPage implements OnInit {
     return u.roles.map(roleLabel).join(', ') || 'Sin roles';
   }
 
-  protected touched(field: 'displayName' | 'email' | 'roles'): boolean {
+  protected touched(field: 'displayName' | 'username' | 'email' | 'roles'): boolean {
     if (field === 'roles') {
       return this.submitted();
     }
@@ -302,11 +329,37 @@ export class UsersPage implements OnInit {
   }
 
   protected openCreate(): void {
-    this.createForm.reset({ displayName: '', email: '' });
+    this.createForm.reset({ displayName: '', username: '', email: '' });
     this.picked.set(new Set());
     this.submitted.set(false);
     this.formError.set(null);
     this.createOpen.set(true);
+  }
+
+  protected openRename(u: AdminUser): void {
+    this.renameValue.reset(u.username);
+    this.formError.set(null);
+    this.renameTarget.set(u);
+  }
+
+  protected saveUsername(u: AdminUser): void {
+    if (this.renameValue.invalid) {
+      this.formError.set('Indica un nombre de usuario válido.');
+      return;
+    }
+    this.busy.set(true);
+    this.api.changeUsername(u.id, this.renameValue.value.trim()).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.renameTarget.set(null);
+        this.replace(updated);
+        this.notice.set('Nombre de usuario actualizado.');
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.formError.set(errorMessage(e, 'No se pudo cambiar el nombre de usuario.'));
+      },
+    });
   }
 
   protected openRoles(u: AdminUser): void {
@@ -330,8 +383,8 @@ export class UsersPage implements OnInit {
       return;
     }
     this.busy.set(true);
-    const { displayName, email } = this.createForm.getRawValue();
-    this.api.createUser({ displayName: displayName.trim(), email: email.trim(), roles: [...this.picked()] }).subscribe({
+    const { displayName, username, email } = this.createForm.getRawValue();
+    this.api.createUser({ displayName: displayName.trim(), username: username.trim(), email: email.trim(), roles: [...this.picked()] }).subscribe({
       next: (res) => {
         this.busy.set(false);
         this.createOpen.set(false);

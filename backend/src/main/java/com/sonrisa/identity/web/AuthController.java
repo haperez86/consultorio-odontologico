@@ -43,11 +43,11 @@ class AuthController {
 		this.securityContextRepository = securityContextRepository;
 	}
 
-	record LoginRequest(@NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 200) String password) {
+	record LoginRequest(@NotBlank @Size(max = 60) String username, @NotBlank @Size(max = 200) String password) {
 
 		@Override
 		public String toString() {
-			return "LoginRequest[email=" + email + ", password=<redacted>]";
+			return "LoginRequest[username=" + username + ", password=<redacted>]";
 		}
 	}
 
@@ -67,7 +67,7 @@ class AuthController {
 			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
 					"Demasiados intentos de inicio de sesión. Espere unos minutos e inténtelo de nuevo.");
 		}
-		SonrisaUserDetails principal = authService.login(body.email(), body.password());
+		SonrisaUserDetails principal = authService.login(body.username(), body.password());
 		if (request.getSession(false) != null) {
 			request.changeSessionId(); // prevents session fixation
 		}

@@ -17,7 +17,7 @@ class IdentityAssembler {
 	}
 
 	SonrisaUserDetails principalFor(UserAccount user) {
-		return new SonrisaUserDetails(user.id(), user.email(), user.displayName(), null, user.enabled(),
+		return new SonrisaUserDetails(user.id(), user.username(), user.displayName(), null, user.enabled(),
 				user.mustChangePassword(), users.findRoleCodes(user.id()), users.findPermissionCodes(user.id()));
 	}
 }

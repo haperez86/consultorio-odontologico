@@ -111,7 +111,7 @@ public class DocumentRuleService {
 		try {
 			tx.executeWithoutResult(status -> {
 				repository.insert(id, input.serviceId(), input.templateId(), level, condition, actor.id());
-				audit.record(AuditEventType.DOCUMENT_RULE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				audit.record(AuditEventType.DOCUMENT_RULE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 						details("CREATED", id, input.serviceId(), input.templateId(), level, condition));
 			});
 		}
@@ -129,7 +129,7 @@ public class DocumentRuleService {
 		RuleRow rule = find(id);
 		tx.executeWithoutResult(status -> {
 			repository.updateLevel(id, level);
-			audit.record(AuditEventType.DOCUMENT_RULE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_RULE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					details("LEVEL_CHANGED", id, rule.serviceId(), rule.templateId(), level, rule.condition()));
 		});
 		return get(id);
@@ -148,7 +148,7 @@ public class DocumentRuleService {
 		if (rule.active() != active) {
 			tx.executeWithoutResult(status -> {
 				repository.setActive(id, active);
-				audit.record(AuditEventType.DOCUMENT_RULE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				audit.record(AuditEventType.DOCUMENT_RULE_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 						details(active ? "ACTIVATED" : "DEACTIVATED", id, rule.serviceId(), rule.templateId(), rule.level(),
 								rule.condition()));
 			});

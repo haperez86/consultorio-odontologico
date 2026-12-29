@@ -87,7 +87,7 @@ class RoleAdministrationWebTest {
 
 	private void account(UUID id, String email, String role) {
 		when(users.findById(id)).thenReturn(Optional.of(
-				new UserAccount(id, email, "Prueba", "hash", true, false, 0, null, null, Instant.EPOCH)));
+				new UserAccount(id, email, email, "Prueba", "hash", true, false, 0, null, null, Instant.EPOCH)));
 		when(users.findRoleCodes(id)).thenReturn(Set.of(role));
 	}
 
@@ -98,7 +98,7 @@ class RoleAdministrationWebTest {
 
 	private ResultActions create(String email, String roles) throws Exception {
 		return mvc.perform(post("/api/admin/users").with(as("ADMIN", ADMIN)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"" + email + "\",\"displayName\":\"Prueba\",\"roles\":[" + roles + "]}"));
+				.content("{\"username\":\"" + email.split("@")[0] + "\",\"email\":\"" + email + "\",\"displayName\":\"Prueba\",\"roles\":[" + roles + "]}"));
 	}
 
 	@ParameterizedTest
@@ -135,7 +135,7 @@ class RoleAdministrationWebTest {
 	void noNewAccountCombinesAdministrationAndClinicalAccess() throws Exception {
 		create("new@example.test", "\"ADMIN\",\"DENTIST\"").andExpect(status().isConflict());
 
-		verify(users, never()).insert(any(), anyString(), anyString(), anyString(), anyBoolean());
+		verify(users, never()).insert(any(), anyString(), any(), anyString(), anyString(), anyBoolean());
 		verify(users, never()).replaceRoles(any(), any());
 		assertRejectionAudited(AuditEventType.USER_CREATED, null, "ADMIN_WITH_DENTIST");
 	}
@@ -144,13 +144,13 @@ class RoleAdministrationWebTest {
 	@ValueSource(strings = { "ASSISTANT", "ADMIN" })
 	void anAdministratorCreatesNonClinicalAccountsAndItIsAuditedWithoutThePassword(String role) throws Exception {
 		when(users.findById(argThat(id -> !ADMIN.equals(id) && !OTHER.equals(id)))).thenAnswer(call -> Optional.of(new UserAccount(
-				call.getArgument(0), "new@example.test", "Prueba", "hash", true, true, 0, null, null, Instant.EPOCH)));
+				call.getArgument(0), "new", "new@example.test", "Prueba", "hash", true, true, 0, null, null, Instant.EPOCH)));
 
 		create("new@example.test", "\"" + role + "\"").andExpect(status().isCreated())
 				.andExpect(jsonPath("$.user.mustChangePassword").value(true))
 				.andExpect(jsonPath("$.temporaryPassword").value("Synthetic-Passw0rd-1"));
 
-		verify(users).insert(any(), eq("new@example.test"), eq("Prueba"), eq("hash"), eq(true));
+		verify(users).insert(any(), eq("new"), eq("new@example.test"), eq("Prueba"), eq("hash"), eq(true));
 		verify(users).replaceRoles(any(), eq(Set.of(role)));
 		verify(audit).record(eq(AuditEventType.USER_CREATED), eq(AuditOutcome.SUCCESS), eq(ADMIN), eq("admin@example.test"), any(),
 				eq(Map.of("roles", Set.of(role))));
@@ -162,7 +162,7 @@ class RoleAdministrationWebTest {
 
 		create("ADMIN@example.test", "\"DENTIST\"").andExpect(status().isConflict());
 
-		verify(users, never()).insert(any(), anyString(), anyString(), anyString(), anyBoolean());
+		verify(users, never()).insert(any(), anyString(), any(), anyString(), anyString(), anyBoolean());
 		verify(users, never()).replaceRoles(any(), any());
 	}
 

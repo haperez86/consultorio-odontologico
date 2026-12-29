@@ -121,7 +121,7 @@ public class FileService {
 				// Registered before the insert so any failure or rollback also removes the bytes.
 				deleteBytesUnlessCommitted(key);
 				repository.insert(file);
-				audit.record(AuditEventType.FILE_STORED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				audit.record(AuditEventType.FILE_STORED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 						details(file));
 			});
 			return file;
@@ -169,7 +169,7 @@ public class FileService {
 				channel.position(0);
 				return new VerifiedDownload(file, channel,
 						() -> tx.executeWithoutResult(status -> audit.record(AuditEventType.FILE_DOWNLOADED,
-								AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details(file))),
+								AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details(file))),
 						streamProblem -> auditDownloadFailure(actor, file, streamProblem));
 			}
 		}
@@ -190,7 +190,7 @@ public class FileService {
 		Map<String, Object> details = details(file);
 		details.put("problem", problem);
 		independentTx.executeWithoutResult(status -> audit.record(AuditEventType.FILE_DOWNLOADED,
-				AuditOutcome.FAILURE, actor.id(), actor.email(), null, details));
+				AuditOutcome.FAILURE, actor.id(), actor.username(), null, details));
 	}
 
 	private static void closeQuietly(SeekableByteChannel channel) {
@@ -216,7 +216,7 @@ public class FileService {
 			Map<String, Object> details = details(file);
 			details.put("problem", "CATEGORY_NOT_ALLOWED");
 			independentTx.executeWithoutResult(status -> audit.record(AuditEventType.FILE_DOWNLOADED,
-					AuditOutcome.FAILURE, actor.id(), actor.email(), null, details));
+					AuditOutcome.FAILURE, actor.id(), actor.username(), null, details));
 			throw notFound();
 		}
 		return file;
@@ -253,7 +253,7 @@ public class FileService {
 			details.put("bytesRead", size);
 		}
 		independentTx.executeWithoutResult(status -> audit.record(AuditEventType.FILE_REJECTED,
-				AuditOutcome.FAILURE, actor.id(), actor.email(), null, details));
+				AuditOutcome.FAILURE, actor.id(), actor.username(), null, details));
 	}
 
 	private void deleteBytesUnlessCommitted(UUID key) {

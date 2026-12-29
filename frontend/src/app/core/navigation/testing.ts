@@ -35,7 +35,7 @@ export class FullApp {
     });
     this.http = TestBed.inject(HttpTestingController);
     this.router = TestBed.inject(Router);
-    TestBed.inject(SessionService).login({ email: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
+    TestBed.inject(SessionService).login({ username: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
     this.http.expectOne('/api/auth/login').flush(fakeUser({ permissions }));
     this.fixture = TestBed.createComponent(App);
     this.router.setUpLocationChangeListener();

@@ -48,12 +48,12 @@ class ProfessionalLinkController {
 			@Size(min = 3, max = 300, message = "El motivo debe tener entre 3 y 300 caracteres.") String reason) {
 	}
 
-	record LinkResponse(UUID id, UUID userId, String userEmail, String userDisplayName, UUID professionalId,
+	record LinkResponse(UUID id, UUID userId, String username, String userDisplayName, UUID professionalId,
 			String professionalName, String licenseNumber, Instant linkedAt, UUID linkedBy, String note, Instant unlinkedAt,
 			UUID unlinkedBy, String unlinkReason, boolean current) {
 
 		static LinkResponse of(LinkRow r) {
-			return new LinkResponse(r.id(), r.userId(), r.userEmail(), r.userDisplayName(), r.professionalId(),
+			return new LinkResponse(r.id(), r.userId(), r.username(), r.userDisplayName(), r.professionalId(),
 					r.professionalName(), r.licenseNumber(), r.linkedAt().toInstant(), r.linkedBy(), r.linkNote(),
 					r.unlinkedAt() == null ? null : r.unlinkedAt().toInstant(), r.unlinkedBy(), r.unlinkReason(),
 					r.unlinkedAt() == null);

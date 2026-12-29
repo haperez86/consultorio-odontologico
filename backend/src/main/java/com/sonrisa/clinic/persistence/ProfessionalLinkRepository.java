@@ -12,7 +12,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ProfessionalLinkRepository {
 
-	public record LinkRow(UUID id, UUID userId, String userEmail, String userDisplayName, UUID professionalId,
+	public record LinkRow(UUID id, UUID userId, String username, String userDisplayName, UUID professionalId,
 			String professionalName, String licenseNumber, OffsetDateTime linkedAt, UUID linkedBy, String linkNote,
 			OffsetDateTime unlinkedAt, UUID unlinkedBy, String unlinkReason) {
 	}
@@ -21,7 +21,7 @@ public class ProfessionalLinkRepository {
 	}
 
 	private static final String SELECT = """
-			SELECT l.id, l.user_id, u.email, u.display_name, l.professional_id, p.full_name, p.license_number, l.linked_at,
+			SELECT l.id, l.user_id, u.username, u.display_name, l.professional_id, p.full_name, p.license_number, l.linked_at,
 			       l.linked_by, l.link_note, l.unlinked_at, l.unlinked_by, l.unlink_reason
 			  FROM app_user_professional_link l
 			  JOIN app_user u ON u.id = l.user_id
@@ -91,7 +91,7 @@ public class ProfessionalLinkRepository {
 	}
 
 	private LinkRow map(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
-		return new LinkRow(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class), rs.getString("email"),
+		return new LinkRow(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class), rs.getString("username"),
 				rs.getString("display_name"), rs.getObject("professional_id", UUID.class), rs.getString("full_name"),
 				rs.getString("license_number"), rs.getObject("linked_at", OffsetDateTime.class),
 				rs.getObject("linked_by", UUID.class), rs.getString("link_note"),

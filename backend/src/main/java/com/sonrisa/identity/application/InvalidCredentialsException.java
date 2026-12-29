@@ -10,6 +10,6 @@ public class InvalidCredentialsException extends ApiException {
 	private static final long serialVersionUID = 1L;
 
 	public InvalidCredentialsException() {
-		super(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos.");
+		super(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos.");
 	}
 }

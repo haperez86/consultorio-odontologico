@@ -34,9 +34,9 @@ class ReportOutflowPermissionsTest extends ExpenseLabTestSupport {
 		for (String permission : permissions) {
 			jdbc.sql("INSERT INTO app_role_permission (role_code, permission_code) VALUES (:r, :p)").param("r", role).param("p", permission).update();
 		}
-		String email = uniqueEmail();
+		String email = "u-" + UUID.randomUUID().toString().replace("-", "");
 		UUID id = UUID.randomUUID();
-		users.insert(id, email, "Usuario de prueba", passwordEncoder.encode(PASSWORD), false);
+		users.insert(id, email, email, "Usuario de prueba", passwordEncoder.encode(PASSWORD), false);
 		users.replaceRoles(id, Set.of(role));
 		return new Actor(loggedIn(email), id, email);
 	}

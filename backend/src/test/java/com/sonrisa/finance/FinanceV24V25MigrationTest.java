@@ -73,7 +73,7 @@ class FinanceV24V25MigrationTest extends AbstractIntegrationTest {
 	}
 
 	private void seedHistory() {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		UUID patient = UUID.randomUUID();
 		jdbc.sql("""
 				INSERT INTO patient (id, document_type, document_number, document_number_norm, first_name, last_name, name_key, search_text, birth_date, phone, created_by)

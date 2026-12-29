@@ -29,7 +29,7 @@ describe('authInterceptor', () => {
   afterEach(() => controller.verify());
 
   function loginFirst(): void {
-    session.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    session.login({ username: 'a@example.test', password: 'x' }).subscribe();
     controller.expectOne('/api/auth/login').flush(fakeUser());
   }
 

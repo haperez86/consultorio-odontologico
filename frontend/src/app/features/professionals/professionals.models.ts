@@ -19,7 +19,7 @@ export interface ProfessionalRequest {
 export interface ProfessionalLink {
   id: string;
   userId: string;
-  userEmail: string;
+  username: string;
   userDisplayName: string;
   professionalId: string;
   professionalName: string;
@@ -35,7 +35,7 @@ export interface ProfessionalLink {
 
 export interface AccountSummary {
   id: string;
-  email: string;
+  username: string;
   displayName: string;
   enabled: boolean;
   locked: boolean;

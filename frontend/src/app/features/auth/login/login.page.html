@@ -16,18 +16,19 @@
 
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="sn-field">
-        <label for="email">Correo electrónico</label>
+        <label for="username">Usuario</label>
         <input
-          id="email"
-          type="email"
-          formControlName="email"
+          id="username"
+          type="text"
+          formControlName="username"
           autocomplete="username"
-          inputmode="email"
-          [attr.aria-invalid]="showError('email') ? 'true' : null"
-          [attr.aria-describedby]="showError('email') ? 'email-error' : null"
+          autocapitalize="none"
+          spellcheck="false"
+          [attr.aria-invalid]="showError('username') ? 'true' : null"
+          [attr.aria-describedby]="showError('username') ? 'username-error' : null"
         />
-        @if (showError('email'); as msg) {
-          <p class="sn-error" id="email-error">{{ msg }}</p>
+        @if (showError('username'); as msg) {
+          <p class="sn-error" id="username-error">{{ msg }}</p>
         }
       </div>
 
@@ -50,7 +51,7 @@
         {{ submitting() ? 'Ingresando…' : 'Ingresar' }}
       </button>
     </form>
-    <p class="login__forgot"><a class="sn-link" routerLink="/recuperar-contrasena">¿Olvidaste tu contraseña?</a></p>
+    <p class="login__forgot sn-hint">¿Olvidaste tu contraseña? Pide al administrador del consultorio que la restablezca.</p>
   </section>
   </div>
 </main>

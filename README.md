@@ -25,7 +25,7 @@ Java 21, Node 24 con npm 11, PostgreSQL 17 en `localhost:5432`. Maven y Angular 
 Los secretos viven en `backend/.env.local` (ignorado por Git; no lo subas ni lo imprimas). Spring Boot lo importa solo al arrancar desde `backend/`. Variables:
 
 - `SONRISA_DB_URL`, `SONRISA_DB_USER`, `SONRISA_DB_PASSWORD`: base `sonrisa_dev`.
-- `SONRISA_BOOTSTRAP_ADMIN_EMAIL`, `SONRISA_BOOTSTRAP_ADMIN_PASSWORD` (opcionales): crean el primer administrador si no hay usuarios, con cambio obligatorio de contraseña.
+- `SONRISA_BOOTSTRAP_ADMIN_USERNAME` (o `SONRISA_BOOTSTRAP_ADMIN_EMAIL`, del que se toma la parte anterior a la @) y `SONRISA_BOOTSTRAP_ADMIN_PASSWORD` (opcionales): crean el primer administrador si no hay usuarios, con cambio obligatorio de contraseña.
 - `SONRISA_STORAGE_ROOT` (opcional): raíz del almacenamiento privado; por defecto `backend/var/storage`.
 - `SONRISA_DB_SEPARATE_ROLES=true`, `SONRISA_DB_MIGRATOR_USER`, `SONRISA_DB_MIGRATOR_PASSWORD`: solo cuando se aplique la separación de roles (se ignoran en caso contrario).
 

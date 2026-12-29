@@ -25,6 +25,7 @@ import com.sonrisa.audit.domain.AuditOutcome;
 import com.sonrisa.identity.domain.RoleDefinition;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.identity.domain.UserAccount;
+import com.sonrisa.identity.domain.Usernames;
 import com.sonrisa.identity.persistence.UserRepository;
 import com.sonrisa.shared.web.ApiException;
 
@@ -77,9 +78,11 @@ public class UserAdminService {
 	}
 
 	@Transactional
-	public CreatedUser create(SonrisaUserDetails actor, String rawEmail, String displayName, Set<String> roles) {
-		String email = AuthService.normalizeEmail(rawEmail);
-		if (!EMAIL.matcher(email).matches() || email.length() > 100) {
+	public CreatedUser create(SonrisaUserDetails actor, String rawUsername, String rawEmail, String displayName,
+			Set<String> roles) {
+		String username = requireValidUsername(rawUsername);
+		String email = rawEmail == null || rawEmail.isBlank() ? null : AuthService.normalizeEmail(rawEmail);
+		if (email != null && (!EMAIL.matcher(email).matches() || email.length() > 100)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "El correo electrónico no es válido.");
 		}
 		Set<String> validRoles = requireValidRoles(roles);
@@ -88,21 +91,61 @@ public class UserAdminService {
 			users.lockAdminChanges();
 			requireNoOtherEnabledDentist(actor, AuditEventType.USER_CREATED, null);
 		}
-		if (users.existsByEmail(email)) {
+		if (users.existsByUsername(username)) {
+			throw duplicateUsername();
+		}
+		if (email != null && users.existsByEmail(email)) {
 			throw duplicateEmail();
 		}
 		String temporaryPassword = passwordGenerator.generate();
 		UUID id = UUID.randomUUID();
 		try {
-			users.insert(id, email, displayName.trim(), passwordEncoder.encode(temporaryPassword), true);
+			users.insert(id, username, email, displayName.trim(), passwordEncoder.encode(temporaryPassword), true);
 		}
 		catch (DuplicateKeyException ex) {
-			throw duplicateEmail();
+			// Another request took the username in between.
+			throw duplicateUsername();
 		}
 		users.replaceRoles(id, validRoles);
-		audit.record(AuditEventType.USER_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id,
+		audit.record(AuditEventType.USER_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), id,
 				Map.of("roles", validRoles));
 		return new CreatedUser(summary(id), temporaryPassword);
+	}
+
+	/** The new name is used from the next sign-in; permissions and history stay with the account. */
+	@Transactional
+	public UserSummary changeUsername(SonrisaUserDetails actor, UUID id, String rawUsername) {
+		UserAccount user = require(id);
+		String username = requireValidUsername(rawUsername);
+		if (username.equals(user.username())) {
+			return summary(id);
+		}
+		if (users.existsByUsername(username)) {
+			throw duplicateUsername();
+		}
+		try {
+			users.updateUsername(id, username);
+		}
+		catch (DuplicateKeyException ex) {
+			throw duplicateUsername();
+		}
+		audit.record(AuditEventType.USER_USERNAME_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), id,
+				Map.of("from", user.username(), "to", username));
+		sessions.invalidateAll(user.username());
+		return summary(id);
+	}
+
+	private static String requireValidUsername(String rawUsername) {
+		String username = Usernames.normalize(rawUsername);
+		if (!Usernames.isValid(username)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST,
+					"El nombre de usuario debe tener de 3 a 40 caracteres: letras sin tilde ni ñ, números, punto, guion o guion bajo.");
+		}
+		return username;
+	}
+
+	private static ApiException duplicateUsername() {
+		return new ApiException(HttpStatus.CONFLICT, "Ya existe un usuario con ese nombre de usuario.");
 	}
 
 	@Transactional
@@ -125,8 +168,8 @@ public class UserAdminService {
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("from", oldRoles);
 		details.put("to", newRoles);
-		audit.record(AuditEventType.USER_ROLES_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id, details);
-		sessions.invalidateAll(user.email());
+		audit.record(AuditEventType.USER_ROLES_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), id, details);
+		sessions.invalidateAll(user.username());
 		return summary(id);
 	}
 
@@ -139,8 +182,8 @@ public class UserAdminService {
 		users.lockAdminChanges();
 		requireAnotherEnabledAdmin(id);
 		users.setEnabled(id, false);
-		audit.record(AuditEventType.USER_DEACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id, Map.of());
-		sessions.invalidateAll(user.email());
+		audit.record(AuditEventType.USER_DEACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), id, Map.of());
+		sessions.invalidateAll(user.username());
 		return summary(id);
 	}
 
@@ -154,7 +197,7 @@ public class UserAdminService {
 			requireNoOtherEnabledDentist(actor, AuditEventType.USER_ACTIVATED, id);
 		}
 		users.setEnabled(id, true);
-		audit.record(AuditEventType.USER_ACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), id, Map.of());
+		audit.record(AuditEventType.USER_ACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), id, Map.of());
 		return summary(id);
 	}
 
@@ -164,9 +207,9 @@ public class UserAdminService {
 		UserAccount user = require(id);
 		String temporaryPassword = passwordGenerator.generate();
 		users.updatePassword(id, passwordEncoder.encode(temporaryPassword), true);
-		audit.record(AuditEventType.USER_PASSWORD_RESET, AuditOutcome.SUCCESS, actor.id(), actor.email(), id,
+		audit.record(AuditEventType.USER_PASSWORD_RESET, AuditOutcome.SUCCESS, actor.id(), actor.username(), id,
 				Map.of());
-		sessions.invalidateAll(user.email());
+		sessions.invalidateAll(user.username());
 		return new TemporaryPassword(id, temporaryPassword);
 	}
 
@@ -199,7 +242,7 @@ public class UserAdminService {
 
 	/** Audits the refused attempt in its own transaction, so it survives the rollback of the refused one. */
 	private ApiException reject(SonrisaUserDetails actor, AuditEventType type, UUID targetId, String reason, String message) {
-		independentTx.executeWithoutResult(s -> audit.record(type, AuditOutcome.FAILURE, actor.id(), actor.email(), targetId,
+		independentTx.executeWithoutResult(s -> audit.record(type, AuditOutcome.FAILURE, actor.id(), actor.username(), targetId,
 				Map.of("reason", reason)));
 		return new ApiException(HttpStatus.CONFLICT, message);
 	}
@@ -228,7 +271,7 @@ public class UserAdminService {
 	}
 
 	private static UserSummary summary(UserAccount u, Set<String> roles, Instant now) {
-		return new UserSummary(u.id(), u.email(), u.displayName(), u.enabled(), u.isLocked(now),
+		return new UserSummary(u.id(), u.username(), u.email(), u.displayName(), u.enabled(), u.isLocked(now),
 				u.mustChangePassword(), roles, u.lastLoginAt(), u.createdAt());
 	}
 

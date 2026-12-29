@@ -46,7 +46,7 @@ interface AuditPageResponse {
         </select>
       </div>
       <div class="sn-field">
-        <label for="audit-actor">Usuario (correo)</label>
+        <label for="audit-actor">Usuario</label>
         <input id="audit-actor" type="search" formControlName="actor" autocomplete="off" />
       </div>
       <div class="sn-field">

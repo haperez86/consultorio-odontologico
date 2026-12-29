@@ -162,7 +162,7 @@ export class ProfessionalsPage implements OnInit {
   }
 
   protected isOwn(link: ProfessionalLink): boolean {
-    return link.userEmail.toLowerCase() === (this.session.user()?.email ?? '').toLowerCase();
+    return link.username === this.session.user()?.username;
   }
 
   protected closedCount(p: ProfessionalResponse): number {
@@ -261,7 +261,7 @@ export class ProfessionalsPage implements OnInit {
 
   /** Why this account cannot be linked, or null when it can. */
   protected userBlock(u: AccountSummary): string | null {
-    if (u.email.toLowerCase() === (this.session.user()?.email ?? '').toLowerCase()) {
+    if (u.username === this.session.user()?.username) {
       return 'No puede asociar su propio usuario a un perfil profesional.';
     }
     if (!u.enabled) return 'La cuenta está desactivada.';

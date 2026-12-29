@@ -256,7 +256,7 @@ describe('Historia clínica: conservar la sección y la atención', () => {
     });
     app.http.match('/api/auth/logout').forEach((r) => r.flush(null));
     await app.settle();
-    TestBed.inject(SessionService).login({ email: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
+    TestBed.inject(SessionService).login({ username: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
     app.http.expectOne('/api/auth/login').flush(fakeUser({ permissions: DENTIST }));
     await app.router.navigateByUrl(ENCOUNTER);
     await app.settle();

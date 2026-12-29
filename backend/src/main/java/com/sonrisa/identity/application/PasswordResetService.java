@@ -78,7 +78,7 @@ public class PasswordResetService {
 		UserAccount user = users.findByEmail(email).filter(UserAccount::enabled).orElse(null);
 		boolean send = user != null && tokens.countSince(user.id(), now.minus(Duration.ofHours(1))) < MAX_PER_HOUR;
 		audit.record(AuditEventType.PASSWORD_RESET_REQUESTED, send ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE,
-				user == null ? null : user.id(), email, user == null ? null : user.id(), Map.of());
+				user == null ? null : user.id(), user == null ? email : user.username(), user == null ? null : user.id(), Map.of());
 		if (!send) {
 			return;
 		}
@@ -105,11 +105,11 @@ public class PasswordResetService {
 		UUID userId = tokens.consume(hash(token), now).orElseThrow(PasswordResetService::invalidLink);
 		UserAccount user = users.findById(userId).filter(UserAccount::enabled).orElseThrow(PasswordResetService::invalidLink);
 		// A rejected password rolls the whole transaction back, so the link can be used again.
-		passwordPolicy.requireValid(newPassword, user.email());
+		passwordPolicy.requireValid(newPassword, user.username());
 		users.updatePassword(userId, passwordEncoder.encode(newPassword), false);
 		tokens.retireAll(userId, now);
-		audit.record(AuditEventType.PASSWORD_RESET_COMPLETED, AuditOutcome.SUCCESS, userId, user.email(), userId, Map.of());
-		sessions.invalidateAll(user.email());
+		audit.record(AuditEventType.PASSWORD_RESET_COMPLETED, AuditOutcome.SUCCESS, userId, user.username(), userId, Map.of());
+		sessions.invalidateAll(user.username());
 	}
 
 	private static ApiException invalidLink() {

@@ -39,7 +39,7 @@ describe('Ficha del paciente: llegada, confirmaciones, regreso y sesión', () =>
     });
     http = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
-    TestBed.inject(SessionService).login({ email: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
+    TestBed.inject(SessionService).login({ username: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
     http.expectOne('/api/auth/login').flush(fakeUser({ permissions: ['patient:read', 'patient:write', 'appointment:read'] }));
     fixture = TestBed.createComponent(App);
     router.setUpLocationChangeListener();

@@ -26,11 +26,13 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 		String adminEmail = createUser("ADMIN");
 		ApiClient admin = loggedIn(adminEmail);
 		String newEmail = uniqueEmail();
+		String newName = "ana." + UUID.randomUUID().toString().substring(0, 8);
 
 		MvcResult created = admin.post("/api/admin/users",
-				"{\"email\":\"" + newEmail.toUpperCase() + "\",\"displayName\":\"Ana Prueba\",\"roles\":[\"ASSISTANT\"]}")
+				"{\"username\":\"" + newName.toUpperCase() + "\",\"email\":\"" + newEmail.toUpperCase() + "\",\"displayName\":\"Ana Prueba\",\"roles\":[\"ASSISTANT\"]}")
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.user.email").value(newEmail))
+				.andExpect(jsonPath("$.user.username").value(newName))
 				.andExpect(jsonPath("$.user.mustChangePassword").value(true))
 				.andExpect(jsonPath("$.user.roles[0]").value("ASSISTANT"))
 				.andExpect(jsonPath("$.temporaryPassword").isNotEmpty())
@@ -39,7 +41,7 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 				.get("temporaryPassword").asString();
 
 		ApiClient newUser = client();
-		newUser.login(newEmail, temporaryPassword)
+		newUser.login(newName, temporaryPassword)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.mustChangePassword").value(true));
 		assertThat(auditCount("USER_CREATED", adminEmail)).isEqualTo(1);
@@ -50,12 +52,19 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	@Test
-	void duplicateEmailIsRejectedWithConflict() throws Exception {
+	void duplicateUsernameOrEmailIsRejectedWithConflict() throws Exception {
 		ApiClient admin = loggedIn(createUser("ADMIN"));
 		String existing = createUser("ASSISTANT");
 
 		admin.post("/api/admin/users",
-				"{\"email\":\"" + existing + "\",\"displayName\":\"Otra\",\"roles\":[\"ASSISTANT\"]}")
+				"{\"username\":\"" + existing.toUpperCase() + "\",\"displayName\":\"Otra\",\"roles\":[\"ASSISTANT\"]}")
+				.andExpect(status().isConflict());
+		String email = uniqueEmail();
+		admin.post("/api/admin/users",
+				"{\"username\":\"first-owner\",\"email\":\"" + email + "\",\"displayName\":\"Una\",\"roles\":[\"ASSISTANT\"]}")
+				.andExpect(status().isCreated());
+		admin.post("/api/admin/users",
+				"{\"username\":\"second-owner\",\"email\":\"" + email + "\",\"displayName\":\"Otra\",\"roles\":[\"ASSISTANT\"]}")
 				.andExpect(status().isConflict());
 	}
 
@@ -64,10 +73,10 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 		ApiClient admin = loggedIn(createUser("ADMIN"));
 
 		admin.post("/api/admin/users",
-				"{\"email\":\"" + uniqueEmail() + "\",\"displayName\":\"X\",\"roles\":[\"ROOT\"]}")
+				"{\"username\":\"valid-name\",\"email\":\"" + uniqueEmail() + "\",\"displayName\":\"X\",\"roles\":[\"ROOT\"]}")
 				.andExpect(status().isBadRequest());
 		admin.post("/api/admin/users",
-				"{\"email\":\"not-an-email\",\"displayName\":\"X\",\"roles\":[\"ASSISTANT\"]}")
+				"{\"username\":\"valid-name\",\"email\":\"not-an-email\",\"displayName\":\"X\",\"roles\":[\"ASSISTANT\"]}")
 				.andExpect(status().isBadRequest());
 		admin.post("/api/admin/users", "{\"email\":\"\",\"displayName\":\"\",\"roles\":[]}")
 				.andExpect(status().isBadRequest())
@@ -127,11 +136,14 @@ class UserAdminIntegrationTest extends AbstractIntegrationTest {
 		ApiClient admin = loggedIn(adminEmail);
 		String targetEmail = createUser("ASSISTANT");
 		UUID targetId = users.findByEmail(targetEmail).orElseThrow().id();
+		ApiClient openSession = loggedIn(targetEmail);
 
 		MvcResult result = admin.post("/api/admin/users/" + targetId + "/reset-password", null)
 				.andExpect(status().isOk()).andReturn();
 		JsonNode body = json.readTree(result.getResponse().getContentAsString());
 		String temporary = body.get("temporaryPassword").asString();
+
+		openSession.get("/api/auth/me").andExpect(status().isUnauthorized());
 
 		client().login(targetEmail, PASSWORD).andExpect(status().isUnauthorized());
 		client().login(targetEmail, temporary).andExpect(status().isOk())

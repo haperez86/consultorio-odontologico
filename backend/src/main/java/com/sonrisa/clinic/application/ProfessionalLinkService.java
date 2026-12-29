@@ -107,7 +107,7 @@ public class ProfessionalLinkService {
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("linkId", id);
 		details.put("professionalId", professionalId);
-		audit.record(AuditEventType.PROFESSIONAL_LINKED, AuditOutcome.SUCCESS, actor.id(), actor.email(), userId, details);
+		audit.record(AuditEventType.PROFESSIONAL_LINKED, AuditOutcome.SUCCESS, actor.id(), actor.username(), userId, details);
 		return repository.find(id).orElseThrow();
 	}
 
@@ -136,7 +136,7 @@ public class ProfessionalLinkService {
 		catch (DataAccessException ex) {
 			throw reject(actor, link.userId(), "UNLINK", "DATABASE_RULE", HttpStatus.CONFLICT, "No se pudo cerrar la asociación.");
 		}
-		audit.record(AuditEventType.PROFESSIONAL_UNLINKED, AuditOutcome.SUCCESS, actor.id(), actor.email(), link.userId(),
+		audit.record(AuditEventType.PROFESSIONAL_UNLINKED, AuditOutcome.SUCCESS, actor.id(), actor.username(), link.userId(),
 				Map.of("linkId", linkId, "professionalId", link.professionalId()));
 		return repository.find(linkId).orElseThrow();
 	}
@@ -158,6 +158,6 @@ public class ProfessionalLinkService {
 
 	private void auditRejection(SonrisaUserDetails actor, UUID target, String operation, String reason) {
 		independentTx.executeWithoutResult(s -> audit.record(AuditEventType.PROFESSIONAL_LINK_REJECTED, AuditOutcome.FAILURE,
-				actor.id(), actor.email(), target, Map.of("operation", operation, "reason", reason)));
+				actor.id(), actor.username(), target, Map.of("operation", operation, "reason", reason)));
 	}
 }

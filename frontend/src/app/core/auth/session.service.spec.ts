@@ -22,10 +22,10 @@ describe('SessionService', () => {
   afterEach(() => http.verify());
 
   it('login guarda el usuario en memoria', () => {
-    service.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    service.login({ username: 'a@example.test', password: 'x' }).subscribe();
     const req = http.expectOne('/api/auth/login');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ email: 'a@example.test', password: 'x' });
+    expect(req.request.body).toEqual({ username: 'a@example.test', password: 'x' });
     req.flush(fakeUser());
     expect(service.isAuthenticated()).toBe(true);
     expect(service.user()?.displayName).toBe('Usuario de Prueba');
@@ -33,7 +33,7 @@ describe('SessionService', () => {
 
   it('login fallido no deja sesión', () => {
     let status = 0;
-    service.login({ email: 'a@example.test', password: 'mala' }).subscribe({
+    service.login({ username: 'a@example.test', password: 'mala' }).subscribe({
       error: (e) => (status = e.status),
     });
     http.expectOne('/api/auth/login').flush({ detail: 'x' }, { status: 401, statusText: 'Unauthorized' });
@@ -58,7 +58,7 @@ describe('SessionService', () => {
   });
 
   it('logout limpia la sesión aunque el servidor falle', () => {
-    service.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    service.login({ username: 'a@example.test', password: 'x' }).subscribe();
     http.expectOne('/api/auth/login').flush(fakeUser());
     service.logout().subscribe();
     http.expectOne('/api/auth/logout').flush(null, { status: 500, statusText: 'Error' });
@@ -66,7 +66,7 @@ describe('SessionService', () => {
   });
 
   it('changePassword quita mustChangePassword', () => {
-    service.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    service.login({ username: 'a@example.test', password: 'x' }).subscribe();
     http.expectOne('/api/auth/login').flush(fakeUser({ mustChangePassword: true }));
     expect(service.mustChangePassword()).toBe(true);
     service.changePassword({ currentPassword: 'a', newPassword: 'b' }).subscribe();
@@ -77,14 +77,14 @@ describe('SessionService', () => {
   });
 
   it('hasPermission consulta permissions[]', () => {
-    service.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    service.login({ username: 'a@example.test', password: 'x' }).subscribe();
     http.expectOne('/api/auth/login').flush(fakeUser({ permissions: ['clinic:read'] }));
     expect(service.hasPermission('clinic:read')).toBe(true);
     expect(service.hasPermission('user:manage')).toBe(false);
   });
 
   it('no usa localStorage ni sessionStorage', () => {
-    service.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    service.login({ username: 'a@example.test', password: 'x' }).subscribe();
     http.expectOne('/api/auth/login').flush(fakeUser());
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);

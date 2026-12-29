@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.sonrisa.audit.application.AuditService;
 import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
+import com.sonrisa.identity.domain.Usernames;
 import com.sonrisa.identity.persistence.UserRepository;
 import com.sonrisa.shared.config.SonrisaProperties;
 
@@ -44,25 +45,31 @@ public class BootstrapAdminService {
 	/** @return true when the administrator was created by this call. */
 	@Transactional
 	public boolean bootstrapIfNeeded() {
-		boolean hasEmail = !bootstrap.adminEmail().isBlank();
+		boolean hasName = !bootstrap.adminUsername().isBlank() || !bootstrap.adminEmail().isBlank();
 		boolean hasPassword = !bootstrap.adminPassword().isBlank();
-		if (!hasEmail && !hasPassword) {
+		if (!hasName && !hasPassword) {
 			return false;
 		}
-		if (hasEmail != hasPassword) {
-			log.warn("Initial administrator ignored: both SONRISA_BOOTSTRAP_ADMIN_EMAIL and "
-					+ "SONRISA_BOOTSTRAP_ADMIN_PASSWORD are required.");
+		if (hasName != hasPassword) {
+			log.warn("Initial administrator ignored: SONRISA_BOOTSTRAP_ADMIN_USERNAME (or _EMAIL) "
+					+ "and SONRISA_BOOTSTRAP_ADMIN_PASSWORD are required.");
 			return false;
 		}
 		if (users.count() > 0) {
 			return false;
 		}
-		String email = AuthService.normalizeEmail(bootstrap.adminEmail());
+		String email = bootstrap.adminEmail().isBlank() ? null : AuthService.normalizeEmail(bootstrap.adminEmail());
+		// Without an explicit username, the part of the e-mail before the @.
+		String username = Usernames.normalize(!bootstrap.adminUsername().isBlank() ? bootstrap.adminUsername()
+				: email.split("@", 2)[0]);
+		if (!Usernames.isValid(username)) {
+			throw new IllegalStateException("SONRISA_BOOTSTRAP_ADMIN_USERNAME must be 3 to 40 of a-z, 0-9, dot, hyphen or underscore");
+		}
 		// Fails startup (without printing the value) when the configured password is not acceptable.
-		passwordPolicy.requireValid(bootstrap.adminPassword(), email);
+		passwordPolicy.requireValid(bootstrap.adminPassword(), username);
 		UUID id = UUID.randomUUID();
 		try {
-			users.insert(id, email, "Administrador", passwordEncoder.encode(bootstrap.adminPassword()), true);
+			users.insert(id, username, email, "Administrador", passwordEncoder.encode(bootstrap.adminPassword()), true);
 		}
 		catch (DuplicateKeyException ex) {
 			return false; // another instance won the race

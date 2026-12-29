@@ -25,7 +25,7 @@ import com.sonrisa.identity.domain.UserAccount;
 public class UserRepository {
 
 	private static final String USER_COLUMNS = """
-			id, email, display_name, password_hash, enabled, must_change_password, failed_attempts,
+			id, username, email, display_name, password_hash, enabled, must_change_password, failed_attempts,
 			locked_until, last_login_at, created_at""";
 
 	private final JdbcClient jdbc;
@@ -41,6 +41,27 @@ public class UserRepository {
 				.optional();
 	}
 
+	public Optional<UserAccount> findByUsername(String username) {
+		return jdbc.sql("SELECT " + USER_COLUMNS + " FROM app_user WHERE username = :username")
+				.param("username", username)
+				.query(this::mapUser)
+				.optional();
+	}
+
+	public boolean existsByUsername(String username) {
+		return jdbc.sql("SELECT count(*) FROM app_user WHERE username = :username")
+				.param("username", username)
+				.query(Long.class)
+				.single() > 0;
+	}
+
+	public void updateUsername(UUID id, String username) {
+		jdbc.sql("UPDATE app_user SET username = :username, updated_at = now() WHERE id = :id")
+				.param("username", username)
+				.param("id", id)
+				.update();
+	}
+
 	public Optional<UserAccount> findById(UUID id) {
 		return jdbc.sql("SELECT " + USER_COLUMNS + " FROM app_user WHERE id = :id")
 				.param("id", id)
@@ -49,7 +70,7 @@ public class UserRepository {
 	}
 
 	public List<UserAccount> findAll() {
-		return jdbc.sql("SELECT " + USER_COLUMNS + " FROM app_user ORDER BY lower(display_name), email")
+		return jdbc.sql("SELECT " + USER_COLUMNS + " FROM app_user ORDER BY lower(display_name), username")
 				.query(this::mapUser)
 				.list();
 	}
@@ -65,13 +86,14 @@ public class UserRepository {
 				.single() > 0;
 	}
 
-	public void insert(UUID id, String email, String displayName, String passwordHash, boolean mustChangePassword) {
+	public void insert(UUID id, String username, String email, String displayName, String passwordHash, boolean mustChangePassword) {
 		jdbc.sql("""
-				INSERT INTO app_user (id, email, display_name, password_hash, must_change_password)
-				VALUES (:id, :email, :displayName, :hash, :mustChange)
+				INSERT INTO app_user (id, username, email, display_name, password_hash, must_change_password)
+				VALUES (:id, :username, :email, :displayName, :hash, :mustChange)
 				""")
 				.param("id", id)
-				.param("email", email)
+				.param("username", username)
+				.param("email", email, java.sql.Types.VARCHAR)
 				.param("displayName", displayName)
 				.param("hash", passwordHash)
 				.param("mustChange", mustChangePassword)
@@ -235,6 +257,7 @@ public class UserRepository {
 	private UserAccount mapUser(ResultSet rs, int rowNum) throws SQLException {
 		return new UserAccount(
 				rs.getObject("id", UUID.class),
+				rs.getString("username"),
 				rs.getString("email"),
 				rs.getString("display_name"),
 				rs.getString("password_hash"),

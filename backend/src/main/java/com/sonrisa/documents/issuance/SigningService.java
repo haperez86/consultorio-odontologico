@@ -150,7 +150,7 @@ public class SigningService {
 		return tx.execute(status -> {
 			DocRow doc = documents.lockDocument(documentId);
 			ParticipantRow p = openParticipant(doc, participantId);
-			approvals.requireApprovedForSigning(doc, actor.id(), actor.email()); // V22: no signature without the dentist's approval
+			approvals.requireApprovedForSigning(doc, actor.id(), actor.username()); // V22: no signature without the dentist's approval
 			String verification;
 			Map<String, Object> detail = new LinkedHashMap<>();
 			if (isProfessional(p)) {
@@ -169,7 +169,7 @@ public class SigningService {
 				detail.put("checkedBy", actor.id());
 			}
 			return record(doc, p, "IN_PERSON", verification, detail, req, actor.id(),
-					DocumentPdfService.internalActor(actor.id(), actor.email()), ctx, actor.email());
+					DocumentPdfService.internalActor(actor.id(), actor.username()), ctx, actor.username());
 		});
 	}
 
@@ -181,7 +181,7 @@ public class SigningService {
 			if (isProfessional(p) && !actor.id().equals(p.userId())) {
 				throw new AccessDeniedException("The professional decides with their own session");
 			}
-			return reject(doc, p, reason, actor.id(), actor.email());
+			return reject(doc, p, reason, actor.id(), actor.username());
 		});
 	}
 
@@ -200,12 +200,12 @@ public class SigningService {
 		return tx.execute(status -> {
 			DocRow doc = documents.lockDocument(documentId);
 			ParticipantRow p = openParticipant(doc, participantId);
-			approvals.requireApprovedForSigning(doc, actor.id(), actor.email()); // V22: no link without the dentist's approval
+			approvals.requireApprovedForSigning(doc, actor.id(), actor.username()); // V22: no link without the dentist's approval
 			if (isProfessional(p)) {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Los profesionales firman con su sesión, no con un enlace.");
 			}
 			if ("LEGAL_REPRESENTATIVE".equals(p.role()) && p.representativeId() != null) {
-				representation.require("LINK", doc.patientId(), documentId, p.representativeId(), actor.id(), actor.email());
+				representation.require("LINK", doc.patientId(), documentId, p.representativeId(), actor.id(), actor.username());
 			}
 			repository.revokeActiveLinks(p.id());
 			String token = randomToken();
@@ -218,7 +218,7 @@ public class SigningService {
 				repository.setStatus(documentId, "ENVIADO");
 			}
 			repository.insertEvent(documentId, p.id(), "SENT", actor.id(), "{\"delivery\":\"SIMULATED\"}");
-			audit.record(AuditEventType.SIGNING_LINK_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.SIGNING_LINK_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", documentId, "participantId", p.id(), "linkId", linkId, "delivery", "SIMULATED"));
 			return new LinkIssued(linkId, p.id(), expires, "SIMULATED", token, otp);
 		});
@@ -233,7 +233,7 @@ public class SigningService {
 			int revoked = repository.revokeActiveLinks(p.id());
 			if (revoked > 0) {
 				repository.insertEvent(documentId, p.id(), "LINK_REJECTED", actor.id(), "{\"reason\":\"REVOKED_BY_STAFF\"}");
-				audit.record(AuditEventType.SIGNING_LINK_REVOKED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				audit.record(AuditEventType.SIGNING_LINK_REVOKED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 						Map.of("documentId", documentId, "participantId", p.id()));
 			}
 		});
@@ -479,7 +479,7 @@ public class SigningService {
 				throw new ApiException(HttpStatus.CONFLICT, "Aún faltan firmas obligatorias.");
 			}
 			repository.revokeActiveLinksOfDocument(documentId);
-			finalizeDocument(doc, all, DocumentPdfService.internalActor(actor.id(), actor.email()), actor.id(), actor.email());
+			finalizeDocument(doc, all, DocumentPdfService.internalActor(actor.id(), actor.username()), actor.id(), actor.username());
 		});
 		return documents.view(actor, documentId);
 	}
@@ -557,7 +557,7 @@ public class SigningService {
 			}
 			repository.insertDecision(UUID.randomUUID(), doc.patientId(), documentId, current.participantId(), key, "DENY", current.id(),
 					reason.strip());
-			audit.record(AuditEventType.DOCUMENT_DECISION_REVOKED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_DECISION_REVOKED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", documentId, "decisionKey", key));
 		});
 		return documents.view(actor, documentId);
@@ -604,7 +604,7 @@ public class SigningService {
 			String signatureSha = null;
 			byte[] stroke = decodeStroke(in.strokePng());
 			if (stroke != null) {
-				StoredFile stored = files.store(DocumentPdfService.internalActor(actor.id(), actor.email()),
+				StoredFile stored = files.store(DocumentPdfService.internalActor(actor.id(), actor.username()),
 						"firma-sesion-" + UUID.randomUUID() + ".png", "image/png", FileCategory.DOCUMENT, new ByteArrayInputStream(stroke),
 						DocumentPdfService.INTERNAL);
 				signatureFile = stored.id();
@@ -615,7 +615,7 @@ public class SigningService {
 					in.toothCode(), in.wireText() == null || in.wireText().isBlank() ? null : in.wireText().strip(), actor.id(),
 					in.encounterId(), signatureFile, signatureSha, in.correctsId(),
 					in.correctionReason() == null ? null : in.correctionReason().strip());
-			audit.record(AuditEventType.SESSION_CONTROL_RECORDED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.SESSION_CONTROL_RECORDED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", documentId, "entryId", id, "correction", in.correctsId() != null));
 		});
 		return documents.view(actor, documentId);

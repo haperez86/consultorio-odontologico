@@ -10,7 +10,7 @@ import com.sonrisa.shared.web.ApiException;
 
 /**
  * Minimum password policy: at least {@code minLength} characters, at most 72 bytes (BCrypt limit), at least
- * one letter and one digit, and different from the account email.
+ * one letter and one digit, and different from the username.
  */
 public class PasswordPolicy {
 
@@ -26,7 +26,7 @@ public class PasswordPolicy {
 		return minLength;
 	}
 
-	public List<String> violations(String password, String email) {
+	public List<String> violations(String password, String username) {
 		List<String> violations = new ArrayList<>();
 		if (password == null || password.length() < minLength) {
 			violations.add("debe tener al menos " + minLength + " caracteres");
@@ -41,15 +41,15 @@ public class PasswordPolicy {
 		if (password.chars().noneMatch(Character::isDigit)) {
 			violations.add("debe incluir al menos un número");
 		}
-		if (email != null && password.equalsIgnoreCase(email)) {
-			violations.add("no puede ser igual al correo electrónico");
+		if (username != null && password.equalsIgnoreCase(username)) {
+			violations.add("no puede ser igual al nombre de usuario");
 		}
 		return violations;
 	}
 
 	/** @throws ApiException 400 with a Spanish message when the password is not acceptable. */
-	public void requireValid(String password, String email) {
-		List<String> violations = violations(password, email);
+	public void requireValid(String password, String username) {
+		List<String> violations = violations(password, username);
 		if (!violations.isEmpty()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST,
 					"La contraseña no cumple la política: " + String.join("; ", violations) + ".");

@@ -26,7 +26,7 @@ class AuthorizationIntegrationTest extends AbstractIntegrationTest {
 		client.get("/api/admin/roles").andExpect(status().isForbidden());
 		client.get("/api/admin/audit-events").andExpect(status().isForbidden());
 		client.post("/api/admin/users",
-				"{\"email\":\"x@example.test\",\"displayName\":\"X\",\"roles\":[\"ASSISTANT\"]}")
+				"{\"username\":\"x-user\",\"email\":\"x@example.test\",\"displayName\":\"X\",\"roles\":[\"ASSISTANT\"]}")
 				.andExpect(status().isForbidden());
 	}
 
@@ -45,7 +45,7 @@ class AuthorizationIntegrationTest extends AbstractIntegrationTest {
 		ApiClient client = loggedIn(createUser("ADMIN"));
 
 		client.postWithoutCsrf("/api/admin/users",
-				"{\"email\":\"x@example.test\",\"displayName\":\"X\",\"roles\":[\"ASSISTANT\"]}")
+				"{\"username\":\"x-user\",\"email\":\"x@example.test\",\"displayName\":\"X\",\"roles\":[\"ASSISTANT\"]}")
 				.andExpect(status().isForbidden());
 	}
 

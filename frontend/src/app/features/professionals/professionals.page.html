@@ -53,7 +53,7 @@
                   <dt>Usuario asociado</dt>
                   <dd>
                     @if (linkedTo(p); as l) {
-                      {{ l.userDisplayName }} · {{ l.userEmail }}
+                      {{ l.userDisplayName }} · {{ l.username }}
                       <span class="pro__since">desde {{ l.linkedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
                     } @else {
                       <span class="sn-na">Ninguno</span>
@@ -181,13 +181,13 @@
         <select id="link-user" [value]="selectedUserId()" (change)="selectUser($any($event.target).value)">
           <option value="">Selecciona un usuario…</option>
           @for (u of accounts(); track u.id) {
-            <option [value]="u.id">{{ u.displayName }} · {{ u.email }}{{ userBlock(u) ? ' (no disponible)' : '' }}</option>
+            <option [value]="u.id">{{ u.displayName }} · {{ u.username }}{{ userBlock(u) ? ' (no disponible)' : '' }}</option>
           }
         </select>
       </div>
       @if (selectedUser(); as u) {
         <dl class="sn-dl">
-          <div><dt>Correo</dt><dd>{{ u.email }}</dd></div>
+          <div><dt>Usuario</dt><dd>{{ u.username }}</dd></div>
           <div><dt>Nombre</dt><dd>{{ u.displayName }}</dd></div>
           <div><dt>Rol</dt><dd>{{ u.roles.map(roleLabel).join(', ') }}</dd></div>
           <div><dt>Cuenta</dt><dd>{{ u.enabled ? (u.locked ? 'Activa, bloqueada temporalmente' : 'Activa') : 'Desactivada' }}</dd></div>
@@ -210,7 +210,7 @@
         <section aria-labelledby="cmp-user">
           <h3 id="cmp-user">Usuario</h3>
           <dl class="sn-dl">
-            <div><dt>Correo</dt><dd>{{ selectedUser()?.email }}</dd></div>
+            <div><dt>Usuario</dt><dd>{{ selectedUser()?.username }}</dd></div>
             <div><dt>Nombre</dt><dd>{{ selectedUser()?.displayName }}</dd></div>
             <div><dt>Rol</dt><dd>{{ (selectedUser()?.roles ?? []).map(roleLabel).join(', ') }}</dd></div>
             <div><dt>Cuenta</dt><dd>{{ selectedUser()?.enabled ? 'Activa' : 'Desactivada' }}</dd></div>
@@ -242,7 +242,7 @@
       <div class="sn-alert" role="alert">{{ text }}</div>
     }
     <p>
-      ¿Desvincular a <strong>{{ l.userDisplayName }}</strong> ({{ l.userEmail }}) de <strong>{{ l.professionalName }}</strong>?
+      ¿Desvincular a <strong>{{ l.userDisplayName }}</strong> ({{ l.username }}) de <strong>{{ l.professionalName }}</strong>?
       No podrá emitir ni firmar documentos con este perfil hasta que se asocie de nuevo. El historial se conserva y la operación queda auditada.
     </p>
     <div class="sn-field">
@@ -265,7 +265,7 @@
       <ol class="sn-history">
         @for (h of history(); track h.id) {
           <li>
-            <strong>{{ h.userDisplayName }}</strong> · {{ h.userEmail }}
+            <strong>{{ h.userDisplayName }}</strong> · {{ h.username }}
             <br />Asociado el {{ h.linkedAt | date: 'dd/MM/yyyy HH:mm' }}@if (h.note) { · nota: {{ h.note }} }
             @if (h.unlinkedAt) {
               <br />Desvinculado el {{ h.unlinkedAt | date: 'dd/MM/yyyy HH:mm' }} · motivo: {{ h.unlinkReason }}

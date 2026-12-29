@@ -42,13 +42,35 @@ public abstract class AbstractIntegrationTest {
 		return "user-" + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
 	}
 
-	/** Creates an active user with {@link #PASSWORD} and the given roles; returns its email. */
+	/**
+	 * Creates an active user with {@link #PASSWORD} and the given roles; returns its username, also stored as the e-mail so that
+	 * a test can look the account up by either column.
+	 */
 	protected String createUser(boolean mustChangePassword, String... roles) {
-		String email = uniqueEmail();
+		String email = "u-" + UUID.randomUUID().toString().replace("-", "");
 		UUID id = UUID.randomUUID();
-		users.insert(id, email, "Usuario de prueba", passwordEncoder.encode(PASSWORD), mustChangePassword);
+		if (hasUsernameColumn()) {
+			users.insert(id, email, email, "Usuario de prueba", passwordEncoder.encode(PASSWORD), mustChangePassword);
+		}
+		else { // migration tests start on a schema older than V37
+			jdbc.sql("INSERT INTO app_user (id, email, display_name, password_hash, must_change_password) VALUES (:id, :e, :n, :h, :m)")
+					.param("id", id).param("e", email).param("n", "Usuario de prueba").param("h", passwordEncoder.encode(PASSWORD))
+					.param("m", mustChangePassword).update();
+		}
 		users.replaceRoles(id, Set.of(roles));
 		return email;
+	}
+
+	private boolean hasUsernameColumn() {
+		return jdbc.sql("""
+				SELECT count(*) FROM information_schema.columns
+				WHERE table_schema = current_schema() AND table_name = 'app_user' AND column_name = 'username'""")
+				.query(Long.class).single() > 0;
+	}
+
+	/** The id of an account, on any schema version. */
+	protected UUID accountIdOf(String email) {
+		return jdbc.sql("SELECT id FROM app_user WHERE email = :e").param("e", email).query(UUID.class).single();
 	}
 
 	protected String createUser(String... roles) {

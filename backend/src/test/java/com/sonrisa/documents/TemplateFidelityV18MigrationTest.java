@@ -94,7 +94,7 @@ class TemplateFidelityV18MigrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void upgradingFromV17LeavesHistoricalVersionsAndDocumentsUntouchedAndInventsNothing() {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		seedHistory(user);
 		assertThat(appliedVersion()).isEqualTo("17");
 		assertThat(exists("document_template_fidelity")).isFalse();
@@ -114,7 +114,7 @@ class TemplateFidelityV18MigrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void anApprovedHistoricalVersionCanNeverReceiveAssetsAndEveryGuardOfTheTableWorks() {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		UUID docx = seedHistory(user);
 		migrate();
 		UUID pdf = storedFile(user, "application/pdf", "b".repeat(64), 20);
@@ -156,7 +156,7 @@ class TemplateFidelityV18MigrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void theDocumentedManualRollbackLeavesTheSchemaAsV17() throws Exception {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		seedHistory(user);
 		migrate();
 		List<String> statements = new ArrayList<>();

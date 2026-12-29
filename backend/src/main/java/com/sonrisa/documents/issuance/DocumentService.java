@@ -235,11 +235,11 @@ public class DocumentService {
 				repository.insertParticipant(UUID.randomUUID(), id, p.role(), p.fullName(), p.documentType(), p.documentNumber(),
 						p.relationship(), p.representativeId(), p.userId(), p.required(), p.position());
 				if (p.representation() != null) {
-					representation.recordValidated("CREATE", patient.id(), id, p.representativeId(), p.representation(), actor.id(), actor.email());
+					representation.recordValidated("CREATE", patient.id(), id, p.representativeId(), p.representation(), actor.id(), actor.username());
 				}
 			}
 			repository.insertEvent(id, null, "CREATED", actor.id(), "{}");
-			audit.record(AuditEventType.DOCUMENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", id, "templateVersionId", versionId, "participants", participants.size()));
 			if (recordId != null) {
 				// V23: every relation the document gets is on the trail (ids only, no clinical content).
@@ -252,7 +252,7 @@ public class DocumentService {
 				link.put("templateCode", version.templateCode());
 				link.put("linkScope", linkRule.scope().name());
 				link.put("classification", DocumentLinkPolicy.classification(recordId, req.treatmentItemId()));
-				audit.record(AuditEventType.DOCUMENT_LINKED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, link);
+				audit.record(AuditEventType.DOCUMENT_LINKED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, link);
 			}
 		});
 		return view(actor, id);
@@ -267,7 +267,7 @@ public class DocumentService {
 		d.put("treatmentItemId", req.treatmentItemId());
 		d.put("linkScope", rule.scope().name());
 		d.put("reason", reason);
-		tx.executeWithoutResult(s -> audit.record(AuditEventType.DOCUMENT_LINK_REJECTED, AuditOutcome.FAILURE, actor.id(), actor.email(), null, d));
+		tx.executeWithoutResult(s -> audit.record(AuditEventType.DOCUMENT_LINK_REJECTED, AuditOutcome.FAILURE, actor.id(), actor.username(), null, d));
 		return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, message);
 	}
 
@@ -313,7 +313,7 @@ public class DocumentService {
 				case "LEGAL_REPRESENTATIVE" -> {
 					// V21: registered, the patient's own and currently valid (active, within its dates); read fresh from the database.
 					RepresentationGuard.Check check = representation.enforce("CREATE", patient.id(), null, in.representativeId(),
-							actor.id(), actor.email());
+							actor.id(), actor.username());
 					RepresentativeInfo rep = repository.representative(in.representativeId()).orElseThrow();
 					yield new ResolvedParticipant(role, rep.fullName(), rep.documentType(), rep.documentNumber(), rep.relationship(),
 							rep.id(), null, required, position, check);
@@ -487,7 +487,7 @@ public class DocumentService {
 			json.readTree(doc.fieldValuesJson()).properties().forEach(e -> values.put(e.getKey(), plain(e.getValue())));
 			mergeFieldValues(values, repository.fields(doc.templateVersionId()), input);
 			repository.updateFieldValues(id, json.writeValueAsString(values));
-			audit.record(AuditEventType.DOCUMENT_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", id, "fieldsChanged", input == null ? 0 : input.size()));
 		});
 		return view(actor, id);
@@ -507,7 +507,7 @@ public class DocumentService {
 		requirePermission(actor, ISSUE);
 		DocRow doc = repository.find(id).orElseThrow(DocumentService::notFound);
 		VersionInfo version = repository.version(doc.templateVersionId()).orElseThrow();
-		var system = DocumentPdfService.internalActor(actor.id(), actor.email());
+		var system = DocumentPdfService.internalActor(actor.id(), actor.username());
 		if (!"BORRADOR".equals(doc.status())) {
 			if (doc.unsignedFileId() == null) {
 				throw new ApiException(HttpStatus.CONFLICT, "El documento no tiene PDF emitido.");
@@ -542,7 +542,7 @@ public class DocumentService {
 			for (DocumentRepository.ParticipantRow rp : repository.participants(id)) {
 				if ("LEGAL_REPRESENTATIVE".equals(rp.role())) {
 					issuedRepresentations.add(representation.require("ISSUE", doc.patientId(), id, rp.representativeId(), actor.id(),
-							actor.email()).evidence(rp.representativeId()));
+							actor.username()).evidence(rp.representativeId()));
 				}
 			}
 			List<FieldDef> fields = repository.fields(doc.templateVersionId());
@@ -572,10 +572,10 @@ public class DocumentService {
 			if (appliesClinicalValues(version)) {
 				var readiness = orthodontics.readiness(doc.recordId());
 				if (!readiness.ready()) {
-					orthodontics.auditBlocked(id, doc.recordId(), actor.id(), actor.email(), readiness.missing());
+					orthodontics.auditBlocked(id, doc.recordId(), actor.id(), actor.username(), readiness.missing());
 					throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, OrthodonticDocumentValues.blockedMessage(readiness.missing()));
 				}
-				orthodontics.freeze(id, doc.recordId(), actor.id(), actor.email());
+				orthodontics.freeze(id, doc.recordId(), actor.id(), actor.username());
 				renderDoc = withClinicalPrint(doc, orthodontics.printedValues(id));
 			}
 			JsonNode values = json.readTree(doc.fieldValuesJson());
@@ -588,7 +588,7 @@ public class DocumentService {
 			if (!missing.isEmpty()) {
 				throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Faltan campos obligatorios: " + String.join(", ", missing) + ".");
 			}
-			var system = DocumentPdfService.internalActor(actor.id(), actor.email());
+			var system = DocumentPdfService.internalActor(actor.id(), actor.username());
 			byte[] bytes = pdf.renderIssued(renderDoc, version, trace(doc, version), repository.participants(id), responsible, system);
 			var stored = files.store(system, "documento-" + id + ".pdf", "application/pdf", FileCategory.DOCUMENT,
 					new ByteArrayInputStream(bytes), DocumentPdfService.INTERNAL);
@@ -607,10 +607,10 @@ public class DocumentService {
 			}
 			repository.insertEvent(id, null, "ISSUED", actor.id(),
 					issuedRepresentations.isEmpty() ? "{}" : json.writeValueAsString(Map.of("representations", issuedRepresentations)));
-			audit.record(AuditEventType.DOCUMENT_ISSUED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_ISSUED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", id, "pdfSha256", stored.sha256()));
 			// V22: from here on the document needs the responsible dentist's approval before anyone can sign it
-			approvals.requestReview(doc, actor.id(), actor.email());
+			approvals.requestReview(doc, actor.id(), actor.username());
 		});
 		return view(actor, id);
 	}
@@ -718,7 +718,7 @@ public class DocumentService {
 			repository.revokeActiveLinksOfDocument(id);
 			repository.annul(id, actor.id(), reason.strip());
 			repository.insertEvent(id, null, "ANNULLED", actor.id(), "{}");
-			audit.record(AuditEventType.DOCUMENT_ANNULLED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_ANNULLED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", id, "previousStatus", doc.status()));
 		});
 		return view(actor, id);
@@ -735,7 +735,7 @@ public class DocumentService {
 			repository.revokeActiveLinksOfDocument(id);
 			repository.setStatus(id, "EXPIRADO");
 			repository.insertEvent(id, null, "EXPIRED", actor.id(), "{}");
-			audit.record(AuditEventType.DOCUMENT_EXPIRED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_EXPIRED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", id, "previousStatus", doc.status()));
 		});
 		return view(actor, id);
@@ -868,7 +868,7 @@ public class DocumentService {
 				}
 			}
 			repository.updateFieldValues(id, json.writeValueAsString(values));
-			audit.record(AuditEventType.DOCUMENT_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.DOCUMENT_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("documentId", id, "selectionsChanged", input == null ? 0 : input.size()));
 		});
 		return view(actor, id);

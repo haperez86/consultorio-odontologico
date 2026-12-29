@@ -118,7 +118,7 @@ class ProfessionalLinkServiceIntegrationTest extends AbstractIntegrationTest {
 		String linkId = JSON.readTree(created).get("id").asString();
 		assertThat(audits("PROFESSIONAL_LINKED", "SUCCESS", admin.email())).isEqualTo(1);
 		admin.client().get("/api/clinic/professional-links").andExpect(status().isOk())
-				.andExpect(jsonPath("$[?(@.id=='" + linkId + "')].userEmail").value(dentist.email()));
+				.andExpect(jsonPath("$[?(@.id=='" + linkId + "')].username").value(dentist.email()));
 
 		// a reason is mandatory and nobody unlinks themselves
 		admin.client().post("/api/clinic/professional-links/" + linkId + "/unlink", "{\"reason\":\"ab\"}").andExpect(status().isBadRequest());

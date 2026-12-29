@@ -45,7 +45,7 @@ class DocumentRepository {
 			String relationship, boolean active, LocalDate validFrom, LocalDate validUntil) {
 	}
 
-	record UserInfo(UUID id, String email, String displayName, boolean enabled, boolean canSign) {
+	record UserInfo(UUID id, String username, String displayName, boolean enabled, boolean canSign) {
 	}
 
 	record ParticipantRow(UUID id, UUID documentId, String role, String fullName, String documentType, String documentNumber,
@@ -266,11 +266,11 @@ class DocumentRepository {
 
 	Optional<UserInfo> user(UUID id) {
 		return jdbc.sql("""
-				SELECT u.id, u.email, u.display_name, u.enabled,
+				SELECT u.id, u.username, u.display_name, u.enabled,
 				       EXISTS (SELECT 1 FROM app_user_role ur JOIN app_role_permission rp ON rp.role_code = ur.role_code
 				                WHERE ur.user_id = u.id AND rp.permission_code = 'document:sign') AS can_sign
 				  FROM app_user u WHERE u.id = :id
-				""").param("id", id).query((rs, n) -> new UserInfo(rs.getObject("id", UUID.class), rs.getString("email"),
+				""").param("id", id).query((rs, n) -> new UserInfo(rs.getObject("id", UUID.class), rs.getString("username"),
 				rs.getString("display_name"), rs.getBoolean("enabled"), rs.getBoolean("can_sign"))).optional();
 	}
 

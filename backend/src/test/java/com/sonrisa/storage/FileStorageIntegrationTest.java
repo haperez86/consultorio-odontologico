@@ -107,12 +107,12 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
 
 	private long audit(String type, String outcome, SonrisaUserDetails actor) {
 		return jdbc.sql("SELECT count(*) FROM audit_event WHERE event_type = :t AND outcome = :o AND actor_email = :e")
-				.param("t", type).param("o", outcome).param("e", actor.email()).query(Long.class).single();
+				.param("t", type).param("o", outcome).param("e", actor.username()).query(Long.class).single();
 	}
 
 	private String auditDetails(String type, SonrisaUserDetails actor) {
 		return jdbc.sql("SELECT string_agg(CAST(details AS text), ' ') FROM audit_event "
-				+ "WHERE event_type = :t AND actor_email = :e").param("t", type).param("e", actor.email())
+				+ "WHERE event_type = :t AND actor_email = :e").param("t", type).param("e", actor.username())
 				.query(String.class).single();
 	}
 

@@ -10,10 +10,10 @@ const pro = (o: Partial<ProfessionalResponse> = {}): ProfessionalResponse => ({
   id: 'p1', fullName: 'Dra. Sintetica Uno', title: 'Dra.', specialty: 'Ortodoncia', licenseNumber: 'SIN-001', displayOrder: 0, active: true, ...o,
 });
 const acct = (o: Partial<AccountSummary> = {}): AccountSummary => ({
-  id: 'u1', email: 'odontologo.prueba@example.test', displayName: 'Odontologo Prueba', enabled: true, locked: false, roles: ['DENTIST'], ...o,
+  id: 'u1', username: 'odontologo.prueba@example.test', displayName: 'Odontologo Prueba', enabled: true, locked: false, roles: ['DENTIST'], ...o,
 });
 const link = (o: Partial<ProfessionalLink> = {}): ProfessionalLink => ({
-  id: 'l1', userId: 'u1', userEmail: 'odontologo.prueba@example.test', userDisplayName: 'Odontologo Prueba', professionalId: 'p1',
+  id: 'l1', userId: 'u1', username: 'odontologo.prueba@example.test', userDisplayName: 'Odontologo Prueba', professionalId: 'p1',
   professionalName: 'Dra. Sintetica Uno', licenseNumber: 'SIN-001', linkedAt: '2026-12-01T10:00:00Z', linkedBy: 'a1', note: null,
   unlinkedAt: null, unlinkedBy: null, unlinkReason: null, current: true, ...o,
 });
@@ -141,9 +141,9 @@ describe('ProfessionalsPage', () => {
 
   it('bloquea con un mensaje claro a un usuario deshabilitado, ya asociado o sin rol de odontólogo, y a un perfil inactivo', () => {
     const accounts = [
-      acct({ id: 'u2', email: 'off@example.test', displayName: 'Cuenta Apagada', enabled: false }),
-      acct({ id: 'u3', email: 'asis@example.test', displayName: 'Asistente', roles: ['ASSISTANT'] }),
-      acct({ id: 'u4', email: 'otro@example.test', displayName: 'Ya Asociado' }),
+      acct({ id: 'u2', username: 'off@example.test', displayName: 'Cuenta Apagada', enabled: false }),
+      acct({ id: 'u3', username: 'asis@example.test', displayName: 'Asistente', roles: ['ASSISTANT'] }),
+      acct({ id: 'u4', username: 'otro@example.test', displayName: 'Ya Asociado' }),
     ];
     const links = [link({ id: 'l9', userId: 'u4', professionalId: 'p9', professionalName: 'Otro Perfil' })];
     const { fixture, el, button } = open(['clinic:read', 'professional:link'], { pros: [pro(), pro({ id: 'p3', fullName: 'Perfil Inactivo', active: false, licenseNumber: 'X-3' })], links, accounts });
@@ -166,7 +166,7 @@ describe('ProfessionalsPage', () => {
   });
 
   it('no deja asociar el propio usuario ni desvincularlo', () => {
-    const own = acct({ id: 'u0', email: 'usuario.prueba@example.test', displayName: 'Yo mismo' });
+    const own = acct({ id: 'u0', username: 'usuario.prueba@example.test', displayName: 'Yo mismo' });
     const { fixture, el, button } = open(['clinic:read', 'professional:link'], { accounts: [own] });
     button('Asociar usuario')!.click();
     fixture.detectChanges();

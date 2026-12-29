@@ -55,7 +55,7 @@ class SessionHardeningIntegrationTest extends AbstractIntegrationTest {
 
 		MvcResult login = mvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
 				.contentType("application/json")
-				.content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}")
+				.content("{\"username\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}")
 				.cookie(new Cookie("SESSION", forged), new Cookie("XSRF-TOKEN", client.xsrfToken()))
 				.header("X-XSRF-TOKEN", client.xsrfToken()))
 				.andExpect(status().isOk()).andReturn();
@@ -72,7 +72,7 @@ class SessionHardeningIntegrationTest extends AbstractIntegrationTest {
 		String email = createUser("ASSISTANT");
 		ApiClient client = loggedIn(email);
 		String first = client.sessionCookieValue();
-		client.post("/api/auth/login", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}")
+		client.post("/api/auth/login", "{\"username\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}")
 				.andExpect(status().isOk());
 		assertThat(client.sessionCookieValue()).isNotEqualTo(first);
 		mvc.perform(MockMvcRequestBuilders.get("/api/auth/me").cookie(new Cookie("SESSION", first)))

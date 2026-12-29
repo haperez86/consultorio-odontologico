@@ -225,7 +225,7 @@ class DocumentIntegrityV15MigrationTest extends AbstractIntegrationTest {
 	}
 
 	private void seed() {
-		user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		user = accountIdOf(createUser("DENTIST"));
 		patient = newPatient();
 		otherPatient = newPatient();
 		template = UUID.randomUUID();

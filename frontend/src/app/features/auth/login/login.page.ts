@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { SessionLock } from '../../../core/auth/session-lock.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { BrandComponent } from '../../../shared/ui/brand.component';
@@ -11,7 +11,7 @@ import { errorMessage, safeReturnUrl } from '../../../shared/util/http-errors';
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, BrandComponent, NoticeComponent],
+  imports: [ReactiveFormsModule, BrandComponent, NoticeComponent],
   styleUrl: './login.page.scss',
   templateUrl: './login.page.html',
 })
@@ -31,7 +31,7 @@ export class LoginPage implements OnInit {
   protected readonly submitted = signal(false);
 
   protected readonly form = this.fb.nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
+    username: ['', [Validators.required]],
     password: ['', [Validators.required]],
   });
 
@@ -39,15 +39,12 @@ export class LoginPage implements OnInit {
     this.brandingService.load();
   }
 
-  protected showError(control: 'email' | 'password'): string | null {
+  protected showError(control: 'username' | 'password'): string | null {
     const c = this.form.controls[control];
     if (!(c.touched || this.submitted()) || c.valid) {
       return null;
     }
-    if (c.hasError('required')) {
-      return control === 'email' ? 'Ingresa tu correo electrónico.' : 'Ingresa tu contraseña.';
-    }
-    return 'Ingresa un correo electrónico válido.';
+    return control === 'username' ? 'Ingresa tu usuario.' : 'Ingresa tu contraseña.';
   }
 
   protected submit(): void {
@@ -57,8 +54,8 @@ export class LoginPage implements OnInit {
       return;
     }
     this.submitting.set(true);
-    const { email, password } = this.form.getRawValue();
-    this.session.login({ email: email.trim(), password }).subscribe({
+    const { username, password } = this.form.getRawValue();
+    this.session.login({ username: username.trim(), password }).subscribe({
       next: (user) => {
         this.submitting.set(false);
         if (user.mustChangePassword) {
@@ -79,7 +76,7 @@ export class LoginPage implements OnInit {
   private loginError(error: unknown): string {
     const status = (error as { status?: number })?.status;
     if (status === 401) {
-      return 'Correo o contraseña incorrectos.';
+      return 'Usuario o contraseña incorrectos.';
     }
     return errorMessage(error, 'No se pudo iniciar sesión. Inténtalo de nuevo.');
   }

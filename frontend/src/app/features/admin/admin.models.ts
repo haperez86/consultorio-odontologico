@@ -1,6 +1,7 @@
 export interface AdminUser {
   id: string;
-  email: string;
+  username: string;
+  email: string | null;
   displayName: string;
   enabled: boolean;
   locked: boolean;

@@ -65,7 +65,7 @@ class ClinicalRecordNumberV17MigrationTest extends AbstractIntegrationTest {
 
 	private UUID patient() {
 		if (actor == null) {
-			actor = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+			actor = accountIdOf(createUser("DENTIST"));
 		}
 		UUID id = UUID.randomUUID();
 		jdbc.sql("""

@@ -90,6 +90,6 @@ public class ClinicalGateway {
 	public void audit(AuditEventType type, SonrisaUserDetails actor, UUID patientId, Map<String, String> details) {
 		Map<String, String> all = new java.util.LinkedHashMap<>(details);
 		all.put("patientId", patientId.toString());
-		audit.record(type, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, all);
+		audit.record(type, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, all);
 	}
 }

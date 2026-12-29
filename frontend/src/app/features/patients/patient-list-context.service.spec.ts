@@ -58,7 +58,7 @@ describe('PatientListContext: volver a la lista sin perder el contexto', () => {
   }
 
   function signIn(id = 1): void {
-    TestBed.inject(SessionService).login({ email: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
+    TestBed.inject(SessionService).login({ username: 'usuario.prueba@example.test', password: 'no-real' }).subscribe();
     http.expectOne('/api/auth/login').flush(fakeUser({ id, permissions: ['patient:read'] }));
   }
 

@@ -35,9 +35,9 @@ class PasswordPolicyTest {
 	}
 
 	@Test
-	void rejectsPasswordEqualToEmail() {
+	void rejectsPasswordEqualToUsername() {
 		assertThat(policy.violations("someone-long@example.test1", "someone-long@example.test1"))
-				.anyMatch(v -> v.contains("correo"));
+				.anyMatch(v -> v.contains("usuario"));
 	}
 
 	@Test

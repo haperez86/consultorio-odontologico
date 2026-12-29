@@ -7,6 +7,7 @@ import java.util.UUID;
 /** Administrative view of a user. Never includes password data. */
 public record UserSummary(
 		UUID id,
+		String username,
 		String email,
 		String displayName,
 		boolean enabled,

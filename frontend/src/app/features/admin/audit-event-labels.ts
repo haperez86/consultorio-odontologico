@@ -127,4 +127,5 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   FINANCE_LAB_PAYMENT_RECORDED: 'Pago a laboratorio registrado',
   FINANCE_LAB_PAYMENT_VOIDED: 'Pago a laboratorio anulado',
   FINANCE_REPORT_EXPORTED: 'Informe financiero exportado',
+  USER_USERNAME_CHANGED: 'Nombre de usuario cambiado',
 };

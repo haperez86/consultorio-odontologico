@@ -13,7 +13,7 @@ import com.sonrisa.support.ApiClient;
 
 class AuthIntegrationTest extends AbstractIntegrationTest {
 
-	private static final String GENERIC_DETAIL = "Correo o contraseña incorrectos.";
+	private static final String GENERIC_DETAIL = "Usuario o contraseña incorrectos.";
 
 	@Test
 	void loginSucceedsAndIssuesHardenedSessionCookie() throws Exception {
@@ -22,7 +22,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
 		MvcResult result = client.login(email, PASSWORD)
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.email").value(email))
+				.andExpect(jsonPath("$.username").value(email))
 				.andExpect(jsonPath("$.roles[0]").value("DENTIST"))
 				.andExpect(jsonPath("$.permissions", containsInAnyOrder("clinic:read", "patient:read", "privacy:read",
 						"service:read", "appointment:read", "appointment:attend", "dashboard:read", "clinical:read",
@@ -38,7 +38,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 		assertThat(sessionCookie).contains("HttpOnly").contains("SameSite=Lax");
 		assertThat(auditCount("LOGIN_SUCCESS", email)).isEqualTo(1);
 
-		client.get("/api/auth/me").andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email));
+		client.get("/api/auth/me").andExpect(status().isOk()).andExpect(jsonPath("$.username").value(email));
 	}
 
 	@Test
@@ -46,7 +46,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 		ApiClient client = client().primeCsrf();
 		assertThat(client.xsrfToken()).isNotBlank();
 
-		client.postWithoutCsrf("/api/auth/login", "{\"email\":\"a@example.test\",\"password\":\"x\"}")
+		client.postWithoutCsrf("/api/auth/login", "{\"username\":\"a-user\",\"password\":\"x\"}")
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.title").value("Acceso denegado"));
 	}

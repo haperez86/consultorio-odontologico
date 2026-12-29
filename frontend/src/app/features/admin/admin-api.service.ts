@@ -13,7 +13,7 @@ export class AdminApi {
     return this.http.get<AdminUser[]>(`${this.base}/users`);
   }
 
-  createUser(body: { email: string; displayName: string; roles: string[] }): Observable<CreatedUser> {
+  createUser(body: { username: string; email: string; displayName: string; roles: string[] }): Observable<CreatedUser> {
     return this.http.post<CreatedUser>(`${this.base}/users`, body);
   }
 
@@ -23,6 +23,10 @@ export class AdminApi {
 
   setActive(id: string, active: boolean): Observable<AdminUser> {
     return this.http.post<AdminUser>(`${this.base}/users/${id}/${active ? 'activate' : 'deactivate'}`, {});
+  }
+
+  changeUsername(id: string, username: string): Observable<AdminUser> {
+    return this.http.put<AdminUser>(`/api/admin/users/${id}/username`, { username });
   }
 
   resetPassword(id: string): Observable<TemporaryPassword> {

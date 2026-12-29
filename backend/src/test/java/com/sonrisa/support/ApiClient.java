@@ -30,11 +30,11 @@ public class ApiClient {
 		return this;
 	}
 
-	public ResultActions login(String email, String password) throws Exception {
+	public ResultActions login(String username, String password) throws Exception {
 		if (xsrf == null) {
 			primeCsrf();
 		}
-		return post("/api/auth/login", "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}");
+		return post("/api/auth/login", "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}");
 	}
 
 	public ResultActions get(String url) throws Exception {

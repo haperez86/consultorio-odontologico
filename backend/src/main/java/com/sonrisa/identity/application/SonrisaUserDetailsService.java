@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sonrisa.identity.domain.SonrisaUserDetails;
+import com.sonrisa.identity.domain.Usernames;
 import com.sonrisa.identity.persistence.UserRepository;
 
 /**
@@ -25,8 +26,8 @@ class SonrisaUserDetailsService implements UserDetailsService {
 	@Override
 	@Transactional(readOnly = true)
 	public UserDetails loadUserByUsername(String username) {
-		return users.findByEmail(AuthService.normalizeEmail(username))
-				.map(u -> new SonrisaUserDetails(u.id(), u.email(), u.displayName(), u.passwordHash(), u.enabled(),
+		return users.findByUsername(Usernames.normalize(username))
+				.map(u -> new SonrisaUserDetails(u.id(), u.username(), u.displayName(), u.passwordHash(), u.enabled(),
 						u.mustChangePassword(), users.findRoleCodes(u.id()), users.findPermissionCodes(u.id())))
 				.orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
 	}

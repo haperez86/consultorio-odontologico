@@ -31,6 +31,6 @@ class AgendaAudit {
 			details.putAll(extra);
 		}
 		audit.record(type, AuditOutcome.SUCCESS, actor == null ? null : actor.id(),
-				actor == null ? null : actor.email(), null, details);
+				actor == null ? null : actor.username(), null, details);
 	}
 }

@@ -9,6 +9,7 @@ import { UsersPage } from './users.page';
 
 const USER: AdminUser = {
   id: 'u-1',
+  username: 'demo',
   email: 'demo@consultorio.test',
   displayName: 'Usuario Demo',
   enabled: true,
@@ -62,7 +63,23 @@ describe('UsersPage', () => {
     const page = fixture.componentInstance as unknown as { users: { set(l: AdminUser[]): void } };
     page.users.set([{ ...USER, id: 'me', roles: ['ADMIN'] }]);
     fixture.detectChanges();
-    expect(buttons()).toEqual(['Restablecer contraseña']);
+    expect(buttons()).toEqual(['Cambiar usuario', 'Restablecer contraseña']);
+  });
+
+  it('renames an account and shows the new username', () => {
+    const { fixture, el } = setup(['user:read', 'user:manage']);
+    [...el.querySelectorAll<HTMLButtonElement>('.card__actions button')].find((b) => b.textContent?.trim() === 'Cambiar usuario')!.click();
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('#usr-rename')!;
+    input.value = 'nuevo.nombre';
+    input.dispatchEvent(new Event('input'));
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Guardar')!.click();
+
+    const req = TestBed.inject(HttpTestingController).expectOne(`/api/admin/users/${USER.id}/username`);
+    expect(req.request.body).toEqual({ username: 'nuevo.nombre' });
+    req.flush({ ...USER, username: 'nuevo.nombre' });
+    fixture.detectChanges();
+    expect(el.querySelector('.card')!.textContent).toContain('Usuario: nuevo.nombre');
   });
 
   it('offers to reset the dentist password and says what that password allows', () => {

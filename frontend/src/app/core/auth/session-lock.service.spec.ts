@@ -102,7 +102,7 @@ describe('SessionLock: cierre global de la sesión', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     };
-    set('#email', 'usuario.prueba@example.test');
+    set('#username', 'usuario.prueba@example.test');
     set('#password', 'no-real');
     el().querySelector('form')!.dispatchEvent(new Event('submit'));
     http.expectOne('/api/auth/login').flush(status === 200 ? user : null, { status, statusText: 'x' });
@@ -170,7 +170,7 @@ describe('SessionLock: cierre global de la sesión', () => {
     await login(401);
     closed();
     expect(path()).toBe('/login');
-    expect(el().textContent).toContain('Correo o contraseña incorrectos.');
+    expect(el().textContent).toContain('Usuario o contraseña incorrectos.');
     expect(localStorage.getItem(LOCK_KEY)).toBe('inactividad');
     await login();
     expect(path()).toBe('/pacientes');
@@ -199,7 +199,7 @@ describe('SessionLock: cierre global de la sesión', () => {
     await settle();
     const [closing] = logout();
     const session = TestBed.inject(SessionService);
-    session.login({ email: 'a@example.test', password: 'x' }).subscribe();
+    session.login({ username: 'a@example.test', password: 'x' }).subscribe();
     http.expectNone('/api/auth/login');
     closing.flush(null);
     http.expectOne('/api/auth/login').flush(me.body);

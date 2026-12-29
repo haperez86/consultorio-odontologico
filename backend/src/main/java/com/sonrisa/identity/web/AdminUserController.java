@@ -38,7 +38,7 @@ class AdminUserController {
 		this.service = service;
 	}
 
-	record CreateUserRequest(@NotBlank @Size(max = 100) String email, @NotBlank @Size(max = 150) String displayName,
+	record CreateUserRequest(@NotBlank @Size(max = 60) String username, @Size(max = 100) String email, @NotBlank @Size(max = 150) String displayName,
 			@NotEmpty Set<@NotBlank String> roles) {
 	}
 
@@ -55,7 +55,17 @@ class AdminUserController {
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAuthority('user:manage')")
 	CreatedUser create(@AuthenticationPrincipal SonrisaUserDetails actor, @Valid @RequestBody CreateUserRequest body) {
-		return service.create(actor, body.email(), body.displayName(), body.roles());
+		return service.create(actor, body.username(), body.email(), body.displayName(), body.roles());
+	}
+
+	record ChangeUsernameRequest(@NotBlank @Size(max = 60) String username) {
+	}
+
+	@PutMapping("/users/{id}/username")
+	@PreAuthorize("hasAuthority('user:manage')")
+	UserSummary changeUsername(@AuthenticationPrincipal SonrisaUserDetails actor, @PathVariable UUID id,
+			@Valid @RequestBody ChangeUsernameRequest body) {
+		return service.changeUsername(actor, id, body.username());
 	}
 
 	@PutMapping("/users/{id}/roles")

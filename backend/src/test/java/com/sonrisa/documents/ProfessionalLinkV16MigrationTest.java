@@ -66,7 +66,7 @@ class ProfessionalLinkV16MigrationTest extends AbstractIntegrationTest {
 	}
 
 	private void seedHistory() {
-		dentist = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		dentist = accountIdOf(createUser("DENTIST"));
 		UUID template = UUID.randomUUID();
 		jdbc.sql("INSERT INTO document_template (id, code, name, doc_class, created_by) VALUES (:id, :c, 'Plantilla sintetica', 'PROCEDURE_CONSENT', :u)")
 				.param("id", template).param("c", "HIS_" + template.toString().substring(0, 8).toUpperCase()).param("u", dentist).update();

@@ -23,7 +23,7 @@ public final class SonrisaUserDetails implements UserDetails, Serializable {
 	private static final long serialVersionUID = 1L;
 
 	private final UUID id;
-	private final String email;
+	private final String username;
 	private final String displayName;
 	private final String passwordHash;
 	private final boolean enabled;
@@ -31,10 +31,10 @@ public final class SonrisaUserDetails implements UserDetails, Serializable {
 	private final Set<String> roles;
 	private final Set<String> permissions;
 
-	public SonrisaUserDetails(UUID id, String email, String displayName, String passwordHash, boolean enabled,
+	public SonrisaUserDetails(UUID id, String username, String displayName, String passwordHash, boolean enabled,
 			boolean mustChangePassword, Set<String> roles, Set<String> permissions) {
 		this.id = id;
-		this.email = email;
+		this.username = username;
 		this.displayName = displayName;
 		this.passwordHash = passwordHash;
 		this.enabled = enabled;
@@ -47,8 +47,8 @@ public final class SonrisaUserDetails implements UserDetails, Serializable {
 		return id;
 	}
 
-	public String email() {
-		return email;
+	public String username() {
+		return username;
 	}
 
 	public String displayName() {
@@ -68,11 +68,11 @@ public final class SonrisaUserDetails implements UserDetails, Serializable {
 	}
 
 	public SonrisaUserDetails withoutPassword() {
-		return new SonrisaUserDetails(id, email, displayName, null, enabled, mustChangePassword, roles, permissions);
+		return new SonrisaUserDetails(id, username, displayName, null, enabled, mustChangePassword, roles, permissions);
 	}
 
 	public SonrisaUserDetails withMustChangePassword(boolean value) {
-		return new SonrisaUserDetails(id, email, displayName, null, enabled, value, roles, permissions);
+		return new SonrisaUserDetails(id, username, displayName, null, enabled, value, roles, permissions);
 	}
 
 	@Override
@@ -90,7 +90,7 @@ public final class SonrisaUserDetails implements UserDetails, Serializable {
 
 	@Override
 	public String getUsername() {
-		return email;
+		return username;
 	}
 
 	@Override
@@ -100,6 +100,6 @@ public final class SonrisaUserDetails implements UserDetails, Serializable {
 
 	@Override
 	public String toString() {
-		return "SonrisaUserDetails[id=" + id + ", email=" + email + "]";
+		return "SonrisaUserDetails[id=" + id + ", username=" + username + "]";
 	}
 }

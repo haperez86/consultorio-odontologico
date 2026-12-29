@@ -99,7 +99,7 @@ public class PrivacyService {
 		details.put("patientId", patientId.toString());
 		details.put("consentId", id.toString());
 		details.put("decision", command.decision());
-		audit.record(AuditEventType.PRIVACY_CONSENT_RECORDED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.PRIVACY_CONSENT_RECORDED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				details);
 		return privacy.findConsent(id).orElseThrow();
 	}
@@ -127,7 +127,7 @@ public class PrivacyService {
 		details.put("channel", channel);
 		details.put("status", status);
 		audit.record(AuditEventType.COMMUNICATION_PREFERENCE_RECORDED, AuditOutcome.SUCCESS, actor.id(),
-				actor.email(), null, details);
+				actor.username(), null, details);
 		return privacy.findPreference(id).orElseThrow();
 	}
 

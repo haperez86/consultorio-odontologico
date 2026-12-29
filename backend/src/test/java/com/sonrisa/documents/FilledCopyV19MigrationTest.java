@@ -94,7 +94,7 @@ class FilledCopyV19MigrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void upgradingFromV18LeavesIssuedDocumentsUntouchedAndRegistersNoCopyRetroactively() {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		seedHistory(user);
 		assertThat(appliedVersion()).isEqualTo("18");
 		assertThat(exists("document_filled_copy")).isFalse();
@@ -111,7 +111,7 @@ class FilledCopyV19MigrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void theGuardRefusesACopyThatIsNotTheIssuedPdfOfItsDocumentAndTheTableIsAppendOnly() {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		UUID docx = seedHistory(user);
 		migrate();
 		String insert = """
@@ -129,7 +129,7 @@ class FilledCopyV19MigrationTest extends AbstractIntegrationTest {
 
 	@Test
 	void theDocumentedManualRollbackLeavesTheSchemaAsV18() throws Exception {
-		UUID user = users.findByEmail(createUser("DENTIST")).orElseThrow().id();
+		UUID user = accountIdOf(createUser("DENTIST"));
 		seedHistory(user);
 		migrate();
 		List<String> statements = new ArrayList<>();

@@ -16,6 +16,7 @@ import com.sonrisa.audit.domain.AuditEventType;
 import com.sonrisa.audit.domain.AuditOutcome;
 import com.sonrisa.identity.domain.SonrisaUserDetails;
 import com.sonrisa.identity.domain.UserAccount;
+import com.sonrisa.identity.domain.Usernames;
 import com.sonrisa.identity.persistence.UserRepository;
 import com.sonrisa.shared.config.SonrisaProperties;
 import com.sonrisa.shared.web.ApiException;
@@ -58,24 +59,24 @@ public class AuthService {
 	 * {@link InvalidCredentialsException}.
 	 */
 	@Transactional(noRollbackFor = InvalidCredentialsException.class)
-	public SonrisaUserDetails login(String rawEmail, String password) {
-		String email = normalizeEmail(rawEmail);
+	public SonrisaUserDetails login(String rawUsername, String password) {
+		String username = Usernames.normalize(rawUsername);
 		Instant now = clock.instant();
-		UserAccount user = users.findByEmail(email).orElse(null);
+		UserAccount user = users.findByUsername(username).orElse(null);
 
 		if (user == null) {
 			passwordEncoder.matches(password, dummyHash);
-			auditFailure(AuditEventType.LOGIN_FAILURE, null, email, null, "UNKNOWN_ACCOUNT");
+			auditFailure(AuditEventType.LOGIN_FAILURE, null, username, null, "UNKNOWN_ACCOUNT");
 			throw new InvalidCredentialsException();
 		}
 		if (!user.enabled()) {
 			passwordEncoder.matches(password, dummyHash);
-			auditFailure(AuditEventType.LOGIN_FAILURE, user, email, user.id(), "ACCOUNT_DISABLED");
+			auditFailure(AuditEventType.LOGIN_FAILURE, user, username, user.id(), "ACCOUNT_DISABLED");
 			throw new InvalidCredentialsException();
 		}
 		if (user.isLocked(now)) {
 			passwordEncoder.matches(password, dummyHash);
-			auditFailure(AuditEventType.LOGIN_BLOCKED, user, email, user.id(), "ACCOUNT_LOCKED");
+			auditFailure(AuditEventType.LOGIN_BLOCKED, user, username, user.id(), "ACCOUNT_LOCKED");
 			throw new InvalidCredentialsException();
 		}
 		if (!passwordEncoder.matches(password, user.passwordHash())) {
@@ -84,19 +85,19 @@ public class AuthService {
 			Map<String, Object> details = new LinkedHashMap<>();
 			details.put("reason", "BAD_CREDENTIALS");
 			details.put("lockedNow", locksNow);
-			audit.record(AuditEventType.LOGIN_FAILURE, AuditOutcome.FAILURE, user.id(), user.email(), user.id(),
+			audit.record(AuditEventType.LOGIN_FAILURE, AuditOutcome.FAILURE, user.id(), user.username(), user.id(),
 					details);
 			throw new InvalidCredentialsException();
 		}
 
 		users.registerSuccessfulLogin(user.id(), now);
-		audit.record(AuditEventType.LOGIN_SUCCESS, AuditOutcome.SUCCESS, user.id(), user.email(), user.id(), Map.of());
+		audit.record(AuditEventType.LOGIN_SUCCESS, AuditOutcome.SUCCESS, user.id(), user.username(), user.id(), Map.of());
 		return assembler.principalFor(user);
 	}
 
 	@Transactional
 	public void logout(SonrisaUserDetails principal) {
-		audit.record(AuditEventType.LOGOUT, AuditOutcome.SUCCESS, principal.id(), principal.email(), principal.id(),
+		audit.record(AuditEventType.LOGOUT, AuditOutcome.SUCCESS, principal.id(), principal.username(), principal.id(),
 				Map.of());
 	}
 
@@ -110,25 +111,26 @@ public class AuthService {
 		UserAccount user = users.findById(principal.id())
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Debe iniciar sesión para continuar."));
 		if (!passwordEncoder.matches(currentPassword, user.passwordHash())) {
-			audit.record(AuditEventType.PASSWORD_CHANGE_FAILED, AuditOutcome.FAILURE, user.id(), user.email(),
+			audit.record(AuditEventType.PASSWORD_CHANGE_FAILED, AuditOutcome.FAILURE, user.id(), user.username(),
 					user.id(), Map.of("reason", "CURRENT_PASSWORD_INCORRECT"));
 			throw new ApiException(HttpStatus.BAD_REQUEST, "La contraseña actual no es correcta.");
 		}
-		passwordPolicy.requireValid(newPassword, user.email());
+		passwordPolicy.requireValid(newPassword, user.username());
 		if (passwordEncoder.matches(newPassword, user.passwordHash())) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "La nueva contraseña debe ser distinta de la actual.");
 		}
 		users.updatePassword(user.id(), passwordEncoder.encode(newPassword), false);
-		audit.record(AuditEventType.PASSWORD_CHANGED, AuditOutcome.SUCCESS, user.id(), user.email(), user.id(),
+		audit.record(AuditEventType.PASSWORD_CHANGED, AuditOutcome.SUCCESS, user.id(), user.username(), user.id(),
 				Map.of());
-		sessions.invalidateOthers(user.email(), currentSessionId);
+		sessions.invalidateOthers(user.username(), currentSessionId);
 		return principal.withMustChangePassword(false);
 	}
 
-	private void auditFailure(AuditEventType type, UserAccount user, String attemptedEmail, java.util.UUID targetId,
+	private void auditFailure(AuditEventType type, UserAccount user, String attempted, java.util.UUID targetId,
 			String reason) {
-		// Only keep the attempted identifier when it looks like an email, to avoid storing a mistyped password.
-		String actorEmail = user != null ? user.email() : (attemptedEmail.contains("@") ? attemptedEmail : null);
+		// What was typed for an unknown account is kept unless it could be a password typed in the wrong box.
+		boolean couldBePassword = !attempted.contains("@") && passwordPolicy.violations(attempted, null).isEmpty();
+		String actorEmail = user != null ? user.username() : (couldBePassword ? null : attempted);
 		audit.record(type, AuditOutcome.FAILURE, user != null ? user.id() : null, actorEmail, targetId,
 				Map.of("reason", reason));
 	}

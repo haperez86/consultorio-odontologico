@@ -15,7 +15,7 @@ import com.sonrisa.support.ApiClient;
  */
 class AdminRoleMatrixIntegrationTest extends AbstractIntegrationTest {
 
-	private static final String NEW_USER = "{\"email\":\"matrix@example.test\",\"displayName\":\"M\",\"roles\":[\"ASSISTANT\"]}";
+	private static final String NEW_USER = "{\"username\":\"matrix\",\"email\":\"matrix@example.test\",\"displayName\":\"M\",\"roles\":[\"ASSISTANT\"]}";
 	private static final String NEW_PROFESSIONAL = "{\"fullName\":\"Profesional Demo\",\"displayOrder\":1}";
 
 	@Test

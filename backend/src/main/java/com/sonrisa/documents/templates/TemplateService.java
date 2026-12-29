@@ -261,7 +261,7 @@ public class TemplateService {
 		VersionRow version = versionOf(templateId, versionId);
 		VerifiedDownload download = files.open(actor, version.originalFileId(), MANAGE);
 		tx.executeWithoutResult(status -> audit.record(AuditEventType.TEMPLATE_ORIGINAL_DOWNLOADED, AuditOutcome.SUCCESS,
-				actor.id(), actor.email(), null, Map.of("templateId", templateId, "versionId", versionId)));
+				actor.id(), actor.username(), null, Map.of("templateId", templateId, "versionId", versionId)));
 		return download;
 	}
 
@@ -312,7 +312,7 @@ public class TemplateService {
 							entry.map(FieldManifest.Entry::source).orElse("MANUAL"), null, truncate(detected.label(), 200),
 							position++);
 				}
-				audit.record(AuditEventType.TEMPLATE_UPLOADED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				audit.record(AuditEventType.TEMPLATE_UPLOADED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 						Map.of("templateId", targetTemplate, "versionId", versionId, "versionNo", versionNo,
 								"originalSha256", original.sha256(), "fieldsDetected", imported.fields().size()));
 			});
@@ -340,7 +340,7 @@ public class TemplateService {
 						f.options() == null || f.options().isEmpty() ? null : json.writeValueAsString(f.options()),
 						f.anchor() == null ? null : truncate(f.anchor().strip(), 200), position++);
 			}
-			audit.record(AuditEventType.TEMPLATE_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.TEMPLATE_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("templateId", templateId, "versionId", versionId, "part", "fields", "count", fields.size()));
 		});
 		return version(actor, templateId, versionId);
@@ -362,7 +362,7 @@ public class TemplateService {
 			for (SignerInput s : input) {
 				repository.insertRole(version.id(), s.role().name(), s.required(), position++);
 			}
-			audit.record(AuditEventType.TEMPLATE_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.TEMPLATE_DRAFT_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("templateId", templateId, "versionId", versionId, "part", "signers", "count", input.size()));
 		});
 		return version(actor, templateId, versionId);
@@ -412,7 +412,7 @@ public class TemplateService {
 		tx.executeWithoutResult(status -> {
 			repository.currentVersion(templateId).ifPresent(previous -> repository.setStatus(previous.id(), "INACTIVE"));
 			repository.approve(version.id(), actor.id(), validFrom, validUntil);
-			audit.record(AuditEventType.TEMPLATE_VERSION_APPROVED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.TEMPLATE_VERSION_APPROVED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("templateId", templateId, "versionId", versionId, "versionNo", version.versionNo(),
 							"contentSha256", version.contentSha256()));
 		});
@@ -442,7 +442,7 @@ public class TemplateService {
 		tx.executeWithoutResult(status -> {
 			repository.currentVersion(templateId).ifPresent(previous -> repository.setStatus(previous.id(), "INACTIVE"));
 			repository.setStatus(versionId, "CURRENT");
-			audit.record(AuditEventType.TEMPLATE_VERSION_REACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.TEMPLATE_VERSION_REACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					Map.of("templateId", templateId, "versionId", versionId, "versionNo", version.versionNo()));
 		});
 		return version(actor, templateId, versionId);
@@ -455,7 +455,7 @@ public class TemplateService {
 		if (row.active() != active) {
 			tx.executeWithoutResult(status -> {
 				repository.setTemplateActive(templateId, active);
-				audit.record(AuditEventType.TEMPLATE_ACTIVATION_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+				audit.record(AuditEventType.TEMPLATE_ACTIVATION_CHANGED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 						Map.of("templateId", templateId, "active", active));
 			});
 		}
@@ -488,7 +488,7 @@ public class TemplateService {
 			details.put("templateId", templateId);
 			details.put("versionId", versionId);
 			details.put("to", to);
-			audit.record(type, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+			audit.record(type, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 		});
 	}
 
@@ -502,7 +502,7 @@ public class TemplateService {
 		catch (InvalidDocxException ex) {
 			// Only the machine reason is audited: never the content or the name of anything inside the file.
 			independentTx.executeWithoutResult(status -> audit.record(AuditEventType.TEMPLATE_UPLOAD_REJECTED,
-					AuditOutcome.FAILURE, actor.id(), actor.email(), null, Map.of("reason", ex.reason().name())));
+					AuditOutcome.FAILURE, actor.id(), actor.username(), null, Map.of("reason", ex.reason().name())));
 			throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, rejection(ex.reason()));
 		}
 	}

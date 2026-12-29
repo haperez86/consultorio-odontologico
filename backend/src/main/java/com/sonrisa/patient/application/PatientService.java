@@ -119,7 +119,7 @@ public class PatientService {
 	@Transactional
 	public Patient view(SonrisaUserDetails actor, UUID id) {
 		Patient patient = find(id);
-		audit.record(AuditEventType.PATIENT_VIEWED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.PATIENT_VIEWED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				Map.of("patientId", id.toString()));
 		return patient;
 	}
@@ -145,7 +145,7 @@ public class PatientService {
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("patientId", id.toString());
 		details.put("duplicateException", duplicate);
-		audit.record(AuditEventType.PATIENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null, details);
+		audit.record(AuditEventType.PATIENT_CREATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null, details);
 		return find(id);
 	}
 
@@ -190,7 +190,7 @@ public class PatientService {
 			Map<String, Object> details = new LinkedHashMap<>();
 			details.put("patientId", id.toString());
 			details.put("changedFields", changed);
-			audit.record(AuditEventType.PATIENT_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+			audit.record(AuditEventType.PATIENT_UPDATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 					details);
 		}
 		return find(id);
@@ -203,7 +203,7 @@ public class PatientService {
 			throw new ApiException(HttpStatus.CONFLICT, "El paciente ya está inactivo.");
 		}
 		patients.deactivate(id, reason);
-		audit.record(AuditEventType.PATIENT_DEACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.PATIENT_DEACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				Map.of("patientId", id.toString()));
 		return find(id);
 	}
@@ -215,7 +215,7 @@ public class PatientService {
 			throw new ApiException(HttpStatus.CONFLICT, "El paciente ya está activo.");
 		}
 		patients.reactivate(id);
-		audit.record(AuditEventType.PATIENT_REACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.email(), null,
+		audit.record(AuditEventType.PATIENT_REACTIVATED, AuditOutcome.SUCCESS, actor.id(), actor.username(), null,
 				Map.of("patientId", id.toString()));
 		return find(id);
 	}

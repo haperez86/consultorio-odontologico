@@ -130,7 +130,7 @@ class DentistAccountWebTest {
 	}
 
 	private static UserAccount account(UUID id, String email, boolean enabled, boolean mustChange) {
-		return new UserAccount(id, email, "Prueba", "hash", enabled, mustChange, 0, null, null, Instant.EPOCH);
+		return new UserAccount(id, email, email, "Prueba", "hash", enabled, mustChange, 0, null, null, Instant.EPOCH);
 	}
 
 	private List<UUID> enabledWith(String role) {
@@ -140,7 +140,7 @@ class DentistAccountWebTest {
 
 	private ResultActions create(String codes) throws Exception {
 		return mvc.perform(post("/api/admin/users").with(as("ADMIN", ADMIN)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"new@example.test\",\"displayName\":\"Prueba\",\"roles\":[" + codes + "]}"));
+				.content("{\"username\":\"new\",\"email\":\"new@example.test\",\"displayName\":\"Prueba\",\"roles\":[" + codes + "]}"));
 	}
 
 	private ResultActions changeRoles(UUID id, String codes) throws Exception {
@@ -162,7 +162,7 @@ class DentistAccountWebTest {
 
 		create(codes).andExpect(status().isCreated()).andExpect(jsonPath("$.temporaryPassword").value(SECRET));
 
-		verify(users).insert(any(), eq("new@example.test"), eq("Prueba"), eq("hash"), eq(true));
+		verify(users).insert(any(), eq("new"), eq("new@example.test"), eq("Prueba"), eq("hash"), eq(true));
 	}
 
 	@Test
